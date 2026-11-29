@@ -1,0 +1,10 @@
+# Pins that replace the ones in Airflow's constraints-3.4.0/constraints-3.12.txt.
+# data/pipeline pins apache-beam[gcp]==2.77.0, and the constraint file was cut for 2.78.0rc1, so every
+# line below is a package where the constraint breaks a requirement of apache-beam 2.77.0. The versions
+# are the ones data/pipeline/uv.lock resolves. Move them together with the apache-beam pin.
+apache-beam==2.77.0
+numpy==2.4.6
+pillow==12.3.0
+cachetools==6.2.6
+google-auth-httplib2==0.2.1
+google-cloud-dataflow-client==0.13.0

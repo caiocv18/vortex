@@ -86,6 +86,7 @@ updates:
     directories:
       - /backend/vortex-application-service
       - /backend/vortex-authorization-service/src/main/docker
+      - /data/airflow
       - /frontend/*
       - /infra/docker
     schedule:
@@ -101,7 +102,7 @@ updates:
 
   # Images referenced by the Compose files, which the docker ecosystem does not read
   - package-ecosystem: docker-compose
-    directories: [/infra/docker]
+    directories: [/data/airflow, /infra/docker]
     schedule:
       interval: monthly
     cooldown:
