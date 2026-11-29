@@ -18,7 +18,7 @@ name: observabilidade
 
 services:
   otel-lgtm:
-    image: grafana/otel-lgtm:0.41.0
+    image: grafana/otel-lgtm:0.41.1
     # Sem "vortex" no nome de propósito: o start-vortex.sh para e remove todo container cujo nome contém
     # "vortex" antes de subir (e no --stop), e o otel-lgtm tem de sobreviver às reinicializações do Vortex.
     container_name: otel-lgtm
