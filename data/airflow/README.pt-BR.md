@@ -19,7 +19,10 @@ O Kafka do `start-vortex.sh -m kafka` responde como `kafka:19092` na rede `vorte
 
 ```bash
 cd data/airflow
-sed "s/^AIRFLOW_UID=.*/AIRFLOW_UID=$(id -u)/" .env.example > .env   # uma vez; sem ele, logs/ fica com dono root
+sed -e "s/^AIRFLOW_UID=.*/AIRFLOW_UID=$(id -u)/" \
+    -e "s/^AIRFLOW_POSTGRES_PASSWORD=.*/AIRFLOW_POSTGRES_PASSWORD=$(openssl rand -hex 24)/" \
+    -e "s/^AIRFLOW__API_AUTH__JWT_SECRET=.*/AIRFLOW__API_AUTH__JWT_SECRET=$(openssl rand -hex 32)/" \
+    .env.example > .env                                               # uma vez; sem ele, logs/ fica com dono root
 docker compose up -d --build                                       # o primeiro build leva alguns minutos
 docker compose ps                                                  # todos healthy, airflow-init com exit 0
 ```
@@ -53,4 +56,4 @@ O retrato é de memória ociosa, não de pico sob carga: cada task em execução
 
 ## Ajustes
 
-Tudo o que se ajusta fica no `.env` (copiado do `.env.example`, ignorado pelo git): `AIRFLOW_UID`, `AIRFLOW__API__WORKERS` (`[api] workers`), `AIRFLOW__CORE__PARALLELISM`, o segredo JWT da execution API e um limite de memória por serviço.
+Tudo o que se ajusta fica no `.env` (copiado do `.env.example`, ignorado pelo git): `AIRFLOW_UID`, `AIRFLOW__API__WORKERS` (`[api] workers`), `AIRFLOW__CORE__PARALLELISM`, a senha do banco de metadados, o segredo JWT da execution API e um limite de memória por serviço.

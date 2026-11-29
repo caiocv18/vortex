@@ -19,7 +19,10 @@ Kafka from `start-vortex.sh -m kafka` is reachable as `kafka:19092` on the `vort
 
 ```bash
 cd data/airflow
-sed "s/^AIRFLOW_UID=.*/AIRFLOW_UID=$(id -u)/" .env.example > .env   # once; without it logs/ belongs to root
+sed -e "s/^AIRFLOW_UID=.*/AIRFLOW_UID=$(id -u)/" \
+    -e "s/^AIRFLOW_POSTGRES_PASSWORD=.*/AIRFLOW_POSTGRES_PASSWORD=$(openssl rand -hex 24)/" \
+    -e "s/^AIRFLOW__API_AUTH__JWT_SECRET=.*/AIRFLOW__API_AUTH__JWT_SECRET=$(openssl rand -hex 32)/" \
+    .env.example > .env                                               # once; without it logs/ belongs to root
 docker compose up -d --build                                       # first build takes a few minutes
 docker compose ps                                                  # every service healthy, airflow-init exited 0
 ```
@@ -53,4 +56,4 @@ The snapshot is idle memory, not a peak under load: each running task adds a pro
 
 ## Settings
 
-Everything tunable lives in `.env` (copied from `.env.example`, git-ignored): `AIRFLOW_UID`, `AIRFLOW__API__WORKERS` (`[api] workers`), `AIRFLOW__CORE__PARALLELISM`, the JWT secret of the execution API and one memory limit per service.
+Everything tunable lives in `.env` (copied from `.env.example`, git-ignored): `AIRFLOW_UID`, `AIRFLOW__API__WORKERS` (`[api] workers`), `AIRFLOW__CORE__PARALLELISM`, the metadata database password, the JWT secret of the execution API and one memory limit per service.
