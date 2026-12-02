@@ -3,11 +3,12 @@ import { useForm, useWatch } from 'react-hook-form';
 import { yupResolver } from '@hookform/resolvers/yup';
 import * as yup from 'yup';
 import { Link, useParams, useNavigate } from 'react-router';
-import { Eye, EyeOff, Lock, LoaderCircle, CircleCheckBig, KeyRound } from 'lucide-react';
+import { LoaderCircle, CircleCheckBig, KeyRound } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { ResetPasswordRequest } from '@/types/auth';
 import { confirmPasswordSchema, passwordSchema } from '@/utils/passwordRules';
 import { PasswordRequirementList } from '@/components/PasswordRequirementList';
+import { PasswordField } from '@/components/PasswordField';
 import { useTheme } from '@/hooks/useTheme';
 
 const schema = yup.object({
@@ -21,8 +22,6 @@ export function ResetPasswordPage() {
   // Garantir que o tema seja aplicado
   useTheme();
   
-  const [showPassword, setShowPassword] = useState(false);
-  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   // Só vira true quando a API aceitou a nova senha. Não dá para usar o isSubmitSuccessful do
   // react-hook-form: o onSubmit trata o erro (o AuthContext já o mostrou num toast), e com o erro
   // tratado o react-hook-form conta o envio como sucesso.
@@ -120,89 +119,25 @@ export function ResetPasswordPage() {
           </div>
 
           <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
-            <div>
-              <label htmlFor="password" className="block text-sm font-medium text-gray-700 mb-2">
-                New Password
-              </label>
-              <div className="relative">
-                <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                  <Lock className="h-5 w-5 text-gray-400" />
-                </div>
-                <input
-                  id="password"
-                  type={showPassword ? 'text' : 'password'}
-                  autoComplete="new-password"
-                  {...register('password')}
-                  className={`
-                    block w-full pl-10 pr-10 py-3 border rounded-lg shadow-xs 
-                    placeholder-gray-400 focus:outline-hidden focus:ring-2 focus:ring-primary-500 
-                    focus:border-primary-500 transition-colors
-                    ${errors.password ? 'border-red-300' : 'border-gray-300'}
-                  `}
-                  placeholder="Enter your new password"
-                  disabled={loading}
-                />
-                <button
-                  type="button"
-                  className="absolute inset-y-0 right-0 pr-3 flex items-center"
-                  onClick={() => setShowPassword(!showPassword)}
-                  disabled={loading}
-                >
-                  {showPassword ? (
-                    <EyeOff className="h-5 w-5 text-gray-400 hover:text-gray-600" />
-                  ) : (
-                    <Eye className="h-5 w-5 text-gray-400 hover:text-gray-600" />
-                  )}
-                </button>
-              </div>
-              
-              {/* Password requirements */}
+            <PasswordField
+              id="password"
+              label="New Password"
+              placeholder="Enter your new password"
+              registration={register('password')}
+              error={errors.password?.message}
+              disabled={loading}
+            >
               {watchedPassword && <PasswordRequirementList password={watchedPassword} />}
-              
-              {errors.password && (
-                <p className="mt-1 text-sm text-red-600">{errors.password.message}</p>
-              )}
-            </div>
+            </PasswordField>
 
-            <div>
-              <label htmlFor="confirmPassword" className="block text-sm font-medium text-gray-700 mb-2">
-                Confirm New Password
-              </label>
-              <div className="relative">
-                <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                  <Lock className="h-5 w-5 text-gray-400" />
-                </div>
-                <input
-                  id="confirmPassword"
-                  type={showConfirmPassword ? 'text' : 'password'}
-                  autoComplete="new-password"
-                  {...register('confirmPassword')}
-                  className={`
-                    block w-full pl-10 pr-10 py-3 border rounded-lg shadow-xs 
-                    placeholder-gray-400 focus:outline-hidden focus:ring-2 focus:ring-primary-500 
-                    focus:border-primary-500 transition-colors
-                    ${errors.confirmPassword ? 'border-red-300' : 'border-gray-300'}
-                  `}
-                  placeholder="Confirm your new password"
-                  disabled={loading}
-                />
-                <button
-                  type="button"
-                  className="absolute inset-y-0 right-0 pr-3 flex items-center"
-                  onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                  disabled={loading}
-                >
-                  {showConfirmPassword ? (
-                    <EyeOff className="h-5 w-5 text-gray-400 hover:text-gray-600" />
-                  ) : (
-                    <Eye className="h-5 w-5 text-gray-400 hover:text-gray-600" />
-                  )}
-                </button>
-              </div>
-              {errors.confirmPassword && (
-                <p className="mt-1 text-sm text-red-600">{errors.confirmPassword.message}</p>
-              )}
-            </div>
+            <PasswordField
+              id="confirmPassword"
+              label="Confirm New Password"
+              placeholder="Confirm your new password"
+              registration={register('confirmPassword')}
+              error={errors.confirmPassword?.message}
+              disabled={loading}
+            />
 
             <button
               type="submit"

@@ -1,4 +1,4 @@
-import { createRouter, createWebHistory } from 'vue-router'
+import { createRouter, createWebHistory, type RouteComponent, type RouteRecordRaw } from 'vue-router'
 import HomeView from '../views/HomeView.vue'
 import { useAuthStore } from '@/stores/auth'
 import { awaitAuthHandOff } from '@/utils/authCallback'
@@ -11,39 +11,19 @@ declare module 'vue-router' {
   }
 }
 
+// Every page needs a signed-in user; only the path, the name, the title and the view change
+function protectedRoute(path: string, name: string, title: string, component: RouteComponent | (() => Promise<RouteComponent>)): RouteRecordRaw {
+  return { path, name, component, meta: { title, requiresAuth: true } }
+}
+
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
   routes: [
-    {
-      path: '/',
-      name: 'home',
-      component: HomeView,
-      meta: { title: 'Home', requiresAuth: true }
-    },
-    {
-      path: '/product-types',
-      name: 'productTypes',
-      component: () => import('../views/ProductTypesView.vue'),
-      meta: { title: 'Tipos de Produto', requiresAuth: true }
-    },
-    {
-      path: '/products',
-      name: 'products',
-      component: () => import('../views/ProductsView.vue'),
-      meta: { title: 'Produtos', requiresAuth: true }
-    },
-    {
-      path: '/movements',
-      name: 'movements',
-      component: () => import('../views/MovementsView.vue'),
-      meta: { title: 'Movimentação', requiresAuth: true }
-    },
-    {
-      path: '/reports',
-      name: 'reports',
-      component: () => import('../views/ReportsView.vue'),
-      meta: { title: 'Relatórios', requiresAuth: true }
-    }
+    protectedRoute('/', 'home', 'Home', HomeView),
+    protectedRoute('/product-types', 'productTypes', 'Tipos de Produto', () => import('../views/ProductTypesView.vue')),
+    protectedRoute('/products', 'products', 'Produtos', () => import('../views/ProductsView.vue')),
+    protectedRoute('/movements', 'movements', 'Movimentação', () => import('../views/MovementsView.vue')),
+    protectedRoute('/reports', 'reports', 'Relatórios', () => import('../views/ReportsView.vue')),
   ]
 })
 

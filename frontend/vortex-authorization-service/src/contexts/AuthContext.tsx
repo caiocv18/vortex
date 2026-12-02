@@ -24,6 +24,39 @@ type AuthAction =
   | { type: 'LOGOUT' }
   | { type: 'SET_LOADING'; payload: boolean };
 
+type AuthCall = () => ReturnType<typeof apiService.login>;
+
+// Login and registration share the whole flow: store the tokens, report the outcome and
+// redirect to the main application with the auth data (format in src/utils/authRedirect.ts)
+async function authenticate(
+  dispatch: (action: AuthAction) => void,
+  call: AuthCall,
+  messages: { success: string; logLabel: string; fallback: string }
+): Promise<void> {
+  try {
+    dispatch({ type: 'AUTH_START' });
+
+    const response = await call();
+    const { accessToken, refreshToken, user } = response.data.data!;
+
+    localStorage.setItem('accessToken', accessToken);
+    localStorage.setItem('refreshToken', refreshToken);
+
+    dispatch({ type: 'AUTH_SUCCESS', payload: user });
+
+    toast.success(messages.success);
+
+    window.location.href = buildAuthRedirectUrl(getReturnUrl(), { accessToken, refreshToken, user });
+  } catch (error) {
+    console.error(`[AuthContext] ${messages.logLabel} failed:`, error);
+    dispatch({ type: 'AUTH_FAILURE' });
+
+    toast.error(getApiErrorMessage(error, messages.fallback));
+
+    throw error;
+  }
+}
+
 const initialState: AuthState = {
   user: null,
   isAuthenticated: false,
@@ -51,8 +84,7 @@ function authReducer(state: AuthState, action: AuthAction): AuthState {
       };
     case 'SET_LOADING':
       return { ...state, isLoading: action.payload };
-    default:
-      return state;
+    // No default: the switch covers every AuthAction, and TypeScript reports a new action left out
   }
 }
 
@@ -129,67 +161,25 @@ export function AuthProvider({ children }: Readonly<AuthProviderProps>) {
 
   // The handlers below only use dispatch (stable), so useCallback keeps them stable across renders
   // and the memoized context value changes only when the state does
-  const login = useCallback(async (request: LoginRequest): Promise<void> => {
-    try {
-      dispatch({ type: 'AUTH_START' });
-      
-      const response = await apiService.login(request);
-      const { accessToken, refreshToken: refToken, user } = response.data.data!;
+  const login = useCallback(
+    (request: LoginRequest): Promise<void> =>
+      authenticate(dispatch, () => apiService.login(request), {
+        success: 'Login successful!',
+        logLabel: 'Login',
+        fallback: 'Login failed. Please try again.',
+      }),
+    []
+  );
 
-      localStorage.setItem('accessToken', accessToken);
-      localStorage.setItem('refreshToken', refToken);
-      
-      dispatch({ type: 'AUTH_SUCCESS', payload: user });
-      
-      toast.success('Login successful!');
-
-      // Redirect to main application with auth data (formato em src/utils/authRedirect.ts)
-      window.location.href = buildAuthRedirectUrl(getReturnUrl(), {
-        accessToken,
-        refreshToken: refToken,
-        user
-      });
-    } catch (error) {
-      console.error('[AuthContext] Login failed:', error);
-      dispatch({ type: 'AUTH_FAILURE' });
-
-      const message = getApiErrorMessage(error, 'Login failed. Please try again.');
-      toast.error(message);
-
-      throw error;
-    }
-  }, []);
-
-  const register = useCallback(async (request: RegisterRequest): Promise<void> => {
-    try {
-      dispatch({ type: 'AUTH_START' });
-      
-      const response = await apiService.register(request);
-      const { accessToken, refreshToken: refToken, user } = response.data.data!;
-
-      localStorage.setItem('accessToken', accessToken);
-      localStorage.setItem('refreshToken', refToken);
-      
-      dispatch({ type: 'AUTH_SUCCESS', payload: user });
-      
-      toast.success('Registration successful!');
-
-      // Redirect to main application with auth data (formato em src/utils/authRedirect.ts)
-      window.location.href = buildAuthRedirectUrl(getReturnUrl(), {
-        accessToken,
-        refreshToken: refToken,
-        user
-      });
-    } catch (error) {
-      console.error('[AuthContext] Registration failed:', error);
-      dispatch({ type: 'AUTH_FAILURE' });
-
-      const message = getApiErrorMessage(error, 'Registration failed. Please try again.');
-      toast.error(message);
-
-      throw error;
-    }
-  }, []);
+  const register = useCallback(
+    (request: RegisterRequest): Promise<void> =>
+      authenticate(dispatch, () => apiService.register(request), {
+        success: 'Registration successful!',
+        logLabel: 'Registration',
+        fallback: 'Registration failed. Please try again.',
+      }),
+    []
+  );
 
   const logout = useCallback(async (): Promise<void> => {
     try {
