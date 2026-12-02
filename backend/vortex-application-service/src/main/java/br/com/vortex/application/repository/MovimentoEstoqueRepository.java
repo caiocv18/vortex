@@ -9,11 +9,8 @@ import org.springframework.data.jpa.domain.Specification;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
-import org.springframework.data.jpa.repository.Query;
-import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
-import java.math.BigDecimal;
 import java.util.List;
 
 /**
@@ -68,30 +65,4 @@ public interface MovimentoEstoqueRepository extends JpaRepository<MovimentoEstoq
      * @return true se existirem movimentos associados, false caso contrário
      */
     boolean existsByProduto(Produto produto);
-    
-    /**
-     * Conta o número de saídas de um produto.
-     * 
-     * @param produto Produto
-     * @return Número de saídas do produto
-     */
-    long countByProdutoAndTipoMovimentacao(Produto produto, TipoMovimentacao tipoMovimentacao);
-    
-    /**
-     * Calcula o total de unidades vendidas de um produto.
-     * 
-     * @param produtoId ID do produto
-     * @return Total de unidades vendidas
-     */
-    @Query("SELECT SUM(m.quantidadeMovimentada) FROM MovimentoEstoque m WHERE m.produto.id = :produtoId AND m.tipoMovimentacao = 'SAIDA'")
-    Integer getTotalUnidadesVendidas(@Param("produtoId") Long produtoId);
-    
-    /**
-     * Calcula o lucro total de um produto.
-     * 
-     * @param produtoId ID do produto
-     * @return Lucro total
-     */
-    @Query("SELECT SUM(m.valorVenda * m.quantidadeMovimentada) - SUM(m.produto.valorFornecedor * m.quantidadeMovimentada) FROM MovimentoEstoque m WHERE m.produto.id = :produtoId AND m.tipoMovimentacao = 'SAIDA'")
-    BigDecimal getLucroTotal(@Param("produtoId") Long produtoId);
 }
