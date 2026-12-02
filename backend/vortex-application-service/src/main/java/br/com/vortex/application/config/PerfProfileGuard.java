@@ -8,8 +8,8 @@ import org.springframework.core.env.Environment;
 /**
  * Para o boot quando o perfil {@code perf} está ativo junto de um perfil de produção.
  *
- * <p>O {@code perf} soma {@code db/perf} às locations do Flyway, e a {@code V1000} de lá apaga todo produto e todo
- * movimento antes de semear a carga. O arquivo vai no jar e na imagem publicada, então só um comentário separava um
+ * <p>O {@code perf} soma {@code db/perf} às locations do Flyway, e a {@code V1000} de lá apaga os produtos e os
+ * movimentos antes de semear a carga. O arquivo vai no jar e na imagem publicada, então só um comentário separava um
  * {@code cloud,postgres,perf} digitado por engano do banco da demo. Como no {@link DatasourcePasswordCheck}, a
  * recusa é um pós-processador da fábrica de beans, que roda antes de o Flyway existir; o
  * {@link SecurityConfigurationValidator} chegaria depois da migração.

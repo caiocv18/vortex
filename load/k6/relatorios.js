@@ -83,7 +83,7 @@ export function setup() {
   return { token };
 }
 
-export default function (data) {
+export default function report(data) {
   const response = http.get(`${APP_URL}${SCENARIOS[__ENV.REPORT]}`, {
     headers: { Authorization: `Bearer ${data.token}` },
     timeout: '120s',
@@ -92,7 +92,7 @@ export default function (data) {
 }
 
 function line(data, metric, label) {
-  const values = (data.metrics[metric] || {}).values;
+  const values = data.metrics[metric]?.values;
   if (!values) {
     return `${label}: no samples\n`;
   }

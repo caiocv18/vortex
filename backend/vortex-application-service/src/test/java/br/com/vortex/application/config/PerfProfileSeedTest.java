@@ -17,7 +17,6 @@ import java.sql.Statement;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * O perfil {@code perf} (sempre depois do {@code postgres}) soma a location {@code db/perf} ao Flyway, e a
@@ -102,9 +101,9 @@ class PerfProfileSeedTest extends PostgresContainerSupport {
     @Test
     void sequencesAreAheadOfTheSeededIds() {
         for (String table : List.of("tipo_produto", "produto", "movimento_estoque")) {
-            assertTrue(Boolean.TRUE.equals(jdbc.queryForObject(
+            assertEquals(Boolean.TRUE, jdbc.queryForObject(
                             "SELECT (SELECT last_value FROM " + table + "_seq) >= (SELECT MAX(id) FROM " + table + ")",
-                            Boolean.class)),
+                            Boolean.class),
                     "sequence behind MAX(id) on " + table);
         }
     }

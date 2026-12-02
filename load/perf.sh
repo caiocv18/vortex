@@ -52,8 +52,9 @@ start_time() {
 
 # True when the PID is alive and is the application this script starts
 is_perf_app() {
-  [[ -r "/proc/$1/cmdline" ]] &&
-    tr '\0' ' ' < "/proc/$1/cmdline" | grep -q 'spring.profiles.active=dev,leve,postgres,perf'
+  local pid=$1
+  [[ -r "/proc/$pid/cmdline" ]] &&
+    tr '\0' ' ' < "/proc/$pid/cmdline" | grep -q 'spring.profiles.active=dev,leve,postgres,perf'
 }
 
 wait_gone() {
