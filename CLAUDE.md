@@ -294,7 +294,7 @@ npm run test:coverage         # Coverage report
 - **API Testing**: Dedicated script `scripts/test-queue-endpoint.sh`
 - **Code Coverage**: 
   - JaCoCo plugin integrated with Maven (jacoco-maven-plugin 0.8.16) in both backends
-  - Quality gates: auth 60% line and 50% branch coverage; main app 51% line coverage (`jacoco.line.minimum`)
+  - Quality gates: auth 60% line and 50% branch coverage; main app 51% line coverage (`jacoco.line.minimum`); auth front 100% lines, branches, functions and statements (`coverage.thresholds` in its `vite.config.ts`, over every file of `src/` but the entry point and type declarations, the same exclusions as `sonar.coverage.exclusions`), so `npx vitest run --coverage` fails below it
   - Reports in HTML, XML, and CSV formats
   - Auth reports in `coverage-reports/auth-registration/` (local output of the scripts, ignored by git); main app reports in `backend/vortex-application-service/target/site/jacoco/`
 - **CI**: GitHub Actions, one workflow per service (see Code Coverage & Quality Assurance)
