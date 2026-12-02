@@ -1,0 +1,60 @@
+# Load test of the report endpoints (docs/performance/n-plus-one.md, usage in load/README.md).
+#
+#   ./load/perf.sh env                                              # writes load/.env once
+#   docker compose -f load/docker-compose.yml up -d --wait perf-db
+#   docker compose -f load/docker-compose.yml --profile run run --rm k6
+#   docker compose -f load/docker-compose.yml down                  # add -v to drop the database
+#
+# The project is "perf" and the database container "perf-db", with no "vortex" in either name:
+# start-vortex.sh stops and removes every container whose name contains "vortex".
+# Every credential comes from load/.env (git-ignored), read by Compose from this folder. None has a default.
+name: perf
+
+services:
+  # Throwaway PostgreSQL for the main application under load. Port 5433: 5432 belongs to vortex-auth-db.
+  perf-db:
+    image: postgres:18.6-alpine
+    container_name: perf-db
+    restart: "no"
+    mem_limit: 512m
+    environment:
+      POSTGRES_DB: vortex
+      POSTGRES_USER: vortex
+      POSTGRES_PASSWORD: ${VORTEX_DB_PASSWORD:?run ./load/perf.sh env first}
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      # From PostgreSQL 18 on the official image mounts /var/lib/postgresql (PGDATA per version)
+      - perf-db-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U vortex -d vortex"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  # k6 on the host network, so localhost is the host's: the application (8080) and the
+  # authorization service (8081) run there as plain JVMs. It runs as the caller's user, or
+  # handleSummary could not write into the bind-mounted load/results.
+  k6:
+    image: grafana/k6:2.4.0
+    profiles: [run]
+    network_mode: host
+    user: "${K6_UID:?run ./load/perf.sh env first}:${K6_GID:?run ./load/perf.sh env first}"
+    environment:
+      K6_USER: ${K6_USER:?run ./load/perf.sh env first}
+      K6_PASSWORD: ${K6_PASSWORD:?run ./load/perf.sh env first}
+      APP_URL: ${APP_URL:-http://localhost:8080}
+      AUTH_URL: ${AUTH_URL:-http://localhost:8081}
+      LUCRO_EVERY: ${LUCRO_EVERY:-10s}
+      TIPO_RATE: ${TIPO_RATE:-2}
+      DURATION: ${DURATION:-5m}
+      WARMUP: ${WARMUP:-60s}
+      PRODUCT_TYPE_ID: ${PRODUCT_TYPE_ID:-1}
+      SUMMARY_FILE: ${SUMMARY_FILE:-/results/summary.json}
+    volumes:
+      - ./k6:/scripts:ro
+      - ./results:/results
+    command: ["run", "/scripts/relatorios.js"]
+
+volumes:
+  perf-db-data:

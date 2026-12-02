@@ -102,7 +102,7 @@ updates:
 
   # Images referenced by the Compose files, which the docker ecosystem does not read
   - package-ecosystem: docker-compose
-    directories: [/data/airflow, /infra/docker]
+    directories: [/data/airflow, /infra/docker, /load]
     schedule:
       interval: monthly
     cooldown:
