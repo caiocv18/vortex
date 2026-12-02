@@ -162,9 +162,10 @@ class AuthServiceCoverageTest {
         User user = TestDataBuilder.createInactiveUser();
         user.persist();
         TestDataBuilder.createRefreshToken(user, REFRESH_TOKEN).persist();
+        var request = TestDataBuilder.createRefreshTokenRequest(REFRESH_TOKEN);
 
         NotAuthorizedException exception = assertThrows(NotAuthorizedException.class,
-            () -> authService.refreshToken(TestDataBuilder.createRefreshTokenRequest(REFRESH_TOKEN)));
+            () -> authService.refreshToken(request));
 
         assertEquals("User account is not active", exception.getMessage());
         verify(jwtService, never()).generateAccessToken(any(User.class));
