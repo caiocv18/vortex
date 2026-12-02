@@ -173,48 +173,52 @@ class PasswordRecoverySecurityTest {
     @DisplayName("Should handle timing attacks on token validation")
     @Transactional
     void testTimingAttackResistance() {
-        // Arrange - Create valid token
-        String validToken = "validToken123";
+        // Arrange
         String invalidToken = "invalidToken456";
         String newPassword = "ValidPassword@123";
-        
-        PasswordResetToken token = TestDataBuilder.createPasswordResetToken(testUser, validToken);
-        token.persist();
-        
+
         when(passwordService.isValidPassword(newPassword)).thenReturn(true);
         // Sem este stub o mock devolvia null, a credencial ficava com password_hash nulo e o flush
         // disparado pela segunda chamada estourava ConstraintViolationException no lugar do 400
         when(passwordService.hashPassword(newPassword)).thenReturn("$2a$12$timingHash");
-        
-        // Os dois requests são montados fora da medição, para que só o resetPassword seja cronometrado
-        ResetPasswordRequest validRequest = TestDataBuilder.createResetPasswordRequest(validToken, newPassword);
+
         ResetPasswordRequest invalidRequest = TestDataBuilder.createResetPasswordRequest(invalidToken, newPassword);
 
-        // Act - Measure response times
-        long validTokenStartTime = System.nanoTime();
+        // Act - Uma medida só oscilava com pausa de GC ou JIT no runner do CI. Cada rodada mede os dois
+        // caminhos e a comparação usa as medianas. O reset válido invalida os outros tokens do usuário,
+        // então cada rodada cria o seu token, fora do trecho cronometrado
+        int rounds = 7;
+        long[] validTimes = new long[rounds];
+        long[] invalidTimes = new long[rounds];
+        for (int round = 0; round < rounds; round++) {
+            String validToken = "validToken" + round;
+            TestDataBuilder.createPasswordResetToken(testUser, validToken).persist();
+            ResetPasswordRequest validRequest = TestDataBuilder.createResetPasswordRequest(validToken, newPassword);
 
-        try {
+            long validStart = System.nanoTime();
             authService.resetPassword(validRequest, TEST_IP, TEST_USER_AGENT);
-        } catch (Exception _) {
-            // Expected for invalid password policy in this test
+            validTimes[round] = System.nanoTime() - validStart;
+
+            long invalidStart = System.nanoTime();
+            assertThrows(BadRequestException.class,
+                () -> authService.resetPassword(invalidRequest, TEST_IP, TEST_USER_AGENT));
+            invalidTimes[round] = System.nanoTime() - invalidStart;
         }
 
-        long validTokenEndTime = System.nanoTime();
-
-        long invalidTokenStartTime = System.nanoTime();
-
-        assertThrows(BadRequestException.class,
-            () -> authService.resetPassword(invalidRequest, TEST_IP, TEST_USER_AGENT));
-        
-        long invalidTokenEndTime = System.nanoTime();
-        
         // Assert - Response times should be relatively similar to prevent timing attacks
-        long validTokenTime = validTokenEndTime - validTokenStartTime;
-        long invalidTokenTime = invalidTokenEndTime - invalidTokenStartTime;
-        
+        long validTokenTime = median(validTimes);
+        long invalidTokenTime = median(invalidTimes);
+
         // Allow up to 10x difference (generous threshold for test reliability)
         assertTrue(Math.abs(validTokenTime - invalidTokenTime) < validTokenTime * 10,
-            "Timing difference too large - potential timing attack vulnerability");
+            "Timing difference too large - potential timing attack vulnerability: valid "
+                + validTokenTime + " ns, invalid " + invalidTokenTime + " ns (medians of " + rounds + ")");
+    }
+
+    private static long median(long[] samples) {
+        long[] sorted = samples.clone();
+        java.util.Arrays.sort(sorted);
+        return sorted[sorted.length / 2];
     }
 
     @Test
