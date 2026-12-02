@@ -84,8 +84,7 @@ function authReducer(state: AuthState, action: AuthAction): AuthState {
       };
     case 'SET_LOADING':
       return { ...state, isLoading: action.payload };
-    default:
-      return state;
+    // No default: the switch covers every AuthAction, and TypeScript reports a new action left out
   }
 }
 
