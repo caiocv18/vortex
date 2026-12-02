@@ -1,0 +1,24 @@
+Report responses before and after the projection queries, 2026-12-02
+
+Before: master 4392eaa. After: branch perf/report-dto-projection, commit ff341ab.
+Both on the perf seed (perf-db, 2,000 products, 20,000 movements), same load user, light-mode jar,
+profiles dev,leve,postgres,perf. Captured with curl, one file per response:
+
+  GET /api/relatorios/lucro-por-produto                       -> lucro.json   (2,000 rows, 180,400 bytes)
+  GET /api/relatorios/produtos-por-tipo?tipoProdutoId=1..10   -> tipo-N.json  (200 rows each)
+
+diff before-<name> after-<name>: no output for any of the 11 files (byte-identical).
+
+SHA-256, identical before and after:
+
+4fc7d7f657171344b282e7b89ec51854bfb9be2c8a335e2ee85a6ad543c855a9  lucro.json
+dfd401b405ca5c0bc6fe727ee9eb1faf12dbcab976f9611d021c7b6dccdddde1  tipo-1.json
+87fe595cb404e48b75539c8ed25b3b786fda8fd0d8485ca55513f034e34c7252  tipo-2.json
+11fa96d470a3cb09bc3992b8e21557f33f776d431b04042765f4b7ab5e6e8940  tipo-3.json
+fe9492de9097c84ce6c6dc2fa96fe0bd77188d21d62179590ebafaca1a5f379b  tipo-4.json
+417de13f3600737fd083d85b0df4a1d4d788e093652fd146413bfdf6ea73c6b7  tipo-5.json
+9e4933219fe8f638aa4e14e20975992a5ac5efabb536883515b3ed59e921d14d  tipo-6.json
+f2cf5ecb0b3408b63a855efbd72a11ce1549cc152263b6026ca345fb8213892f  tipo-7.json
+54a73154da6924578c787bf7c70b800ab859ca3d45be9296c4a0d0e683cb9857  tipo-8.json
+71e27331bc11115fc46e1c902000830f541f36f372ab66259b2b384e5e38474c  tipo-9.json
+1e6c6891cc9599c88047f197527f4a7ff31d989d5fe9b01aa692001b29e4029a  tipo-10.json
