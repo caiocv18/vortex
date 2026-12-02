@@ -3,6 +3,7 @@ package br.com.vortex.application.service;
 import br.com.vortex.application.config.PostgresContainerSupport;
 import br.com.vortex.application.dto.LucroPorProdutoDTO;
 import br.com.vortex.application.dto.ProdutoPorTipoDTO;
+import br.com.vortex.application.exception.ResourceNotFoundException;
 import jakarta.persistence.EntityManagerFactory;
 import org.hibernate.SessionFactory;
 import org.hibernate.stat.Statistics;
@@ -25,6 +26,7 @@ import java.util.List;
 import java.util.function.Supplier;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /**
  * Quantos comandos SQL cada relatório manda ao banco, e se os valores continuam os de sempre.
@@ -90,6 +92,13 @@ class RelatorioServiceQueryCountTest extends PostgresContainerSupport {
     @Test
     void reportByTypeIsTwoStatements() {
         assertEquals(2, statementsOf(() -> relatorioService.gerarRelatorioProdutosPorTipo(1L)));
+    }
+
+    @Test
+    void unknownProductTypeIsNotFoundBeforeTheProjectionRuns() {
+        statistics.clear();
+        assertThrows(ResourceNotFoundException.class, () -> relatorioService.gerarRelatorioProdutosPorTipo(999L));
+        assertEquals(1, statistics.getPrepareStatementCount());
     }
 
     @Test
