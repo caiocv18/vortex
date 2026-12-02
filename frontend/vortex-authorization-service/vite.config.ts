@@ -44,7 +44,13 @@ export default defineConfig(({ mode }) => {
       // caminhos relativos à raiz do repositório (projectRoot), que é onde o SonarCloud resolve os arquivos
       coverage: {
         provider: 'v8',
-        reporter: ['text-summary', ['lcov', { projectRoot: fileURLToPath(new URL('../..', import.meta.url)) }]]
+        reporter: ['text-summary', ['lcov', { projectRoot: fileURLToPath(new URL('../..', import.meta.url)) }]],
+        // Every source file counts, even one no test imports; the exclusions are the same as
+        // sonar.coverage.exclusions (entry point and type declarations)
+        include: ['src/**/*.{ts,tsx}'],
+        exclude: ['src/main.tsx', 'src/vite-env.d.ts', 'src/test/**', '**/__tests__/**'],
+        // Floor at 100%: a line, branch or function without a test fails the run (and the CI job)
+        thresholds: { lines: 100, branches: 100, functions: 100, statements: 100 }
       }
     }
   }
