@@ -1,0 +1,88 @@
+{
+  "measured": "2026-12-01",
+  "source": "Tempo (grafana/otel-lgtm 0.41.0), one request per report, every trace sampled",
+  "traces": [
+    {
+      "report": "lucro-por-produto",
+      "traceId": "6fede3735efbcd8c3e14fc3ff5c75e4f",
+      "spans": [
+        {
+          "service": "vortex-application-service",
+          "span": "query",
+          "count": 4011
+        },
+        {
+          "service": "vortex-application-service",
+          "span": "result-set",
+          "count": 4011
+        },
+        {
+          "service": "vortex-application-service",
+          "span": "authorize",
+          "count": 2
+        },
+        {
+          "service": "vortex-application-service",
+          "span": "http",
+          "count": 2
+        },
+        {
+          "service": "vortex-application-service",
+          "span": "security",
+          "count": 2
+        },
+        {
+          "service": "vortex-application-service",
+          "span": "connection",
+          "count": 1
+        },
+        {
+          "service": "vortex-application-service",
+          "span": "secured",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "report": "produtos-por-tipo",
+      "traceId": "fc7bf4b70e461e5adf98f6ec89676440",
+      "spans": [
+        {
+          "service": "vortex-application-service",
+          "span": "query",
+          "count": 202
+        },
+        {
+          "service": "vortex-application-service",
+          "span": "result-set",
+          "count": 202
+        },
+        {
+          "service": "vortex-application-service",
+          "span": "authorize",
+          "count": 2
+        },
+        {
+          "service": "vortex-application-service",
+          "span": "http",
+          "count": 2
+        },
+        {
+          "service": "vortex-application-service",
+          "span": "security",
+          "count": 2
+        },
+        {
+          "service": "vortex-application-service",
+          "span": "connection",
+          "count": 1
+        },
+        {
+          "service": "vortex-application-service",
+          "span": "secured",
+          "count": 1
+        }
+      ]
+    }
+  ]
+}
