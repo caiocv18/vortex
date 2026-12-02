@@ -464,7 +464,7 @@ public class AuthService {
     // Identificador de sessão dos eventos: o id (UUID) da linha do refresh token, já atribuído no
     // persist(). Não serve para renovar a sessão; o valor do token, que serve, nunca vai para evento.
     private static String sessionId(RefreshToken refreshToken) {
-        return refreshToken.id != null ? refreshToken.id.toString() : null;
+        return refreshToken.id.toString();
     }
 
     // Usuário sem papel atribuído tem roles == null enquanto a entidade não volta do banco.

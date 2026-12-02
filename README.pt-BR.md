@@ -95,7 +95,7 @@ Cada serviço tem o próprio workflow no GitHub Actions, que só compila quando 
 | Workflow | O que roda |
 |---|---|
 | `app-service` | `./mvnw -B -ntp verify`: testes unitários e de integração, PostgreSQL 18 pelo Testcontainers, gate do JaCoCo em 51% das linhas |
-| `auth-service` | `./mvnw -B -ntp verify`: testes em H2, gates do JaCoCo em 60% das linhas e 50% dos branches |
+| `auth-service` | `./mvnw -B -ntp verify`: testes em H2, gates do JaCoCo em 100% das linhas e dos branches |
 | `front-app` | ESLint, checagem de tipos com `vue-tsc`, Vitest, build de produção |
 | `front-auth` | ESLint, checagem de tipos, Vitest, build de produção |
 | `launcher` | ShellCheck, `bash -n` e o bit de execução em todo script, mais os testes do próprio launcher |
