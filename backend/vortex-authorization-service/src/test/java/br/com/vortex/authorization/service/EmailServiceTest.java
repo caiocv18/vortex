@@ -3,6 +3,7 @@ package br.com.vortex.authorization.service;
 import io.quarkus.mailer.Mail;
 import io.quarkus.mailer.reactive.ReactiveMailer;
 import io.smallrye.mutiny.Uni;
+import io.smallrye.mutiny.groups.UniAwait;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -75,10 +76,8 @@ class EmailServiceTest {
         IllegalStateException smtpDown = new IllegalStateException("smtp fora");
         when(mailer.send(any(Mail[].class))).thenReturn(Uni.createFrom().failure(smtpDown));
 
-        assertSame(smtpDown, assertThrows(IllegalStateException.class,
-                () -> service.sendPasswordResetEmail("alice@example.com", "tok").await().indefinitely()));
-        assertSame(smtpDown, assertThrows(IllegalStateException.class,
-                () -> service.sendWelcomeEmail("alice@example.com", "alice").await().indefinitely()));
+        assertFailsWith(smtpDown, service.sendPasswordResetEmail("alice@example.com", "tok"));
+        assertFailsWith(smtpDown, service.sendWelcomeEmail("alice@example.com", "alice"));
     }
 
     @Test
@@ -86,10 +85,14 @@ class EmailServiceTest {
         IllegalStateException broken = new IllegalStateException("mailer quebrado");
         when(mailer.send(any(Mail[].class))).thenThrow(broken);
 
-        assertSame(broken, assertThrows(IllegalStateException.class,
-                () -> service.sendPasswordResetEmail("alice@example.com", "tok").await().indefinitely()));
-        assertSame(broken, assertThrows(IllegalStateException.class,
-                () -> service.sendWelcomeEmail("alice@example.com", "alice").await().indefinitely()));
+        // Nem a montagem lança: a falha só aparece ao esperar o Uni
+        assertFailsWith(broken, service.sendPasswordResetEmail("alice@example.com", "tok"));
+        assertFailsWith(broken, service.sendWelcomeEmail("alice@example.com", "alice"));
+    }
+
+    private static void assertFailsWith(IllegalStateException expected, Uni<Void> sending) {
+        UniAwait<Void> await = sending.await();
+        assertSame(expected, assertThrows(IllegalStateException.class, await::indefinitely));
     }
 
     private Mail sentMail() {
