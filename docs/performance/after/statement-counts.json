@@ -1,0 +1,15 @@
+{
+  "date": "2026-12-02",
+  "commit": "ff341ab",
+  "source": "Hibernate session metrics (HHH000401) in the application log of ./load/perf.sh app --calibrate, perf seed",
+  "requests": {
+    "lucro-por-produto": 3,
+    "produtos-por-tipo": 30
+  },
+  "jdbcStatementsPerSession": {
+    "lucro-por-produto": { "sessions": 3, "statements": 1, "executingMs": [24.4, 16.8, 16.5] },
+    "produtos-por-tipo": { "sessions": 30, "statements": 2 },
+    "startupAndHealth": { "sessions": 15, "statements": 0 }
+  },
+  "test": "RelatorioServiceQueryCountTest pins the same counts in CI: exactly 1 and exactly 2"
+}

@@ -1,10 +1,10 @@
-# The N+1 queries of the reports: baseline
+# The N+1 queries of the reports: before and after
 
-The two report endpoints run one query per product. This page records how much that costs today, measured on 2026-12-01 on commit `e0dafc7` plus the load test itself, so the fix has something to be compared with. Nothing here changes the reports.
+The two report endpoints used to run one query per product. This page records how much that cost, measured on 2026-12-01 on commit `e0dafc7` plus the load test itself (the baseline), and the same measurement on 2026-12-02 after each report became one projection query (commit `ff341ab`, see [After the projection](#after-the-projection)).
 
-## What the code does
+## What the code did
 
-`RelatorioService` builds both reports in a loop over the products:
+Until `ff341ab`, `RelatorioService` built both reports in a loop over the products:
 
 | Report | Endpoint | Queries for N products of T product types |
 |---|---|---|
@@ -56,12 +56,47 @@ No run dropped an iteration. Every run exited with 99, as intended: the profit r
 
 **The number to beat:** the profit report answers in 3 to 4 seconds at the median and 6 to 8 seconds at p95, with 4,011 statements; the report by type sits at the edge of the objective, with a p95 between 390 and 550 ms and 202 statements.
 
+## After the projection
+
+Each report is now one JPQL constructor projection in `ProdutoRepository`: the products `LEFT JOIN` their `SAIDA` movements, grouped by product and ordered by id. The `SAIDA` filter sits in the `ON` clause, so a product that never sold still comes out with zero. The report by type adds one `existsById` on the product type, which keeps its 404. Only columns are selected, so the eager `@ManyToOne` of `Produto` loads nothing more. The paged product and movement lists already fetched their `@ManyToOne` with an `@EntityGraph`, so nothing changed there.
+
+| Report | Queries for N products of T product types |
+|---|---|
+| Profit by product | **1** |
+| Products by type | **2** (the type, then the projection) |
+
+### Same answer
+
+- **API:** the 11 responses (the profit report and the report by type for each of the 10 types) are byte-identical before and after on the perf seed; hashes in [after/relatorios-diff.txt](after/relatorios-diff.txt).
+- **Test:** `RelatorioServiceQueryCountTest` (PostgreSQL in Testcontainers, perf seed) compares all 2,000 profit rows and the 200 rows of one type against plain SQL with one subquery per product, the shape of the old queries, and checks that a product without sales reports `0`. A deliberate break (`SAIDA` replaced by `ENTRADA` in the join) turns it red.
+
+### Queries per request
+
+The same test pins the counts with Hibernate's statistics: exactly 1 and exactly 2. Against the old code it failed with 4,011 and 202. In the application, `perf.sh app --calibrate` logged the same in 3 profit requests and 30 by type; the counts are in [after/statement-counts.json](after/statement-counts.json). The single profit statement executes in 16 to 24 ms.
+
+### Latency under load
+
+Same scenario, machine and procedure as the baseline. Times in milliseconds.
+
+| Report | Run | Requests | Requests/s | Median | p95 | p99 | Max | Errors | Objective (p95 < 500) |
+|---|---|---|---|---|---|---|---|---|---|
+| Profit by product | 1 | 31 | 0.1 | 54 | 92 | 166 | 196 | 0% | met |
+| | 2 | 31 | 0.1 | 47 | 234 | 460 | 535 | 0% | met |
+| | 3 | 31 | 0.1 | 43 | 102 | 369 | 477 | 0% | met |
+| Products by type | 1 | 600 | 2.0 | 25 | 56 | 148 | 292 | 0% | met |
+| | 2 | 600 | 2.0 | 23 | 95 | 3,297 | 5,777 | 0% | met |
+| | 3 | 601 | 2.0 | 21 | 35 | 63 | 439 | 0% | met |
+
+Runs 1 and 3 met every threshold and exited with 0. Run 2 met both p95 and error objectives but exited with 99 because one iteration of the report by type was dropped, during a stall of almost 6 seconds that also explains its p99. The flight recording rules out garbage collection (248 ms at most in that run); the Windows host had 1.1 GB free at the time. The k6 summaries are in [after/](after/).
+
 | | Before | After |
 |---|---|---|
-| Profit by product: statements | 4,011 | |
-| Profit by product: p95 | 6,338 to 8,330 ms | |
-| Products by type: statements | 202 | |
-| Products by type: p95 | 390 to 547 ms | |
+| Profit by product: statements | 4,011 | 1 |
+| Profit by product: median | 3,122 to 4,189 ms | 43 to 54 ms |
+| Profit by product: p95 | 6,338 to 8,330 ms | 92 to 234 ms |
+| Products by type: statements | 202 | 2 |
+| Products by type: median | 173 to 207 ms | 21 to 25 ms |
+| Products by type: p95 | 390 to 547 ms | 35 to 95 ms |
 
 ## Reproduce it
 
@@ -71,11 +106,17 @@ From the repository root, with the stack of [load/README.md](../../load/README.m
 docker compose -f load/docker-compose.yml --profile run run --rm k6
 ```
 
-The summary lands in `load/results/summary.json` and the flight recording in `load/results/baseline.jfr` when `./load/perf.sh stop` ends the JVM. The recordings of these three runs were not committed (about 19 MB of binary each).
+The summary lands in `load/results/summary.json` and the flight recording in `load/results/baseline.jfr` when `./load/perf.sh stop` ends the JVM; both are overwritten by the next run, so rename them before it. The baseline is reproduced from `e0dafc7` (or any commit before `ff341ab`) and the after from `ff341ab` on: the launcher rebuilds the jar of the checked-out commit. The recordings of these six runs were not committed (about 19 MB of binary each).
+
+The statement counts need no stack:
+
+```bash
+cd backend/vortex-application-service && ./mvnw test -Dtest=RelatorioServiceQueryCountTest
+```
 
 ## Limits
 
-- **Run-to-run spread.** The medians of the first two runs differ by 2 to 4%, but the p95 moved by 31% (profit) and 40% (by type) between runs 1 and 2. With one profit report every 10 seconds a run has 30 or 31 samples of it, so its p95 is interpolated between the second and third slowest requests. Compare a change against the range of the three runs, not against one of them.
+- **Run-to-run spread.** The medians of the first two runs differ by 2 to 4%, but the p95 moved by 31% (profit) and 40% (by type) between runs 1 and 2. With one profit report every 10 seconds a run has 30 or 31 samples of it, so its p95 is interpolated between the second and third slowest requests. Compare a change against the range of the three runs, not against one of them. After the projection the spread is wider in relative terms (profit p95 from 92 to 234 ms), because a host stall of a few hundred milliseconds now weighs as much as the request itself; the gap between the two ranges is still more than twenty times.
 - **One machine, loopback.** k6, the application, both databases and the observability stack share four cores and a host that was short of memory. The numbers compare two versions of the code on this machine; they are not a latency anyone would see in production.
 - **Light mode.** A 320 MB heap, the serial collector and no AOT cache. Garbage collection is not the tail: 440 collections in run 1, 7 ms on average, 221 ms at most.
 - **Recording on.** The timed runs carry the flight recorder with `settings=profile` and trace sampling at 5%.
