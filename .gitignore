@@ -9,6 +9,8 @@
 # Saídas locais de execução e de teste
 /logs/
 /data/airflow/logs/
+/load/results/
+*.jfr
 /test-reports/
 /coverage-reports/
 /erros/
