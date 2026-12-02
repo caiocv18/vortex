@@ -31,8 +31,8 @@ class ApiService {
           config.headers.Authorization = `Bearer ${token}`;
         }
         return config;
-      },
-      (error) => Promise.reject(error)
+      }
+      // Sem onRejected: o axios já repassa ao chamador um erro de um interceptor anterior
     );
 
     // Response interceptor to handle token refresh
