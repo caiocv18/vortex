@@ -9,7 +9,7 @@ output "analytics_project_id" {
 }
 
 output "pipeline_launcher_email" {
-  description = "Service account that appends a local run's output (data/scripts/sandbox.sh load) and submits the Dataflow jobs."
+  description = "Service account that appends a local run's output (data/scripts/sandbox.sh load) and submits the Dataflow jobs and the Dataproc batches."
   value       = google_service_account.pipeline_launcher.email
 }
 
@@ -61,4 +61,34 @@ output "dataflow_subnetwork" {
 output "hmac_secret" {
   description = "Secret that holds the HMAC key; its version is added by hand. Null in the sandbox."
   value       = local.sandbox ? null : google_secret_manager_secret.hmac_key[0].id
+}
+
+output "curated_movements_table" {
+  description = "curated_movements as project.dataset.table, the table the Spark batch reads."
+  value       = local.curated_movements
+}
+
+output "dataproc_worker_email" {
+  description = "Service account the Spark batch runs as."
+  value       = google_service_account.dataproc_worker.email
+}
+
+output "dataproc_deps_bucket" {
+  description = "Bucket gcloud uploads the Spark batch's files to (--deps-bucket). Null in the sandbox."
+  value       = local.sandbox ? null : google_storage_bucket.dataproc_deps[0].name
+}
+
+output "dataproc_subnetwork" {
+  description = "Subnetwork of the Spark batch, as --subnet takes it. Null in the sandbox."
+  value       = local.sandbox ? null : google_compute_subnetwork.dataproc[0].id
+}
+
+output "spark_table" {
+  description = "Table the Spark batch appends to, as project.dataset.table. Null in the sandbox."
+  value       = local.sandbox ? null : "${google_project.ingest.project_id}.${google_bigquery_dataset.spark[0].dataset_id}.${google_bigquery_table.spark_daily_movements[0].table_id}"
+}
+
+output "region" {
+  description = "Region of the buckets, the datasets and the subnetworks; data/scripts/dataproc.sh reads it."
+  value       = var.region
 }

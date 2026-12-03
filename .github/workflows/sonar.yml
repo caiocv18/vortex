@@ -182,7 +182,7 @@ jobs:
   sonar-data:
     name: sonar-data
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 20
     permissions:
       contents: read
     defaults:
@@ -201,6 +201,7 @@ jobs:
           cache-dependency-glob: |
             data/pipeline/uv.lock
             data/kill-switch/uv.lock
+            data/spark/uv.lock
       - name: Install dependencies
         # Same reasoning as data.yml: google-apitools ships only an sdist, pinned by hash in uv.lock
         run: uv sync --locked # NOSONAR githubactions:S8541, sdists pinned by hash in uv.lock (see data.yml)
@@ -212,12 +213,22 @@ jobs:
         run: |
           uv sync --locked --no-build
           uv run --no-sync pytest
+      - name: Spark tests with coverage
+        working-directory: data/spark
+        # setup-uv exports UV_PYTHON=3.12 for the whole job; this project is on 3.13
+        env:
+          UV_PYTHON: '3.13'
+        # Java 25 of the runner image, as in data.yml
+        run: | # NOSONAR githubactions:S8541, the pyspark sdist is pinned by hash in uv.lock (see data.yml)
+          uv sync --locked
+          JAVA_HOME="$JAVA_HOME_25_X64" uv run --no-sync pytest
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: sonar-data
           path: |
             data/pipeline/coverage.xml
             data/kill-switch/coverage.xml
+            data/spark/coverage.xml
           if-no-files-found: error
           retention-days: 3
 

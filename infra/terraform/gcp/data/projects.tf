@@ -37,6 +37,14 @@ locals {
     "dataflow.googleapis.com",
     "secretmanager.googleapis.com",
   ]
+
+  # The Spark batch: runtime 3.0 and later need the Resource Manager API, and the connector reads and
+  # writes through the BigQuery Storage API
+  dataproc_services = local.sandbox ? [] : [
+    "bigquerystorage.googleapis.com",
+    "dataproc.googleapis.com",
+    "dataprocrm.googleapis.com",
+  ]
 }
 
 resource "random_id" "suffix" {
@@ -125,6 +133,16 @@ resource "google_project_service" "ingest_billing" {
 
 resource "google_project_service" "dataflow" {
   for_each = toset(local.dataflow_services)
+
+  project            = google_project.ingest.project_id
+  service            = each.value
+  disable_on_destroy = false
+
+  depends_on = [google_org_policy_policy.skip_default_network]
+}
+
+resource "google_project_service" "dataproc" {
+  for_each = toset(local.dataproc_services)
 
   project            = google_project.ingest.project_id
   service            = each.value

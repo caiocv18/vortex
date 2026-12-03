@@ -43,7 +43,7 @@ jobs:
     # Fail closed: a skipped job reports success, so if the filter itself breaks, build anyway
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.data == 'true') }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 20
     permissions:
       contents: read
     defaults:
@@ -62,6 +62,7 @@ jobs:
           cache-dependency-glob: |
             data/pipeline/uv.lock
             data/kill-switch/uv.lock
+            data/spark/uv.lock
       - name: Install dependencies
         # --locked fails when pyproject.toml changed without `uv lock`: the lockfile is the contract.
         # No --no-build: google-apitools (pulled by apache-beam[gcp]) ships only an sdist, and the
@@ -92,3 +93,27 @@ jobs:
       - name: Kill-switch tests
         working-directory: data/kill-switch
         run: uv run --no-sync pytest
+      # The Spark batch (data/spark): its own uv project on Python 3.13, the Python of Dataproc runtime 4.0
+      - name: Spark dependencies
+        working-directory: data/spark
+        # setup-uv exports UV_PYTHON=3.12 for the whole job; this project is on 3.13
+        env:
+          UV_PYTHON: '3.13'
+        # pyspark ships only an sdist, pinned by hash in uv.lock, so uv builds it here (pure Python)
+        run: uv sync --locked # NOSONAR githubactions:S8541, sdist pinned by hash in uv.lock (see above)
+      - name: Spark lint
+        working-directory: data/spark
+        # setup-uv exports UV_PYTHON=3.12 for the whole job; this project is on 3.13
+        env:
+          UV_PYTHON: '3.13'
+        run: |
+          uv run --no-sync ruff check --output-format github .
+          uv run --no-sync ruff format --check .
+      - name: Spark tests
+        working-directory: data/spark
+        # setup-uv exports UV_PYTHON=3.12 for the whole job; this project is on 3.13
+        env:
+          UV_PYTHON: '3.13'
+        # Spark 4.2 runs on Java 17, 21 or 25; the runner image has 25 preinstalled (JAVA_HOME_25_X64, a
+        # variable of the machine, not of the env context), the Java of runtime 4.0
+        run: JAVA_HOME="$JAVA_HOME_25_X64" uv run --no-sync pytest

@@ -221,10 +221,51 @@ Results (2026-11-25):
 - **`--max_num_workers=1` is ignored** by the service with autoscaling off: what limits the job is `--num_workers=1`.
 - **Cost** not read yet: billing data arrives hours late.
 
+## Amendment (2026-12-03): the Dataproc batch
+
+The first Alternative kept Dataproc as "one short batch, to compare". It runs on Serverless for Apache Spark (formerly Dataproc Serverless). Facts checked on 2026-12-03 against the documentation and the source of the spark-bigquery connector:
+
+- The smallest batch is a 4-core driver and two 4-core executors (cores take only 4, 8 or 16; at least two executors): 12 vCPU, above the Free Trial's 8. On the standard tier it costs US$ 0.06 per DCU-hour plus shuffle storage, billed per second with a one-minute minimum.
+- Supported runtimes: 2.2 (the default; Spark 3.5.3, Java 17, Python 3.12) and 2.3 until 2027, 3.0 until 2027-01-31, and 4.0 (Spark 4.2.0, Java 25, Python 3.13, connector 0.46.0) until 2029-04-30. Runtime 4.0 counts DCU quota instead of the Compute Engine CPU quota, with no default documented, and runs on the premium tier unless `dataproc.tier=standard`.
+- From runtime 3.0: a batch runs with the submitter's credentials unless it asks for `SERVICE_ACCOUNT`; there is no staging bucket; the Resource Manager API (`dataprocrm`) is required; a subnetwork must be given, and the service adds a system firewall policy to it that opens every port only between the batch's VMs, matched by secure tags it holds. Before 3.0 that rule was ours to write. The VMs have internal addresses only.
+- `--ttl` stops a batch unconditionally, at 10 minutes at the least. What Ctrl-C does to a waiting `gcloud ... submit` is not documented.
+- With `writeMethod=direct`, an append commits pending streams of the Storage Write API into the existing table: no load job, no truncation, the schema untouched. `createDisposition=CREATE_NEVER` does not guard that path: `df.write.save()` reaches the connector's V1 relation, which creates a missing table.
+- Reading through the Storage Read API needs `bigquery.readsessions.*` on the project (`readSessionUser`, not grantable lower) and read on the table. A plain table read and a direct write start no BigQuery job.
+- PySpark 3.5 runs only on Java 8, 11 or 17; Spark 4.2 adds 25. coverage.py does not see inside a Python UDF.
+
+Decisions:
+
+- **Where:** the ingestion project, where `vortex_curated` lives and the kill-switch acts.
+- **What:** movements per day (America/Sao_Paulo), product and type: count, units, revenue, supplier cost and profit, over the newest copy of each `event_id` (the rule of the views). The job selects ten columns of `curated_movements` and never `user_key`, so no pseudonym reaches the aggregate.
+- **Where to:** `vortex_spark.daily_product_movements`, a table Terraform owns, partitioned by `movement_date`, written by the connector with a direct append. Each batch appends a full snapshot tagged with its id in `run_id`. A dataset apart from `vortex_curated`, so the views authorized there never reach it.
+- **Code:** `data/spark`, its own uv project on Python 3.13, `pyspark==4.2.0`, 100% line and branch coverage in Spark local mode. Only Spark SQL expressions, no UDF. The job reads the target's schema before writing and stops when the table is missing or its columns differ.
+- **Runtime:** 4.0 on the standard tier, with `spark.dynamicAllocation.enabled=false` and two executors: the smallest batch. Spark 4.2 runs on the Java 25 already in the distro and on the CI runner.
+- **Network:** a /28 subnetwork of its own in `vortex-dataflow`, with Private Google Access and no firewall rule of ours; the service's policy covers the traffic between the batch's VMs.
+- **Identities:** the batch runs as a new `dataproc-worker` (`--user-workload-authentication-type=SERVICE_ACCOUNT`), with the node roles the Dataproc IAM page asks for (`dataproc.serverlessNode` and `dataprocrm.nodeServiceAgent`), `readSessionUser`, `dataViewer` on `curated_movements` only, WRITER on `vortex_spark` and read on the dependencies bucket. `pipeline-launcher` submits through a custom role (create, get, list, cancel and delete batches, get operations, list sessions), with actAs on `dataproc-worker` only.
+- **Submission:** `data/scripts/dataproc.sh submit` packs the package as a zip (`--py-files` puts only `.zip`, `.egg` and `.jar` on `sys.path`), prints the batch, asks, and submits one batch with `--async` and `--ttl=10m`. Its exit trap cancels a batch that is not over, waits for a terminal state, records the batch with its approximate usage and empties the dependencies bucket. `verify` compares the rows with the same aggregate written in SQL.
+
+Alternatives considered:
+
+- **Runtime 2.2.** Cheaper (about US$ 0.13 against US$ 0.17 for 10 minutes) and on the CPU quota, but Spark 3.5 needs Java 17, absent from the distro, and before 3.0 the firewall rule and the staging bucket are ours.
+- **Runtime 3.0.** Out of support in two months.
+- **Reusing `dataflow-worker`.** It holds WRITER on the raw dataset, the HMAC key and the landing bucket, none of which the batch reads.
+- **`roles/dataproc.worker` for the batch.** It carries object read, write and delete on every bucket of the project.
+- **The indirect write.** It stages Parquet in a bucket and runs a load job, and the documentation does not say whether that load keeps column policy tags.
+- **A weekly activity per user.** It would show a Spark join, but the aggregate would carry the pseudonym, still personal data under the LGPD.
+
+Consequences:
+
+- `dataprocrm.nodeServiceAgent` is filed among the service agent roles, whose description warns against granting them to other principals; the Dataproc IAM page asks for it on the account of a `SERVICE_ACCOUNT` workload, and that account runs only the reviewed batch.
+- WRITER lets the batch create tables, in `vortex_spark` only.
+- A second batch appends a second snapshot; readers filter the newest `run_id`.
+- Spark cuts the scale of decimal(38,9) times a long to six places, so the job narrows the value to decimal(27,9) and the quantity to decimal(10,0) before multiplying: all nine places stay, for values up to 18 integer digits.
+- `verify` compares a batch with the curated rows loaded before it started; partitions dropped later would still make an old batch differ.
+
 ## References
 
 - `data/pipeline/`: the pipeline, its tests and fixtures; `data/schemas/`: the table schemas, read by the tests and by Terraform; `data/policy_tags.json`: the tagged columns, read by both too.
-- `data/scripts/`: key generation, the local run and the sandbox load and proof.
+- `data/scripts/`: key generation, the local run, the sandbox load and proof, the Dataflow job and the Dataproc batch.
+- `data/spark/`: the PySpark aggregate and its tests; `data/schemas/spark_daily_movements.json`: its table.
 - `infra/terraform/gcp/data/`: the organization folder, the projects, datasets, tables, views and service accounts.
 - `data/README.md`: how to run it.
 - [ADR 0001](0001-ci-per-service-with-paths-filter.md): the CI pattern `data.yml` follows.

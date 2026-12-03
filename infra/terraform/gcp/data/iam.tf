@@ -8,7 +8,7 @@ resource "google_service_account" "pipeline_launcher" {
   project      = google_project.ingest.project_id
   account_id   = "pipeline-launcher"
   display_name = "Vortex pipeline launcher"
-  description  = "Appends a local run's output to vortex_raw and vortex_curated, and submits the Dataflow jobs."
+  description  = "Appends a local run's output to vortex_raw and vortex_curated, and submits the Dataflow jobs and the Dataproc batches."
 
   depends_on = [google_project_service.ingest]
 }
@@ -19,6 +19,16 @@ resource "google_service_account" "dataflow_worker" {
   account_id   = "dataflow-worker"
   display_name = "Vortex Dataflow worker"
   description  = "Runs the Dataflow workers of the Vortex pipeline."
+
+  depends_on = [google_project_service.ingest]
+}
+
+# Identity of the Spark batch; its grants are in dataproc_iam.tf
+resource "google_service_account" "dataproc_worker" {
+  project      = google_project.ingest.project_id
+  account_id   = "dataproc-worker"
+  display_name = "Vortex Dataproc worker"
+  description  = "Runs the Spark batch of data/spark: reads curated_movements, appends to vortex_spark."
 
   depends_on = [google_project_service.ingest]
 }

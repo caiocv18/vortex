@@ -35,8 +35,9 @@ flowchart LR
 | `policy_tags.json` | The raw columns that carry the policy tag, read by Terraform and by `sandbox.sh prove` |
 | `pipeline/tests/` | Unit tests and an end-to-end run on the DirectRunner over `tests/fixtures/` |
 | `kill-switch/` | The Cloud Run function that unlinks billing from the ingestion project when the budget reports too much spend; its own uv project, deployed by `infra/terraform/gcp/data` (`requirements.txt` is exported from `uv.lock`: `uv export --no-dev --locked --no-header --no-emit-project -o requirements.txt`) |
-| `schemas/` | The four table schemas, read by the tests and by Terraform |
-| `scripts/` | Key generation, the API sample and the Kafka capture, the local run, the sandbox load and proof and the Dataflow job |
+| `spark/` | The Spark batch: `src/vortex_spark/aggregate.py` (movements per day, product and type, Spark SQL expressions only), `job.py` (BigQuery in and out through the connector) and `main.py`, the batch's main file; its own uv project on Python 3.13 |
+| `schemas/` | The five table schemas (four of the pipeline, one of the Spark batch), read by the tests and by Terraform |
+| `scripts/` | Key generation, the API sample and the Kafka capture, the local run, the sandbox load and proof and the Dataflow job and the Dataproc batch |
 
 ## Tables
 
@@ -106,6 +107,29 @@ data/scripts/dataflow.sh clean              # empties the temporary bucket; refu
 ```
 
 The job uses the fixtures, one `n1-standard-1` worker, and runs as `dataflow-worker`, submitted by `pipeline-launcher`. If the launcher dies (Ctrl-C included), `run` cancels the job; in every case it waits for the job to end, then empties the temporary bucket, where Beam leaves the raw rows in clear. A new run appends again, so never resubmit in a loop: the views keep the newest copy of each event. The quarantine goes to `quarantine/<run id>/` in the landing bucket. The raw partitions of the fixtures expire from 2026-12-11; after that, `verify` fails on the raw counts.
+
+## Running on Dataproc
+
+A PySpark batch on Serverless for Apache Spark (runtime 4.0: Spark 4.2, Java 25, Python 3.13) that reads `vortex_curated.curated_movements` and appends one row per day (America/Sao_Paulo), product and movement type to `vortex_spark.daily_product_movements` ([ADR 0008](../docs/adr/0008-data-pipeline-on-google-cloud-with-pseudonymization.md), Dataproc amendment). It never selects `user_key`, so no pseudonym reaches the aggregate.
+
+Tests run Spark in local mode, which needs Java 17, 21 or 25 (Spark 4.2 refuses the distro's default 27):
+
+```bash
+cd data/spark
+uv sync --locked
+JAVA_HOME=~/.sdkman/candidates/java/25.0.5-tem uv run pytest   # 100% of lines and branches
+```
+
+With the `gcp/data` stack applied with billing (the batch needs a paid account: its smallest size is 12 vCPU, above the Free Trial's 8):
+
+```bash
+export AWS_PROFILE=<profile of the Terraform state>
+data/scripts/dataproc.sh submit          # shows the batch, asks, submits ONE PAID BATCH (--ttl 10m) and follows it
+data/scripts/dataproc.sh verify <batch>  # the rows it appended, compared with the same aggregate in SQL
+data/scripts/dataproc.sh clean           # refuses while a batch or session is active; empties the dependencies bucket
+```
+
+The batch is the smallest the service accepts (a 4-core driver and two 4-core executors, no autoscaling) on the standard tier, about US$ 0.17 for 10 minutes at list price; `submit` prints the usage the service measured and its estimated cost. It runs as `dataproc-worker` (`--user-workload-authentication-type=SERVICE_ACCOUNT`; from runtime 3.0 a batch would otherwise run with the submitter's credentials), submitted by `pipeline-launcher`. If the script dies, it cancels the batch; in every case it waits for a terminal state and empties the dependencies bucket. Each batch appends a full snapshot with its own `run_id`: read the newest one. The connector's `createDisposition=CREATE_NEVER` does not guard its direct write, so the job reads the target's schema first and writes nothing when the table is missing or differs.
 
 ## A real sample from Kafka
 
