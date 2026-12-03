@@ -139,43 +139,38 @@ public class QueueMonitoringService {
      */
     private List<QueueInfoDTO> listarFilasRabbitMQ() {
         List<QueueInfoDTO> filas = new ArrayList<>();
-        
-        try {
-            // Filas configuradas no sistema
-            String[] nomesFilas = {
-                "vortex.movimento.estoque.queue",
-                "vortex.produto.events.queue", 
-                "vortex.alertas.estoque.queue",
-                "vortex.relatorios.events.queue",
-                "vortex.auditoria.queue"
-            };
 
-            String[] descricoes = {
-                "Fila para eventos de movimentação de estoque",
-                "Fila para eventos de produtos",
-                "Fila para alertas de estoque",
-                "Fila para eventos de relatórios",
-                "Fila para eventos de auditoria"
-            };
+        // Filas configuradas no sistema
+        String[] nomesFilas = {
+            "vortex.movimento.estoque.queue",
+            "vortex.produto.events.queue",
+            "vortex.alertas.estoque.queue",
+            "vortex.relatorios.events.queue",
+            "vortex.auditoria.queue"
+        };
 
-            for (int i = 0; i < nomesFilas.length; i++) {
-                QueueInfoDTO fila = new QueueInfoDTO();
-                fila.setNome(nomesFilas[i]);
-                fila.setDescricao(descricoes[i]);
-                fila.setTipo("RabbitMQ");
-                fila.setStatus(ACTIVE);
-                fila.setMensagens(0L); // Seria obtido via RabbitMQ Management API
-                fila.setConsumidores(1);
-                fila.setTaxaMensagens(0.0);
-                fila.setDuravel(true);
-                fila.setExchange(exchangeName);
-                fila.setUltimaAtualizacao(LocalDateTime.now(BusinessTime.ZONE));
-                
-                filas.add(fila);
-            }
+        String[] descricoes = {
+            "Fila para eventos de movimentação de estoque",
+            "Fila para eventos de produtos",
+            "Fila para alertas de estoque",
+            "Fila para eventos de relatórios",
+            "Fila para eventos de auditoria"
+        };
 
-        } catch (Exception e) {
-            log.error("Erro ao listar filas RabbitMQ", e);
+        for (int i = 0; i < nomesFilas.length; i++) {
+            QueueInfoDTO fila = new QueueInfoDTO();
+            fila.setNome(nomesFilas[i]);
+            fila.setDescricao(descricoes[i]);
+            fila.setTipo("RabbitMQ");
+            fila.setStatus(ACTIVE);
+            fila.setMensagens(0L); // Seria obtido via RabbitMQ Management API
+            fila.setConsumidores(1);
+            fila.setTaxaMensagens(0.0);
+            fila.setDuravel(true);
+            fila.setExchange(exchangeName);
+            fila.setUltimaAtualizacao(LocalDateTime.now(BusinessTime.ZONE));
+
+            filas.add(fila);
         }
 
         return filas;

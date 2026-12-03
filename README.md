@@ -96,7 +96,7 @@ Each service has its own GitHub Actions workflow, which builds only when that se
 
 | Workflow | What it runs |
 |---|---|
-| `app-service` | `./mvnw -B -ntp verify`: unit and integration tests, PostgreSQL 18 through Testcontainers, JaCoCo gate at 51% of lines |
+| `app-service` | `./mvnw -B -ntp verify`: unit and integration tests, PostgreSQL 18 through Testcontainers, JaCoCo gates at 100% of lines and branches |
 | `auth-service` | `./mvnw -B -ntp verify`: tests on H2, JaCoCo gates at 100% of lines and branches |
 | `front-app` | ESLint, `vue-tsc` type check, Vitest, production build |
 | `front-auth` | ESLint, type check, Vitest, production build |

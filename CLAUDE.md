@@ -294,7 +294,7 @@ npm run test:coverage         # Coverage report
 - **API Testing**: Dedicated script `scripts/test-queue-endpoint.sh`
 - **Code Coverage**: 
   - JaCoCo plugin integrated with Maven (jacoco-maven-plugin 0.8.16) in both backends
-  - Quality gates: auth 100% line and branch coverage (`jacoco.line.minimum` and `jacoco.branch.minimum`); main app 51% line coverage (`jacoco.line.minimum`); auth front 100% lines, branches, functions and statements (`coverage.thresholds` in its `vite.config.ts`, over every file of `src/` but the entry point and type declarations, the same exclusions as `sonar.coverage.exclusions`), so `npx vitest run --coverage` fails below it
+  - Quality gates: both backends 100% line and branch coverage (`jacoco.line.minimum` and `jacoco.branch.minimum`); auth front 100% lines, branches, functions and statements (`coverage.thresholds` in its `vite.config.ts`, over every file of `src/` but the entry point and type declarations, the same exclusions as `sonar.coverage.exclusions`), so `npx vitest run --coverage` fails below it
   - Reports in HTML, XML, and CSV formats
   - Auth reports in `coverage-reports/auth-registration/` (local output of the scripts, ignored by git); main app reports in `backend/vortex-application-service/target/site/jacoco/`
 - **CI**: GitHub Actions, one workflow per service (see Code Coverage & Quality Assurance)
@@ -388,7 +388,7 @@ npm run test:coverage         # Coverage report
 - **Plugin Version**: jacoco-maven-plugin 0.8.16 (`jacoco.version` in both poms; Spring Boot's BOM does not manage it)
 - **Quality Gates**:
   - Auth: minimum 100% line and branch coverage (`BUNDLE`), set by the `jacoco.line.minimum` and `jacoco.branch.minimum` properties (60% and 50% until 2026-12-02); a new line ships with its test. The quarkus-jacoco agent appends to `target/jacoco-quarkus.exec`, so a run without `clean` adds the previous run's coverage: prove a gap or the gate with `./mvnw clean verify`
-  - Main app: minimum 51% line coverage (`BUNDLE`), set by the `jacoco.line.minimum` property from the 2026-11-19 baseline of 51.5% (924/1793 lines, after the observability tests) rounded down (it started at 31% on 2026-11-09, then 43% after the role matrix tests, 44% after the PostgreSQL profile tests and 47% after the cloud profile tests); override with `-Djacoco.line.minimum=...`. Raise it when coverage goes up, never lower it to make a build pass
+  - Main app: minimum 100% line and branch coverage (`BUNDLE`), set by the `jacoco.line.minimum` and `jacoco.branch.minimum` properties since 2026-12-03 (the line floor went 31%, 43%, 44%, 47% and 51% between 2026-11-09 and 2026-11-19; there was no branch rule before). A new line ships with its test; never lower a floor to make a build pass
 - **Report Formats**: HTML (visual), XML (CI/CD), CSV (data analysis)
 - **Location**: `coverage-reports/auth-registration/` and `coverage-reports/auth-password-recovery/` (auth scripts; local only, ignored by git, while CI keeps its reports as workflow artifacts); `target/site/jacoco/` (main app, `report` bound to the `test` phase, `check` to `verify`)
 - **Agent wiring (main app)**: the empty `<argLine/>` property plus `@{argLine}` in the surefire config lets `prepare-agent` add the JaCoCo agent; keep `@{argLine}` when touching the surefire flags, or `jacoco.exec` is never written and `jacoco:check` silently skips
@@ -465,7 +465,7 @@ open coverage-reports/auth-password-recovery/index.html
 ```
 
 #### Coverage Configuration
-- **Exclusions**: auth excludes only the main class (`VortexAuthorizationApplication`, also in `sonar.coverage.exclusions`, since Sonar counts a class missing from `jacoco.xml` as uncovered) and test utilities; the main app excludes nothing. Lombok (1.18.48) marks the code it generates with `@lombok.Generated` by default, and JaCoCo filters it, so no `lombok.config` is needed for that
+- **Exclusions**: auth excludes only the main class (`VortexAuthorizationApplication`, also in `sonar.coverage.exclusions`, since Sonar counts a class missing from `jacoco.xml` as uncovered) and test utilities; the main app excludes only its main class (`BackendApplication`, in the pom and in `sonar.coverage.exclusions`). Lombok (1.18.48) marks the code it generates with `@lombok.Generated` by default, and JaCoCo filters it, so no `lombok.config` is needed for that
 - **Integration**: Automatic with test execution via Maven lifecycle
 - **CI/CD Ready**: XML format for continuous integration pipelines
 - **Quality Control**: Build fails if coverage thresholds not met

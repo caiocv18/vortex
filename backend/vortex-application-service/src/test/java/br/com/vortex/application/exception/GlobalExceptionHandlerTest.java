@@ -112,6 +112,19 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
+    void parameterWithoutARequiredTypeIsBadRequestWithoutAcceptedValues() throws NoSuchMethodException {
+        MethodArgumentTypeMismatchException mismatch = new MethodArgumentTypeMismatchException("x",
+                null, "filtro", formParameter(), new IllegalArgumentException("x"));
+
+        ResponseEntity<GlobalExceptionHandler.ErrorDetails> response = new GlobalExceptionHandler(new MockEnvironment())
+                .handleMethodArgumentTypeMismatch(mismatch, request());
+
+        assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
+        assertNotNull(response.getBody());
+        assertEquals("Valor inválido para o parâmetro 'filtro'", response.getBody().getMessage());
+    }
+
+    @Test
     void apiMisuseWithoutAnInvalidSortPropertyStaysAnInternalError() {
         ResponseEntity<GlobalExceptionHandler.ErrorDetails> response = new GlobalExceptionHandler(new MockEnvironment())
                 .handleInvalidSortProperty(new InvalidDataAccessApiUsageException("uso indevido da API"), request());
