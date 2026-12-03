@@ -36,8 +36,17 @@ jobs:
         with:
           distribution: temurin
           java-version: '27'
-          cache: maven
-          cache-dependency-path: backend/vortex-application-service/pom.xml
+      # Maven cache with a prefix fallback. setup-java's cache: maven keyed on the exact pom.xml hash, so a pom change
+      # started from an empty ~/.m2 and the job pulled everything from Maven Central, which answered 429 (six failed
+      # jobs on 2026-12-02 and 03). restore-keys reuse the newest cache of the module; Maven fetches only what changed,
+      # and a green job saves a new cache under the new key. Same keys in app-service.yml and auth-service.yml
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.m2/repository
+          key: maven-${{ runner.os }}-app-sonar-${{ hashFiles('backend/vortex-application-service/pom.xml') }}
+          restore-keys: |
+            maven-${{ runner.os }}-app-sonar-
+            maven-${{ runner.os }}-app-
       - name: Retry the Maven wrapper download
         # mvnw fetches Maven with wget, which gives up on the first HTTP error; Maven Central answers 429 or 5xx
         # now and then (a package-auth run failed in 14 s on it, and 5 tries in about 10 s were not enough). Ten tries
@@ -79,8 +88,14 @@ jobs:
         with:
           distribution: temurin
           java-version: '27'
-          cache: maven
-          cache-dependency-path: backend/vortex-authorization-service/pom.xml
+      # Maven cache with a prefix fallback (see sonar-java-app)
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.m2/repository
+          key: maven-${{ runner.os }}-auth-sonar-${{ hashFiles('backend/vortex-authorization-service/pom.xml') }}
+          restore-keys: |
+            maven-${{ runner.os }}-auth-sonar-
+            maven-${{ runner.os }}-auth-
       - name: Retry the Maven wrapper download
         # mvnw fetches Maven with wget, which gives up on the first HTTP error; Maven Central answers 429 or 5xx
         # now and then (a package-auth run failed in 14 s on it, and 5 tries in about 10 s were not enough). Ten tries
