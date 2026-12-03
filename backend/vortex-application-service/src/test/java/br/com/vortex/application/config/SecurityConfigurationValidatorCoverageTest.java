@@ -245,7 +245,8 @@ class SecurityConfigurationValidatorCoverageTest {
         private EnvProbe() {
         }
 
-        public static void main(String[] args) {
+        // Sem parâmetro: desde o Java 25 o launcher aceita main() sem String[] (JEP 512)
+        public static void main() {
             Logger probeLogger = (Logger) LoggerFactory.getLogger(SecurityConfigurationValidator.class);
             ListAppender<ILoggingEvent> probeAppender = new ListAppender<>();
             probeAppender.start();
