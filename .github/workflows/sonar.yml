@@ -224,14 +224,16 @@ jobs:
           node-version: '26'
       - name: CloudFront Function tests with coverage
         # node:test only, no dependency to install. Run from the repository root, so the lcov path is the
-        # one SonarCloud resolves; the three floors fail the step below 100%
-        run: >-
-          node --test --experimental-test-coverage
-          --test-coverage-include=infra/terraform/site/spa-rewrite.js
-          --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100
-          --test-reporter=spec --test-reporter-destination=stdout
-          --test-reporter=lcov --test-reporter-destination=infra/terraform/site/coverage/lcov.info
-          infra/terraform/site/spa-rewrite.test.mjs
+        # one SonarCloud resolves; the three floors fail the step below 100%. node does not create the
+        # destination folder of a reporter, and a fresh checkout has none
+        run: |
+          mkdir -p infra/terraform/site/coverage
+          node --test --experimental-test-coverage \
+            --test-coverage-include=infra/terraform/site/spa-rewrite.js \
+            --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100 \
+            --test-reporter=spec --test-reporter-destination=stdout \
+            --test-reporter=lcov --test-reporter-destination=infra/terraform/site/coverage/lcov.info \
+            infra/terraform/site/spa-rewrite.test.mjs
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: sonar-site
