@@ -14,7 +14,7 @@ import org.springframework.core.io.Resource;
 import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 
 /**
- * O {@code .properties} guarda o espaço que vem depois do valor, e o Spring Boot 4 não o perdoa em todo lugar. Um
+ * O {@code .properties} guarda o espaço que vem depois do valor, e o Spring Boot 4 nem sempre o perdoa. Um
  * {@code spring.sql.init.mode=never } com espaço no fim impediu o perfil prd de subir ("No enum constant
  * DatabaseInitializationMode.NEVER "): a condição da autoconfiguração faz {@code valueOf} na string crua, sem passar
  * pelo Binder, que aparava. Nenhum teste sobe o prd (ele precisa do Oracle), então o defeito só apareceu rodando o jar.
