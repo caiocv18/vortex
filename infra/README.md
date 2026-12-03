@@ -137,6 +137,16 @@ cd infra/docker
 docker compose -f docker-compose.auth.yml up -d
 ```
 
+O `auth-backend` roda no perfil `leve` por padrão. Para publicar os eventos do auth (`user.logged_in` e os demais) no tópico `vortex-user-events`, que o pipeline de dados junta aos movimentos, suba o Kafka do `docker-compose.kafka-simple.yml` (broker `kafka:19092` na rede `vortex-simple`) e passe o perfil kafka:
+
+```bash
+cd infra/docker
+docker compose -f docker-compose.kafka-simple.yml up -d kafka
+QUARKUS_PROFILE=leve,kafka docker compose -f docker-compose.auth.yml up -d
+```
+
+Mantenha o `leve` na lista: sem ele o auth valida a senha do banco como em produção e recusa a senha local do compose. Outro broker vai em `KAFKA_BOOTSTRAP_SERVERS`.
+
 O PostgreSQL 18 guarda os dados no volume `vortex-auth-db-data-pg18`. O volume antigo `docker_auth-db-data` tem um cluster do PostgreSQL 17 na raiz, e a imagem 18 se recusa a subir em cima dele; ele nunca é apagado. Para trazer os usuários dele, com o Vortex parado: `bash scripts/migrar-auth-db-pg18.sh` (pg_dump do 17 numa cópia do volume e restauração no 18 numa transação só).
 
 ### Apenas Kafka
