@@ -54,8 +54,9 @@
 		<argLine/>
 		<!-- Mesma versão do auth -->
 		<jacoco.version>0.8.16</jacoco.version>
-		<!-- Piso de cobertura de linhas do jacoco:check: linha de base de 19/11/2026 = 51,5% (924/1793), arredondada para baixo -->
-		<jacoco.line.minimum>0.5100</jacoco.line.minimum>
+		<!-- Pisos do jacoco:check: 100% de linhas e de ramos desde 03/12/2026 (o de linhas era 51%) -->
+		<jacoco.line.minimum>1.00</jacoco.line.minimum>
+		<jacoco.branch.minimum>1.00</jacoco.branch.minimum>
 	</properties>
 	<dependencyManagement>
 		<dependencies>
@@ -346,12 +347,23 @@
 											<value>COVEREDRATIO</value>
 											<minimum>${jacoco.line.minimum}</minimum>
 										</limit>
+										<limit>
+											<counter>BRANCH</counter>
+											<value>COVEREDRATIO</value>
+											<minimum>${jacoco.branch.minimum}</minimum>
+										</limit>
 									</limits>
 								</rule>
 							</rules>
 						</configuration>
 					</execution>
 				</executions>
+				<configuration>
+					<excludes>
+						<!-- Ponto de entrada: só chama SpringApplication.run (também em sonar.coverage.exclusions) -->
+						<exclude>**/BackendApplication.class</exclude>
+					</excludes>
+				</configuration>
 			</plugin>
 			<plugin>
 				<groupId>org.springframework.boot</groupId>

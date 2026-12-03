@@ -77,7 +77,8 @@ jobs:
         run: |
           # The last <counter> of each type in jacoco.xml is the report total, the same number jacoco:check compares
           report=target/site/jacoco/jacoco.xml
-          floor=$(sed -n 's:.*<jacoco.line.minimum>\(.*\)</jacoco.line.minimum>.*:\1:p' pom.xml)
+          line_floor=$(sed -n 's:.*<jacoco.line.minimum>\(.*\)</jacoco.line.minimum>.*:\1:p' pom.xml)
+          branch_floor=$(sed -n 's:.*<jacoco.branch.minimum>\(.*\)</jacoco.branch.minimum>.*:\1:p' pom.xml)
           {
             echo '### app-service coverage'
             echo
@@ -90,7 +91,7 @@ jobs:
                   awk -v label="${pair##*:}" '{ t = $1 + $2; printf "| %s | %d | %d | %.1f%% |\n", label, $2, t, t ? 100 * $2 / t : 0 }'
               done
               echo
-              awk -v f="$floor" 'BEGIN { printf "Line floor: %.0f%% (`jacoco.line.minimum` = %s)\n", 100 * f, f }'
+              awk -v l="$line_floor" -v b="$branch_floor" 'BEGIN { printf "Floors: %.0f%% lines (`jacoco.line.minimum` = %s), %.0f%% branches (`jacoco.branch.minimum` = %s)\n", 100 * l, l, 100 * b, b }'
             else
               echo 'No JaCoCo report: the build stopped before the tests finished.'
             fi
