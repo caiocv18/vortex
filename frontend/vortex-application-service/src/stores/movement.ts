@@ -121,16 +121,6 @@ export const useMovementStore = defineStore('movement', {
       } finally {
         this.loading = false
       }
-    },
-
-    async getMovementById(id: number) {
-      try {
-        const response = await movimentosApi.findMovimentoById(id)
-        return response.data
-      } catch (error) {
-        this.error = (error as AxiosError).message
-        throw error
-      }
     }
   }
 })

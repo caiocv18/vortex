@@ -1,0 +1,341 @@
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
+import { mount, flushPromises, DOMWrapper, type VueWrapper } from '@vue/test-utils'
+import { createPinia } from 'pinia'
+import { createVuetify } from 'vuetify'
+import { VDataTableServer, VSelect, VTextField } from 'vuetify/components'
+import { produtosApi, tiposProdutoApi, type ProdutoDTO, type TipoProdutoDTO } from '@/api'
+import ProductsView from '@/views/ProductsView.vue'
+import { okResponse, pagedResponse } from '@/__tests__/pagedResponses'
+
+// Linhas, diálogos de criação, edição e exclusão da tela de produtos. Só o cliente da API é trocado;
+// os diálogos vão por teleport para o body, por isso os cliques neles vão pelo document.
+vi.mock('@/api', () => ({
+  produtosApi: {
+    findAllProdutos: vi.fn(),
+    findProdutoById: vi.fn(),
+    createProduto: vi.fn(),
+    updateProduto: vi.fn(),
+    deleteProduto: vi.fn(),
+  },
+  tiposProdutoApi: {
+    findAllTiposProduto: vi.fn(),
+  },
+}))
+
+const api = vi.mocked(produtosApi)
+const typesApi = vi.mocked(tiposProdutoApi)
+
+// O cliente gerado tipa a lista de tipos como um objeto só; a store aceita os dois formatos
+const tipo: TipoProdutoDTO = { id: 1, nome: 'Eletrônicos' }
+
+const completo: ProdutoDTO = {
+  id: 1,
+  descricao: 'Notebook',
+  valorFornecedor: 2500,
+  tipoProdutoId: 1,
+  quantidadeEmEstoque: 12,
+}
+
+// Sem descrição, valor, tipo e estoque: cada coluna e o formulário caem no valor padrão
+const vazio = { id: 2 } as ProdutoDTO
+
+// Tipo que não está na lista de tipos
+const tipoDesconhecido: ProdutoDTO = {
+  id: 3,
+  descricao: 'Cadeira',
+  valorFornecedor: 300,
+  tipoProdutoId: 99,
+  quantidadeEmEstoque: 4,
+}
+
+let wrapper: VueWrapper | undefined
+
+async function mountView() {
+  wrapper = mount(ProductsView, {
+    global: { plugins: [createPinia(), createVuetify()] },
+  })
+  await flushPromises()
+  return wrapper
+}
+
+const rows = () => wrapper!.findAll('tbody tr')
+const cells = (row: number) => rows()[row]!.findAll('td').map(td => td.text())
+const rowButton = (row: number, index: number) => rows()[row]!.findAll('button')[index]!
+// Diálogo aberto (o v-dialog fica no body); o último aberto é o de cima
+const openDialog = () => {
+  const contents = document.body.querySelectorAll<HTMLElement>('.v-overlay--active .v-card')
+  return contents[contents.length - 1]!
+}
+const dialogButton = (label: string) =>
+  [...openDialog().querySelectorAll<HTMLButtonElement>('button')].find(b => b.textContent!.trim() === label)!
+const dialogInput = (label: string) => {
+  const field = [...openDialog().querySelectorAll('.v-field')].find(f => f.querySelector('label')!.textContent!.includes(label))!
+  return new DOMWrapper(field.querySelector<HTMLInputElement>('input')!)
+}
+
+// A validação do vee-validate passa por um debounce de alguns ms: o relógio falso o faz andar sem esperar
+async function click(el: HTMLElement) {
+  el.click()
+  await vi.advanceTimersByTimeAsync(50)
+  await flushPromises()
+}
+
+describe('ProductsView rows and dialogs', () => {
+  beforeEach(() => {
+    vi.resetAllMocks()
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    // O v-dialog posiciona o overlay pelo visualViewport, que o jsdom não tem
+    vi.stubGlobal('visualViewport', {
+      width: window.innerWidth,
+      height: window.innerHeight,
+      offsetLeft: 0,
+      offsetTop: 0,
+      pageLeft: 0,
+      pageTop: 0,
+      scale: 1,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    })
+    api.findAllProdutos.mockResolvedValue(pagedResponse([completo, vazio, tipoDesconhecido]))
+    typesApi.findAllTiposProduto.mockResolvedValue(okResponse(tipo))
+    vi.spyOn(console, 'log').mockImplementation(() => undefined)
+    vi.spyOn(console, 'error').mockImplementation(() => undefined)
+  })
+
+  afterEach(() => {
+    wrapper?.unmount()
+    wrapper = undefined
+    vi.useRealTimers()
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+  })
+
+  it('shows the type name, the price and the stock chip, with defaults for missing data', async () => {
+    await mountView()
+
+    expect(cells(0)).toEqual(['1', 'Notebook', 'Eletrônicos', expect.stringContaining('2.500,00'), '12', ''])
+    expect(cells(1)).toEqual(['2', '', 'N/A', expect.stringContaining('0,00'), '0', ''])
+    expect(cells(1)[3]).toBe('R$ 0,00')
+    // Tipo 99 não está na lista: o nome cai em N/A
+    expect(cells(2)[2]).toBe('N/A')
+    // Estoque abaixo de 10 fica vermelho; 10 ou mais, verde
+    expect(rows()[0]!.find('.v-chip').classes()).toContain('text-success')
+    expect(rows()[1]!.find('.v-chip').classes()).toContain('text-error')
+    expect(rows()[2]!.find('.v-chip').classes()).toContain('text-error')
+  })
+
+  it('creates a product from the Novo Produto dialog and reloads the page', async () => {
+    api.createProduto.mockResolvedValue(okResponse({ ...completo, id: 50 }, 201))
+    await mountView()
+
+    await click(wrapper!.findAll('.v-card-title button').find(b => b.text() === 'Novo Produto')!.element as HTMLElement)
+    expect(openDialog().textContent).toContain('Novo Produto')
+    expect(openDialog().textContent).not.toContain('Estoque atual')
+
+    await dialogInput('Descrição').setValue('Monitor')
+    await dialogInput('Valor').setValue('899.9')
+    // O footer da tabela também tem um v-select (itens por página): o do formulário é o do rótulo
+    await wrapper!.findAllComponents(VSelect).find(s => s.props('label') === 'Tipo de Produto')!.setValue(1)
+    await click(dialogButton('Criar'))
+
+    expect(api.createProduto).toHaveBeenCalledExactlyOnceWith({ descricao: 'Monitor', valorFornecedor: 899.9, tipoProdutoId: 1 })
+    expect(api.findAllProdutos).toHaveBeenCalledTimes(2)
+    expect(document.body.querySelector('.v-overlay--active')).toBeNull()
+  })
+
+  it('does not create a product while the form is invalid', async () => {
+    await mountView()
+    await click(wrapper!.findAll('.v-card-title button').find(b => b.text() === 'Novo Produto')!.element as HTMLElement)
+
+    await click(dialogButton('Criar'))
+
+    expect(api.createProduto).not.toHaveBeenCalled()
+    expect(openDialog().textContent).toContain('Descrição é obrigatória')
+  })
+
+  it('opens the edit dialog filled with the product and saves it with the current stock', async () => {
+    api.updateProduto.mockResolvedValue(okResponse({ ...completo, descricao: 'Notebook Pro' }))
+    await mountView()
+
+    await click(rowButton(0, 0).element as HTMLElement)
+    expect(openDialog().textContent).toContain('Editar Produto')
+    expect(openDialog().textContent).toContain('Estoque atual: 12 unidades')
+    expect(dialogInput('Descrição').element.value).toBe('Notebook')
+    expect(dialogInput('Valor').element.value).toBe('2500')
+
+    await dialogInput('Descrição').setValue('Notebook Pro')
+    await click(dialogButton('Salvar'))
+
+    expect(api.updateProduto).toHaveBeenCalledExactlyOnceWith(1, {
+      id: 1,
+      descricao: 'Notebook Pro',
+      valorFornecedor: 2500,
+      tipoProdutoId: 1,
+      quantidadeEmEstoque: 12,
+    })
+    expect(api.createProduto).not.toHaveBeenCalled()
+    expect(document.body.querySelector('.v-overlay--active')).toBeNull()
+  })
+
+  it('fills the edit form with defaults for a product without data and shows zero stock', async () => {
+    await mountView()
+
+    await click(rowButton(1, 0).element as HTMLElement)
+
+    expect(openDialog().textContent).toContain('Estoque atual: 0 unidades')
+    expect(dialogInput('Descrição').element.value).toBe('')
+    expect(dialogInput('Valor').element.value).toBe('0')
+  })
+
+  it('creates instead of updating when the edited product has no id', async () => {
+    api.findAllProdutos.mockResolvedValue(pagedResponse<ProdutoDTO>([{ ...completo, id: undefined }]))
+    api.createProduto.mockResolvedValue(okResponse({ ...completo, id: 60 }, 201))
+    await mountView()
+
+    await click(rowButton(0, 0).element as HTMLElement)
+    await click(dialogButton('Salvar'))
+
+    expect(api.updateProduto).not.toHaveBeenCalled()
+    expect(api.createProduto).toHaveBeenCalledExactlyOnceWith({ descricao: 'Notebook', valorFornecedor: 2500, tipoProdutoId: 1 })
+  })
+
+  it('keeps the dialog open and logs when saving fails', async () => {
+    api.updateProduto.mockRejectedValue(new Error('Request failed with status code 400'))
+    await mountView()
+
+    await click(rowButton(0, 0).element as HTMLElement)
+    await click(dialogButton('Salvar'))
+
+    expect(api.updateProduto).toHaveBeenCalledOnce()
+    expect(console.error).toHaveBeenCalledWith('Erro ao salvar produto:', expect.any(Error))
+    expect(openDialog().textContent).toContain('Editar Produto')
+  })
+
+  it('closes the edit dialog on Cancelar without saving, and opens a clean form next', async () => {
+    await mountView()
+    await click(rowButton(0, 0).element as HTMLElement)
+
+    await click(dialogButton('Cancelar'))
+
+    expect(document.body.querySelector('.v-overlay--active')).toBeNull()
+    expect(api.updateProduto).not.toHaveBeenCalled()
+
+    await click(wrapper!.findAll('.v-card-title button').find(b => b.text() === 'Novo Produto')!.element as HTMLElement)
+    expect(dialogInput('Descrição').element.value).toBe('')
+  })
+
+  it('closes both dialogs with Escape', async () => {
+    await mountView()
+    await click(rowButton(0, 0).element as HTMLElement)
+    expect(openDialog().textContent).toContain('Editar Produto')
+
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    await flushPromises()
+    expect(document.body.querySelector('.v-overlay--active')).toBeNull()
+
+    await click(rowButton(0, 1).element as HTMLElement)
+    expect(openDialog().textContent).toContain('Confirmar Exclusão')
+
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    await flushPromises()
+    expect(document.body.querySelector('.v-overlay--active')).toBeNull()
+    expect(api.updateProduto).not.toHaveBeenCalled()
+    expect(api.deleteProduto).not.toHaveBeenCalled()
+  })
+
+  it('asks for confirmation and deletes the product', async () => {
+    api.deleteProduto.mockResolvedValue(okResponse(undefined, 204))
+    await mountView()
+
+    await click(rowButton(0, 1).element as HTMLElement)
+    expect(openDialog().textContent).toContain('Tem certeza que deseja excluir o produto "Notebook"?')
+
+    await click(dialogButton('Excluir'))
+
+    expect(api.deleteProduto).toHaveBeenCalledExactlyOnceWith(1)
+    expect(api.findAllProdutos).toHaveBeenCalledTimes(2)
+    expect(document.body.querySelector('.v-overlay--active')).toBeNull()
+  })
+
+  it('keeps the confirmation open and logs when the delete fails', async () => {
+    api.deleteProduto.mockRejectedValue(new Error('Request failed with status code 409'))
+    await mountView()
+
+    await click(rowButton(0, 1).element as HTMLElement)
+    await click(dialogButton('Excluir'))
+
+    expect(console.error).toHaveBeenCalledWith('Erro ao excluir produto:', expect.any(Error))
+    expect(openDialog().textContent).toContain('Confirmar Exclusão')
+  })
+
+  it('does nothing on Excluir for a product without id', async () => {
+    api.findAllProdutos.mockResolvedValue(pagedResponse([{ descricao: 'Sem id' } as ProdutoDTO]))
+    await mountView()
+
+    await click(rowButton(0, 1).element as HTMLElement)
+    await click(dialogButton('Excluir'))
+
+    expect(api.deleteProduto).not.toHaveBeenCalled()
+    expect(openDialog().textContent).toContain('"Sem id"')
+  })
+
+  it('closes the confirmation on Cancelar without deleting', async () => {
+    await mountView()
+    await click(rowButton(0, 1).element as HTMLElement)
+
+    await click(dialogButton('Cancelar'))
+
+    expect(api.deleteProduto).not.toHaveBeenCalled()
+    expect(document.body.querySelector('.v-overlay--active')).toBeNull()
+  })
+
+  it('does not reload when the table re-emits the page the store went back to after a delete', async () => {
+    api.findAllProdutos
+      .mockResolvedValueOnce(pagedResponse([completo], { totalElements: 41 }))
+      .mockResolvedValueOnce(pagedResponse([completo], { totalElements: 41, number: 1 }))
+      .mockResolvedValueOnce(pagedResponse([completo], { totalElements: 41, number: 2 }))
+      .mockResolvedValueOnce(pagedResponse<ProdutoDTO>([], { totalElements: 40, number: 2 }))
+      .mockResolvedValueOnce(pagedResponse([completo], { totalElements: 40, number: 1 }))
+    api.deleteProduto.mockResolvedValue(okResponse(undefined, 204))
+    await mountView()
+    const next = () => wrapper!.find('button[aria-label="Next page"]')
+    await next().trigger('click')
+    await flushPromises()
+    await next().trigger('click')
+    await flushPromises()
+    expect(api.findAllProdutos).toHaveBeenLastCalledWith(undefined, 2, 20, undefined)
+
+    await click(rowButton(0, 1).element as HTMLElement)
+    await click(dialogButton('Excluir'))
+
+    // Recarga da página 3, que ficou vazia, e volta para a página 2; nada mais sai
+    expect(api.findAllProdutos).toHaveBeenCalledTimes(5)
+    expect(api.findAllProdutos).toHaveBeenLastCalledWith(undefined, 1, 20, undefined)
+    expect(wrapper!.find('.v-data-table-footer').text()).toContain('21-40 of 40')
+  })
+
+  it('treats options without search text and a cleared search field as no filter', async () => {
+    await mountView()
+
+    // Opções sem search (outra página) vão sem q
+    wrapper!.findComponent(VDataTableServer).vm.$emit('update:options', { page: 2, itemsPerPage: 20, sortBy: [] })
+    await flushPromises()
+    expect(api.findAllProdutos).toHaveBeenLastCalledWith(undefined, 1, 20, undefined)
+
+    // As mesmas opções da página já carregada (a tabela reemite quando a store muda a página) não buscam de novo
+    wrapper!.findComponent(VDataTableServer).vm.$emit('update:options', { page: 2, itemsPerPage: 20, sortBy: [], search: '' })
+    await flushPromises()
+    expect(api.findAllProdutos).toHaveBeenCalledTimes(2)
+
+    await wrapper!.find('.v-card-title input').setValue('note')
+    await vi.advanceTimersByTimeAsync(300)
+    await flushPromises()
+    expect(api.findAllProdutos).toHaveBeenLastCalledWith('note', 0, 20, undefined)
+
+    // O campo limpo (null, como o clearable do Vuetify emite) volta para sem filtro
+    wrapper!.findComponent(VTextField).vm.$emit('update:modelValue', null)
+    await vi.advanceTimersByTimeAsync(300)
+    await flushPromises()
+    expect(api.findAllProdutos).toHaveBeenLastCalledWith(undefined, 0, 20, undefined)
+  })
+})

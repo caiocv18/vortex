@@ -42,3 +42,6 @@ terraform.tfvars
 .env
 .env.*
 !.env.example
+
+# Cobertura do teste da CloudFront Function (sonar.yml, job sonar-site)
+/infra/terraform/site/coverage/

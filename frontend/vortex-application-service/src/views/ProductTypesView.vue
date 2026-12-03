@@ -140,7 +140,6 @@ const deleteProductType = async () => {
               :headers="headers"
               :items="filteredProductTypes"
               :loading="productTypeStore.loading"
-              :search="search"
               class="elevation-1"
             >
               <template v-slot:item.actions="{ item }">

@@ -206,9 +206,44 @@ jobs:
           if-no-files-found: error
           retention-days: 3
 
+  sonar-site:
+    name: sonar-site
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '26'
+      - name: CloudFront Function tests with coverage
+        # node:test only, no dependency to install. Run from the repository root, so the lcov path is the
+        # one SonarCloud resolves; the three floors fail the step below 100%. node does not create the
+        # destination folder of a reporter, and a fresh checkout has none
+        run: |
+          mkdir -p infra/terraform/site/coverage
+          node --test --experimental-test-coverage \
+            --test-coverage-include=infra/terraform/site/spa-rewrite.js \
+            --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100 \
+            --test-reporter=spec --test-reporter-destination=stdout \
+            --test-reporter=lcov --test-reporter-destination=infra/terraform/site/coverage/lcov.info \
+            infra/terraform/site/spa-rewrite.test.mjs
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sonar-site
+          path: infra/terraform/site/coverage/lcov.info
+          if-no-files-found: error
+          retention-days: 3
+
   sonar-scan:
     name: sonar-scan
-    needs: [sonar-java-app, sonar-java-auth, sonar-front-app, sonar-front-auth, sonar-data]
+    needs: [sonar-java-app, sonar-java-auth, sonar-front-app, sonar-front-auth, sonar-data, sonar-site]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -244,6 +279,10 @@ jobs:
           name: sonar-data
           # The artifact keeps the two reports under their common root: pipeline/ and kill-switch/
           path: data
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: sonar-site
+          path: infra/terraform/site/coverage
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '26'
