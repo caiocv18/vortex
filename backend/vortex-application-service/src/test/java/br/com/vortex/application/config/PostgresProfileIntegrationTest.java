@@ -121,7 +121,7 @@ class PostgresProfileIntegrationTest extends PostgresContainerSupport {
     }
 
     /**
-     * Todo boot chama o migrate do Flyway. Como o seed é a V2, aplicada uma vez só, um boot depois de a demo apagar
+     * Cada boot chama o migrate do Flyway. Como o seed é a V2, aplicada uma vez só, um boot depois de a demo apagar
      * uma linha do seed não a repõe (um movimento reposto voltaria sem o efeito no estoque que o DELETE desfez) e
      * não rebobina sequence nenhuma (um setval para trás reemitiria ids já usados).
      */
@@ -140,7 +140,7 @@ class PostgresProfileIntegrationTest extends PostgresContainerSupport {
             assertTrue(Long.parseLong(next) > deleted, "o boot rebobinou a sequence e reemitiu um id já usado");
             assertEquals(HttpStatus.NO_CONTENT, send(HttpMethod.DELETE, "/api/produtos/" + next, null).getStatusCode());
         } finally {
-            // Devolve o produto 20 às outras classes; o script pula todo o resto, que já existe
+            // Devolve o produto 20 às outras classes; o script pula o resto, que já existe
             runSeedScript();
         }
     }
