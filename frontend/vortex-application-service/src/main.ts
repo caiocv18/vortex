@@ -16,9 +16,6 @@ import { createVuetify } from 'vuetify'
 import App from './App.vue'
 import router from './router'
 
-// Import test utilities (for debugging)
-import './test-api'
-
 // Import theme system
 import { getThemeByName, defaultTheme } from './themes/colorThemes'
 
