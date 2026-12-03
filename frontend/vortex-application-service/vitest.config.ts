@@ -27,6 +27,13 @@ export default defineConfig((configEnv) =>
             'text-summary',
             ['lcov', { projectRoot: fileURLToPath(new URL('../..', import.meta.url)) }],
           ],
+          // Todo arquivo de src conta, mesmo o que nenhum teste importa. As exclusões são as mesmas do
+          // SonarCloud: o ponto de entrada (sonar.coverage.exclusions), o cliente gerado do OpenAPI e os
+          // utilitários de teste (sonar.exclusions)
+          include: ['src/**/*.{ts,vue}'],
+          exclude: ['src/main.ts', 'src/api/generated/**', '**/__tests__/**'],
+          // Piso de 100%: linha, ramo ou função sem teste derruba o run (e o job do CI)
+          thresholds: { lines: 100, branches: 100, functions: 100, statements: 100 },
         },
       },
     }),
