@@ -31,10 +31,10 @@ import java.util.Optional;
  *
  * <p>O serviço de autorização (Quarkus, smallrye-jwt) assina em RS256 com a chave privada dele, então
  * a conferência local usa a chave PÚBLICA correspondente: assinatura, emissor e expiração. O
- * {@code jwt.secret} HMAC desta aplicação não entra aqui; antes entrava, e o resultado era recusar todo
- * token legítimo e aceitar qualquer HS256 forjado com o segredo padrão.
+ * {@code jwt.secret} HMAC desta aplicação não entra aqui; antes entrava, e o resultado era recusar os
+ * tokens legítimos e aceitar qualquer HS256 forjado com o segredo padrão.
  *
- * <p>Falha fechada: sem chave configurada (ou com chave ilegível) todo token é inválido. O que a
+ * <p>Falha fechada: sem chave configurada (ou com chave ilegível) nenhum token é válido. O que a
  * validação local não enxerga é o estado do servidor (logout e usuário desativado depois da emissão),
  * por isso ela só vale enquanto o serviço de autorização está fora.
  */
@@ -66,7 +66,7 @@ public class AuthTokenVerifier {
     }
 
     /**
-     * @param publicKey chave pública RSA do serviço de autorização; {@code null} recusa todo token
+     * @param publicKey chave pública RSA do serviço de autorização; {@code null} recusa qualquer token
      * @param issuer emissor exigido no {@code iss}; vazio volta ao padrão {@value #DEFAULT_ISSUER}
      */
     public AuthTokenVerifier(PublicKey publicKey, String issuer) {
@@ -149,7 +149,7 @@ public class AuthTokenVerifier {
             log.info("Auth public key loaded from {} for local token validation", trimmed);
             return key;
         } catch (IOException | GeneralSecurityException | IllegalArgumentException e) {
-            // Falha fechada também aqui: a aplicação sobe, mas o fallback recusa todo token
+            // Falha fechada também aqui: a aplicação sobe, mas o fallback recusa qualquer token
             log.error("Could not load the auth public key from {}: {}. Local token validation is disabled",
                     trimmed, e.getMessage());
             return null;
