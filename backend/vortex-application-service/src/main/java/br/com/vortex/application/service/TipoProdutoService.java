@@ -7,8 +7,6 @@ import br.com.vortex.application.repository.ProdutoRepository;
 import br.com.vortex.application.repository.TipoProdutoRepository;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -47,19 +45,6 @@ public class TipoProdutoService {
         TipoProduto savedTipoProduto = tipoProdutoRepository.save(tipoProduto);
         
         return mapToDTO(savedTipoProduto);
-    }
-
-    /**
-     * Busca todos os tipos de produto com paginação.
-     *
-     * @param pageable Configurações de paginação
-     * @return Página de DTOs dos tipos de produto
-     */
-    @Transactional(readOnly = true)
-    public Page<TipoProdutoDTO> buscarTodos(Pageable pageable) {
-        Page<TipoProduto> tiposProduto = tipoProdutoRepository.findAll(pageable);
-        
-        return tiposProduto.map(this::mapToDTO);
     }
 
     /**

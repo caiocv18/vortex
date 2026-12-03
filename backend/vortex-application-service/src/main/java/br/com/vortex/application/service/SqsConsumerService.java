@@ -224,19 +224,8 @@ public class SqsConsumerService {
         log.info("Processando auditoria. Operação: {}, Entidade: {}, ID: {}, Usuário: {}", 
                 operacao, entidade, entidadeId, usuarioId);
 
-        try {
-            // Aqui você pode implementar:
-            // - Persistência em banco de auditoria
-            // - Envio para sistemas de compliance
-            // - Integração com ferramentas de monitoramento
-            // - Geração de relatórios de auditoria
-            
-            log.debug("Detalhes da auditoria: {}", payload);
-            
-        } catch (Exception e) {
-            log.error("Erro ao processar auditoria. Operação: {}, Entidade: {}, ID: {}, Erro: {}", 
-                    operacao, entidade, entidadeId, e.getMessage(), e);
-        }
+        // O payload é String e o logback formata sem lançar, então não há falha a tratar aqui
+        log.debug("Detalhes da auditoria: {}", payload);
     }
 
     /**

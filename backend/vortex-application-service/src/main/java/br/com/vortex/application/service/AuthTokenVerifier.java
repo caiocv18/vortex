@@ -10,6 +10,7 @@ import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
 import org.springframework.core.io.ResourceLoader;
 import org.springframework.stereotype.Component;
+import org.springframework.util.StringUtils;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -115,7 +116,7 @@ public class AuthTokenVerifier {
         }
         String subject = claims.getSubject();
         String email = stringClaim(claims, "email");
-        if (subject == null || subject.isBlank() || email == null || "refresh".equals(stringClaim(claims, "type"))) {
+        if (!StringUtils.hasText(subject) || email == null || "refresh".equals(stringClaim(claims, "type"))) {
             return Optional.empty();
         }
         if (Boolean.FALSE.equals(claims.get("active"))) {
