@@ -138,6 +138,14 @@ def test_epoch_seconds_with_a_fraction():
         (movement(valorVenda=[1]), "valorVenda must be a number"),
         (movement(valorVenda="Infinity"), "finite"),
         (movement(valorVenda="0.0000000001"), "decimal places"),
+        (movement(valorVenda="1" + "0" * 29), "more than 29 integer digits"),
+        (movement(lucro=-(10**29)), "more than 29 integer digits"),
+        (movement(valorFornecedor="1E+29"), "more than 29 integer digits"),
+        (movement(timestamp="9999-12-31T23:00:00"), "timestamp is out of range"),
+        (movement(timestamp="0001-01-01T00:00:00+05:00"), "timestamp is out of range"),
+        (movement(dataMovimento=[9999, 12, 31, 23, 30]), "dataMovimento is out of range"),
+        (movement(produtoDescricao="Caneta \ud800 azul"), "unpaired surrogate"),
+        (movement(**{"campo\udfff": 1}), "unpaired surrogate"),
     ],
 )
 def test_bad_movements_are_rejected_with_a_reason(line, message):
@@ -145,10 +153,103 @@ def test_bad_movements_are_rejected_with_a_reason(line, message):
         parse_movement(line, CONTEXT)
 
 
-def test_a_nan_literal_is_not_a_number():
-    line = movement().replace('"valorVenda": 3.5', '"valorVenda": NaN')
-    with pytest.raises(InvalidRecordError, match="valorVenda must be a number"):
+@pytest.mark.parametrize(
+    "line",
+    [
+        movement(produtoDescricao="Caneta \ud800 azul"),
+        movement(timestamp="9999-12-31T23:59:59"),
+        movement(valorVenda="98765" * 6),
+    ],
+)
+def test_the_reason_never_echoes_the_line(line):
+    with pytest.raises(InvalidRecordError) as raised:
         parse_movement(line, CONTEXT)
+    message = str(raised.value)
+    assert "Caneta" not in message
+    assert "9999" not in message
+    assert "98765" not in message
+
+
+def test_numeric_takes_the_largest_value_bigquery_holds():
+    largest = "9" * 29 + "." + "9" * 9
+    assert parse_movement(movement(valorVenda=largest), CONTEXT)["sale_value"] == largest
+    assert parse_movement(movement(valorVenda="0E+40"), CONTEXT)["sale_value"] == "0"
+    assert parse_movement(movement(valorVenda="0.00"), CONTEXT)["sale_value"] == "0.00"
+
+
+@pytest.mark.parametrize(
+    ("line", "message"),
+    [
+        (
+            movement().replace('"quantidadeMovimentada": 5', '"quantidadeMovimentada": ' + "7" * 5000),
+            "too long",
+        ),
+        ('{"a": ' + "[" * 100_000 + "]" * 100_000 + "}", "nested too deep"),
+        (movement(metadata=None, extra=json.loads("[" * 65 + "]" * 65)), "nested deeper than 64"),
+    ],
+)
+def test_lines_python_cannot_parse_are_rejected(line, message):
+    with pytest.raises(InvalidRecordError, match=message) as raised:
+        parse_movement(line, CONTEXT)
+    assert "777" not in str(raised.value)
+
+
+def test_nesting_up_to_the_cap_is_accepted():
+    line = movement(extra=json.loads("[" * 63 + "]" * 63))
+    assert parse_movement(line, CONTEXT)["event_id"] == "e-1"
+
+
+def test_the_last_utc_moment_still_converts():
+    assert to_utc("9999-12-31T23:59:59.999999Z", SAO_PAULO, "timestamp") == (
+        "9999-12-31T23:59:59.999999+00:00"
+    )
+
+
+def test_a_surrogate_pair_is_a_character_not_an_error():
+    record = parse_movement(movement(produtoDescricao="Caneta \U0001f58a"), CONTEXT)
+    assert record["product_description"] == "Caneta \U0001f58a"
+
+
+def test_a_user_event_with_an_unpaired_surrogate_is_rejected():
+    line = user_event(details={"note": "\udc00"})
+    with pytest.raises(InvalidRecordError, match="unpaired surrogate"):
+        parse_user_event(line, CONTEXT)
+
+
+def test_a_nan_literal_is_not_json():
+    line = movement().replace('"valorVenda": 3.5', '"valorVenda": NaN')
+    with pytest.raises(InvalidRecordError, match=r"not JSON \(NaN or Infinity\)"):
+        parse_movement(line, CONTEXT)
+
+
+@pytest.mark.parametrize(
+    ("extra", "message"),
+    [
+        ("1e5000", "a number is out of range"),
+        ("1e999999999", "a number is out of range"),
+        ("1e-400", "a number is out of range"),
+        ("Infinity", "NaN or Infinity"),
+        ("-Infinity", "NaN or Infinity"),
+    ],
+)
+def test_attributes_that_json_text_cannot_write_are_rejected(extra, message):
+    line = user_event()[:-1] + ', "roles": ' + extra + "}"
+    with pytest.raises(InvalidRecordError, match=message):
+        parse_user_event(line, CONTEXT)
+
+
+def test_a_number_up_to_the_exponent_cap_stays_in_the_attributes():
+    line = user_event()[:-1] + ', "roles": 1e300}'
+    assert json.loads(parse_user_event(line, CONTEXT)["attributes"])["roles"] == 10**300
+
+
+@pytest.mark.parametrize(
+    "value",
+    [[10**20, 1, 1, 0, 0], [2**63, 1, 1, 0, 0], [2026, 1, 1, 0, 0, 2**40], [2026, 1, 1, 0, 0, 0, 2**70]],
+)
+def test_a_date_time_array_with_a_huge_part_is_rejected(value):
+    with pytest.raises(InvalidRecordError, match="timestamp is not a valid date-time"):
+        parse_movement(movement(timestamp=value), CONTEXT)
 
 
 def test_a_user_event_fills_every_raw_column_and_drops_secrets():

@@ -1,5 +1,6 @@
 """End to end on the DirectRunner, over the fixtures: counts, schemas, personal data and the join."""
 
+import json
 from datetime import UTC, datetime
 from decimal import Decimal
 from pathlib import Path
@@ -135,6 +136,31 @@ def test_rows_carry_the_lineage_of_the_run(output):
 def test_local_date_times_are_read_in_the_source_zone(output):
     first = next(r for r in read_ndjson(output / "raw_movements.ndjson") if r["event_id"].endswith("5b03"))
     assert first["event_ts"] == "2026-11-10T14:30:45.250000+00:00"
+
+
+def test_lines_that_used_to_crash_the_run_go_to_quarantine(tmp_path):
+    """An unpaired surrogate, a date-time past the UTC range and a NUMERIC wider than BigQuery's."""
+    valid = (FIXTURES / "movements.ndjson").read_text(encoding="utf-8").splitlines()[0]
+    event = json.loads(valid)
+    bad = [
+        {**event, "eventId": "q-1", "produtoDescricao": "Caneta \ud800"},
+        {**event, "eventId": "q-2", "timestamp": "9999-12-31T23:00:00"},
+        {**event, "eventId": "q-3", "valorVenda": "1" + "0" * 29},
+    ]
+    movements = tmp_path / "movements.ndjson"
+    movements.write_text("\n".join([valid, *map(json.dumps, bad)]) + "\n", encoding="utf-8")
+    output = tmp_path / "out"
+    argv = [*options(output), f"--movements_input={movements}"]
+
+    run(argv, key_loader=TEST_KEY_LOADER, now=STARTED)
+
+    assert [r["event_id"] for r in read_ndjson(output / "raw_movements.ndjson")] == [event["eventId"]]
+    rejected = read_ndjson(output / "quarantine" / "rejected.ndjson")
+    assert sorted(r["error"] for r in rejected if r["kind"] == "movements") == [
+        "a string has an unpaired surrogate",
+        "timestamp is out of range",
+        "valorVenda has more than 29 integer digits",
+    ]
 
 
 def test_the_required_options_are_checked_first(tmp_path):
