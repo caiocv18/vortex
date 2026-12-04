@@ -30,11 +30,16 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
+# A few thousand events: Spark's default of 200 shuffle partitions only multiplies tasks
+SHUFFLE_PARTITIONS = "4"
+
+
 def build_session() -> SparkSession:
     # UTC, so the day of an event is computed only by the explicit America/Sao_Paulo conversion
     return (
         SparkSession.builder.appName("vortex-daily-movements")
         .config("spark.sql.session.timeZone", "UTC")
+        .config("spark.sql.shuffle.partitions", SHUFFLE_PARTITIONS)
         .getOrCreate()
     )
 
@@ -50,8 +55,11 @@ def target_schema(spark: SparkSession, table: str) -> StructType:
 
 
 def write_target(aggregate: DataFrame, table: str) -> None:
+    # One partition, one write stream. The direct write opens a stream per partition and commits them all
+    # at the end: with 200 partitions the first batch opened 839 streams in 9 minutes and never committed
     (
-        aggregate.write.format("bigquery")
+        aggregate.coalesce(1)
+        .write.format("bigquery")
         .option("table", table)
         .option("writeMethod", "direct")
         .mode("append")

@@ -25,6 +25,7 @@ def test_build_session_runs_in_utc(spark):
     session = job.build_session()
 
     assert session.conf.get("spark.sql.session.timeZone") == "UTC"
+    assert session.conf.get("spark.sql.shuffle.partitions") == job.SHUFFLE_PARTITIONS
 
 
 def test_read_source_projects_only_the_aggregate_columns():
@@ -48,13 +49,15 @@ def test_target_schema_reads_the_table_metadata():
     spark.read.format.return_value.option.assert_called_once_with("table", TARGET)
 
 
-def test_write_target_appends_through_the_storage_write_api():
+def test_write_target_appends_through_the_storage_write_api_in_one_stream():
     aggregate = MagicMock()
-    writer = aggregate.write.format.return_value
+    single = aggregate.coalesce.return_value
+    writer = single.write.format.return_value
 
     job.write_target(aggregate, TARGET)
 
-    aggregate.write.format.assert_called_once_with("bigquery")
+    aggregate.coalesce.assert_called_once_with(1)
+    single.write.format.assert_called_once_with("bigquery")
     writer.option.assert_called_once_with("table", TARGET)
     writer.option.return_value.option.assert_called_once_with("writeMethod", "direct")
     writer.option.return_value.option.return_value.mode.assert_called_once_with("append")

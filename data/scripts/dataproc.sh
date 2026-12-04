@@ -26,6 +26,10 @@ properties=dataproc.tier=standard,spark.dynamicAllocation.enabled=false,spark.ex
 properties+=,spark.driver.cores=4,spark.executor.cores=4
 properties+=,spark.driver.memory=3g,spark.driver.memoryOverhead=1g
 properties+=,spark.executor.memory=3g,spark.executor.memoryOverhead=1g
+# Runtime 4.0 makes a starter BigLake Iceberg catalog the default unless spark.sql.defaultCatalog is set, and
+# refuses the batch at create without the Lakehouse API and biglake.admin for the Dataproc service agent
+# (2026-12-04). The job reads and writes through the connector, never through a catalog
+properties+=,spark.sql.defaultCatalog=spark_catalog
 # List prices of the standard tier in us-central1 (USD), for the estimate printed after a batch; another
 # region of the stack (var.region) has other prices
 dcu_hour_usd=0.06

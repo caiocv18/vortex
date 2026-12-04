@@ -17,6 +17,22 @@ resource "google_project_iam_member" "dataproc_worker_node" {
   member  = google_service_account.dataproc_worker.member
 }
 
+# The first batch (2026-12-04) started its VMs, and their node agent got a 403 from the metadata server for
+# dataproc-worker's token ("not allowed to be used on this VM"), with the grants above in place. The
+# documentation asks these only when the account lives in another project; they are the ones that let
+# the service agents attach the account to a VM and mint its tokens.
+resource "google_service_account_iam_member" "dataproc_agents_use_worker" {
+  for_each = local.sandbox ? {} : {
+    dataproc_user  = { role = "roles/iam.serviceAccountUser", agent = "dataproc-accounts" }
+    dataproc_token = { role = "roles/iam.serviceAccountTokenCreator", agent = "dataproc-accounts" }
+    compute_token  = { role = "roles/iam.serviceAccountTokenCreator", agent = "compute-system" }
+  }
+
+  service_account_id = google_service_account.dataproc_worker.name
+  role               = each.value.role
+  member             = "serviceAccount:service-${google_project.ingest.number}@${each.value.agent}.iam.gserviceaccount.com"
+}
+
 # The Storage Read API opens a read session in the project; readSessionUser can't be granted lower
 resource "google_project_iam_member" "dataproc_worker_reads_sessions" {
   count = local.billing
