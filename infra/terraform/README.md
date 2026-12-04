@@ -180,6 +180,8 @@ How to run the job: [data/README.md](../../data/README.md#running-on-dataflow). 
 gcloud secrets versions add vortex-hmac-key --project="$(terraform -chdir=infra/terraform/gcp/data output -raw ingest_project_id)" --data-file=data/.env
 ```
 
+With billing the stack also prepares the Spark batch (`dataproc.tf`, `dataproc_iam.tf`): the Dataproc, Dataproc Resource Manager and BigQuery Storage APIs, a /28 subnetwork in the same network with no firewall rule of ours (runtime 4.0 adds its own system policy), a bucket for the batch's files, the dataset `vortex_spark` with its table, and the account `dataproc-worker`, which reads `curated_movements` only. The batch itself needs a paid account: its smallest size is 12 vCPU, above the Free Trial's 8. How to run it: [data/README.md](../../data/README.md#running-on-dataproc).
+
 On a new project the first apply stops halfway, and a second one finishes it: the managed constraint takes a few minutes to admit the budget's publisher (the topic grant fails with "do not belong to a permitted customer" until then), and the BigQuery update of `vortex_raw` may still see the project as a sandbox right after billing is linked. The Cloud Functions build reads the source from a bucket Google creates on the first deploy (`gcf-v2-sources-<number>-<region>`), so the builder's read grant is a project role whose condition names the two source buckets. The Org Policy and Budget APIs refuse user credentials without a quota project, so those resources go through the `google.billing` provider.
 
 To test the kill-switch, publish a notification above the switch, in the account's currency, and read the project's billing:

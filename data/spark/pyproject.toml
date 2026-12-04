@@ -1,0 +1,41 @@
+[project]
+name = "vortex-spark"
+version = "0.1.1"
+description = "PySpark batch that aggregates the curated Vortex movements per day, product and type, on Serverless for Apache Spark"
+license = "Apache-2.0"
+# Runtime 4.0 of Serverless for Apache Spark runs Python 3.13 and Spark 4.2.0 (ADR 0008, Dataproc amendment)
+requires-python = ">=3.13,<3.14"
+dependencies = [
+    # The runtime brings its own Spark; this pin is for the local tests and moves with --version in dataproc.sh
+    "pyspark==4.2.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "pytest-cov>=7.1.0",
+    "ruff>=0.17.6",
+]
+
+[build-system]
+requires = ["uv_build>=0.13.8,<0.14"]
+build-backend = "uv_build"
+
+[tool.ruff]
+line-length = 110
+target-version = "py313"
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "I", "B", "UP", "S", "SIM", "PT", "RUF"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+# coverage.xml (ignored by data/.gitignore) is the report SonarCloud imports (sonar-project.properties)
+addopts = ["--strict-markers", "--cov=vortex_spark", "--cov-branch", "--cov-report=term-missing", "--cov-report=xml"]
+
+[tool.coverage.report]
+# Every line and branch from the first commit; a new line ships with its test, never lower it
+fail_under = 100

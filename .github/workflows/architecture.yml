@@ -47,6 +47,7 @@ jobs:
               - 'backend/*/src/main/resources/application*.properties'
               - 'backend/*/src/main/resources/db/migration/**'
               - 'data/pipeline/src/**'
+              - 'data/spark/src/**'
               - 'data/schemas/*.json'
               - 'start-vortex.sh'
             docs:

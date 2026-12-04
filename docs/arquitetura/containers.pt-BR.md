@@ -14,9 +14,10 @@ flowchart LR
         authdb[(Banco de contas<br/>PostgreSQL 18)]
         broker{{Broker de mensagens<br/>Kafka, RabbitMQ ou SQS<br/>opcional, um por perfil}}
         pipeline[Pipeline de dados<br/>Apache Beam, em lote]
+        spark[Agregado Spark<br/>PySpark no Dataproc<br/>Serverless, em lote]
     end
     otel[otel-lgtm<br/>OTLP :4318, Grafana<br/>opcional]
-    bq[(BigQuery<br/>raw, curated, analytics)]
+    bq[(BigQuery<br/>raw, curated, analytics, spark)]
     mail[Servidor SMTP]
 
     user --> signin
@@ -35,13 +36,14 @@ flowchart LR
     app -.->|OTLP| otel
     auth -.->|OTLP| otel
     pipeline -->|carga NDJSON ou<br/>carga em lote do Dataflow| bq
+    bq <-->|Storage Read API: movimentos curados;<br/>Storage Write API: agregado diário| spark
 
     classDef person fill:#08427b,color:#fff,stroke:#052e56
     classDef container fill:#438dd5,color:#fff,stroke:#2e6295
     classDef store fill:#438dd5,color:#fff,stroke:#2e6295
     classDef external fill:#999,color:#fff,stroke:#6b6b6b
     class user person
-    class signin,inventory,app,auth,broker,pipeline container
+    class signin,inventory,app,auth,broker,pipeline,spark container
     class appdb,authdb store
     class otel,bq,mail external
 ```
@@ -61,6 +63,7 @@ flowchart LR
 | Serviço de aplicação | `backend/vortex-application-service` | `MessageBrokerService` tem uma implementação por broker; o banco sai da tabela de perfis do [README](../../README.pt-BR.md#arquitetura) |
 | Serviço de autorização | `backend/vortex-authorization-service` | Emite JWT assinado com RSA; publica `vortex-user-events` (Kafka) ou `vortex.user.events` (RabbitMQ) |
 | Pipeline de dados | `data/pipeline` | Lê exportações NDJSON dos eventos, pseudonimiza e grava um arquivo por tabela (execução local; o `bigquery_sandbox` carrega) ou, como job do Dataflow, acrescenta no BigQuery |
+| Agregado Spark | `data/spark` | Batch do Serverless for Apache Spark (runtime 4.0) que lê `curated_movements` sem o pseudônimo do usuário e acrescenta movimentos por dia, produto e tipo em `vortex_spark` |
 | otel-lgtm | `infra/docker/docker-compose.observabilidade.yml` | Traces, métricas e logs sem agente ([ADR 0009](../adr/0009-native-opentelemetry-without-an-agent.md)) |
 
 Tópicos Kafka do serviço de aplicação (`application-kafka.properties`): `vortex.movimento.estoque`,

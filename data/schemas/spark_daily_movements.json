@@ -1,0 +1,13 @@
+[
+  {"name": "movement_date", "type": "DATE", "mode": "NULLABLE", "description": "Day of event_ts in America/Sao_Paulo; partition column"},
+  {"name": "product_id", "type": "INT64", "mode": "NULLABLE", "description": "produtoId"},
+  {"name": "product_description", "type": "STRING", "mode": "NULLABLE", "description": "Greatest produtoDescricao seen for the product that day"},
+  {"name": "movement_type", "type": "STRING", "mode": "NULLABLE", "description": "ENTRADA or SAIDA"},
+  {"name": "movements", "type": "INT64", "mode": "NULLABLE", "description": "Distinct events (by event_id, newest copy)"},
+  {"name": "units", "type": "INT64", "mode": "NULLABLE", "description": "Sum of quantidadeMovimentada"},
+  {"name": "revenue", "type": "NUMERIC", "mode": "NULLABLE", "description": "Sum of valorVenda times quantity; null when no event had a sale value"},
+  {"name": "supplier_cost", "type": "NUMERIC", "mode": "NULLABLE", "description": "Sum of valorFornecedor times quantity; null when no event had a supplier value"},
+  {"name": "profit", "type": "NUMERIC", "mode": "NULLABLE", "description": "Sum of lucro"},
+  {"name": "run_id", "type": "STRING", "mode": "NULLABLE", "description": "Dataproc batch that wrote the row; each batch appends a full snapshot, so readers keep the newest run_id"},
+  {"name": "computed_at", "type": "TIMESTAMP", "mode": "NULLABLE", "description": "Start of that batch, in UTC"}
+]
