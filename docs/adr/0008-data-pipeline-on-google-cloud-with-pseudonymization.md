@@ -262,6 +262,15 @@ Consequences:
 - Spark cuts the scale of decimal(38,9) times a long to six places, so the job narrows the value to decimal(27,9) and the quantity to decimal(10,0) before multiplying: all nine places stay, for values up to 18 integer digits.
 - `verify` compares a batch with the curated rows loaded before it started; partitions dropped later would still make an old batch differ.
 
+Results (2026-12-04), four submissions, each fixing what the previous one showed:
+
+- **Refused at create, at no cost.** Runtime 4.0 makes a starter BigLake Iceberg catalog (`standard-lh-catalog-us-central1`) the default Spark catalog and refused the batch without the Lakehouse API and `roles/biglake.admin` for the Dataproc service agent. `spark.sql.defaultCatalog=spark_catalog` opts out, as the documentation allows; the job never uses a catalog.
+- **Cut by the ttl, US$ 0.033.** The VMs came up, but their node agent got a 403 from the metadata server for `dataproc-worker`'s token ("not allowed to be used on this VM"), with every grant the IAM page asks for in place. Service Account User and Token Creator on `dataproc-worker` for the Dataproc service agent, and Token Creator for the Compute service agent (what the documentation asks for an account of another project), cleared it on the next batch. Twenty minutes also passed, so IAM propagation is not ruled out as the cause.
+- **Cut by the ttl, US$ 0.033.** The read session asked BigQuery for the ten columns only, `user_key` absent, and the aggregate was computed; then the direct write opened one stream per shuffle partition, 839 in nine minutes, and the ttl cut it before the commit. Nothing reached the table: uncommitted pending streams leave no rows. The aggregate now writes from one partition (`coalesce(1)`) and the session uses 4 shuffle partitions.
+- **`SUCCEEDED` in 1 min 41 s, about US$ 0.003** (178.5 DCU-seconds and 21,000 GB-seconds of shuffle, at list price). `verify` read 13 rows for the batch's `run_id` and the same 13 from the SQL aggregate, with no difference either way. Afterwards no batch or session was active and the dependencies bucket was empty.
+- **The ttl did its job three times:** each stuck batch was cancelled at 10 minutes ("Batch cancelled for exceeding TTL"), and the script waited for `CANCELLED`, recorded the usage and emptied the bucket. The estimates add up to about US$ 0.07 for the day; the billing report confirms it hours later.
+- **No drift.** The apply created 19 resources and updated one description, then 3 grants; each following plan reported no changes.
+
 ## References
 
 - `data/pipeline/`: the pipeline, its tests and fixtures; `data/schemas/`: the table schemas, read by the tests and by Terraform; `data/policy_tags.json`: the tagged columns, read by both too.
