@@ -239,14 +239,14 @@ Decisions:
 - **What:** movements per day (America/Sao_Paulo), product and type: count, units, revenue, supplier cost and profit, over the newest copy of each `event_id` (the rule of the views). The job selects ten columns of `curated_movements` and never `user_key`, so no pseudonym reaches the aggregate.
 - **Where to:** `vortex_spark.daily_product_movements`, a table Terraform owns, partitioned by `movement_date`, written by the connector with a direct append. Each batch appends a full snapshot tagged with its id in `run_id`. A dataset apart from `vortex_curated`, so the views authorized there never reach it.
 - **Code:** `data/spark`, its own uv project on Python 3.13, `pyspark==4.2.0`, 100% line and branch coverage in Spark local mode. Only Spark SQL expressions, no UDF. The job reads the target's schema before writing and stops when the table is missing or its columns differ.
-- **Runtime:** 4.0 on the standard tier, with `spark.dynamicAllocation.enabled=false` and two executors: the smallest batch. Spark 4.2 runs on the Java 25 already in the distro and on the CI runner.
+- **Runtime:** 4.0 on the standard tier, with `spark.dynamicAllocation.enabled=false`, two executors and 1 GiB per core, overhead included (3g of memory and 1g of overhead per 4-core node): the smallest batch, at 8.4 DCU. Spark 4.2 runs on the Java 25 already in the distro and on the CI runner.
 - **Network:** a /28 subnetwork of its own in `vortex-dataflow`, with Private Google Access and no firewall rule of ours; the service's policy covers the traffic between the batch's VMs.
 - **Identities:** the batch runs as a new `dataproc-worker` (`--user-workload-authentication-type=SERVICE_ACCOUNT`), with the node roles the Dataproc IAM page asks for (`dataproc.serverlessNode` and `dataprocrm.nodeServiceAgent`), `readSessionUser`, `dataViewer` on `curated_movements` only, WRITER on `vortex_spark` and read on the dependencies bucket. `pipeline-launcher` submits through a custom role (create, get, list, cancel and delete batches, get operations, list sessions), with actAs on `dataproc-worker` only.
 - **Submission:** `data/scripts/dataproc.sh submit` packs the package as a zip (`--py-files` puts only `.zip`, `.egg` and `.jar` on `sys.path`), prints the batch, asks, and submits one batch with `--async` and `--ttl=10m`. Its exit trap cancels a batch that is not over, waits for a terminal state, records the batch with its approximate usage and empties the dependencies bucket. `verify` compares the rows with the same aggregate written in SQL.
 
 Alternatives considered:
 
-- **Runtime 2.2.** Cheaper (about US$ 0.13 against US$ 0.17 for 10 minutes) and on the CPU quota, but Spark 3.5 needs Java 17, absent from the distro, and before 3.0 the firewall rule and the staging bucket are ours.
+- **Runtime 2.2.** On the CPU quota, at a similar cost for 10 minutes, and on the CPU quota, but Spark 3.5 needs Java 17, absent from the distro, and before 3.0 the firewall rule and the staging bucket are ours.
 - **Runtime 3.0.** Out of support in two months.
 - **Reusing `dataflow-worker`.** It holds WRITER on the raw dataset, the HMAC key and the landing bucket, none of which the batch reads.
 - **`roles/dataproc.worker` for the batch.** It carries object read, write and delete on every bucket of the project.
@@ -256,6 +256,7 @@ Alternatives considered:
 Consequences:
 
 - `dataprocrm.nodeServiceAgent` is filed among the service agent roles, whose description warns against granting them to other principals; the Dataproc IAM page asks for it on the account of a `SERVICE_ACCOUNT` workload, and that account runs only the reviewed batch.
+- The project's DCU quota is 10 per region (read through the Service Usage API on 2026-12-04, after the apply). A quota DCU is 0.6 per vCPU plus 0.1 per GiB up to 8 GiB per vCPU, so the default highmem shape of 4.0 (31 GiB per 4-vCPU node, 16.5 DCU for three nodes) does not fit; 1 GiB per core does (8.4). Billing follows the same DCU: about US$ 0.08 for 10 minutes, plus shuffle storage.
 - WRITER lets the batch create tables, in `vortex_spark` only.
 - A second batch appends a second snapshot; readers filter the newest `run_id`.
 - Spark cuts the scale of decimal(38,9) times a long to six places, so the job narrows the value to decimal(27,9) and the quantity to decimal(10,0) before multiplying: all nine places stay, for values up to 18 integer digits.

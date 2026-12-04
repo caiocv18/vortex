@@ -18,9 +18,14 @@ export LC_ALL=C
 data_dir=$(cd "$(dirname "$0")/.." && pwd)
 stack="$data_dir/../infra/terraform/gcp/data"
 runtime=4.0
-# The smallest batch the service takes: a 4-core driver and two 4-core executors, no autoscaling
+# The smallest batch the service takes: a 4-core driver and two 4-core executors, no autoscaling. Memory at the
+# floor of 1 GiB per core, overhead included: a node then counts 4 x 0.6 + 4 GiB x 0.1 = 2.8 DCU, 8.4 for the
+# batch, inside the project's quota of 10 DCU per region (measured on 2026-12-04). The default highmem shape
+# of runtime 4.0 (31 GiB per node) would count 16.5 and be refused
 properties=dataproc.tier=standard,spark.dynamicAllocation.enabled=false,spark.executor.instances=2
 properties+=,spark.driver.cores=4,spark.executor.cores=4
+properties+=,spark.driver.memory=3g,spark.driver.memoryOverhead=1g
+properties+=,spark.executor.memory=3g,spark.executor.memoryOverhead=1g
 # List prices of the standard tier in us-central1 (USD), for the estimate printed after a batch; another
 # region of the stack (var.region) has other prices
 dcu_hour_usd=0.06
