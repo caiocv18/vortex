@@ -219,8 +219,8 @@ jobs:
         env:
           UV_PYTHON: '3.13'
         # Java 25 of the runner image, as in data.yml
-        run: | # NOSONAR githubactions:S8541, the pyspark sdist is pinned by hash in uv.lock (see data.yml)
-          uv sync --locked
+        run: |
+          uv sync --locked # NOSONAR githubactions:S8541, the pyspark sdist is pinned by hash in uv.lock (see data.yml)
           JAVA_HOME="$JAVA_HOME_25_X64" uv run --no-sync pytest
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
