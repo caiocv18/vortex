@@ -55,6 +55,14 @@ _USER_EVENT_COLUMNS = frozenset(
 )
 _EXTRA_FRACTION_DIGITS = re.compile(r"(\.\d{6})\d+")
 _NUMERIC_MAX_SCALE = 9
+# BigQuery's NUMERIC has precision 38 and scale 9, so 29 digits before the point
+_NUMERIC_MAX_INTEGER_DIGITS = 29
+# The events are a few levels deep; the cap keeps every recursive step after the parse bounded
+_MAX_DEPTH = 64
+# Past this exponent int() of a Decimal takes minutes and memory, or hits Python's digit limit
+_MAX_EXPONENT = 308
+# json.loads joins a valid pair of escaped surrogates into one character: whatever is left is unpaired
+_SURROGATE = re.compile(r"[\ud800-\udfff]")
 _INT64_MIN, _INT64_MAX = -(2**63), 2**63 - 1
 _EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
 
@@ -145,17 +153,54 @@ def to_utc(value: Any, source_tz: ZoneInfo, field: str) -> str:
     moment = _to_datetime(value, field)
     if moment.tzinfo is None:
         moment = moment.replace(tzinfo=source_tz)
-    return moment.astimezone(UTC).isoformat(timespec="microseconds")
+    try:
+        return moment.astimezone(UTC).isoformat(timespec="microseconds")
+    except OverflowError:
+        # A valid date-time whose UTC moment falls outside years 1 to 9999
+        raise InvalidRecordError(f"{field} is out of range") from None
 
 
 def _load(line: str) -> dict[str, Any]:
     try:
-        event = json.loads(line, parse_float=Decimal)
+        event = json.loads(line, parse_float=Decimal, parse_constant=_reject_constant)
     except json.JSONDecodeError as error:
         raise InvalidRecordError(f"not JSON ({error.msg})") from None
+    except InvalidRecordError:
+        raise
+    except ValueError:
+        # An integer past Python's digit limit for int(); the message would quote its first digits
+        raise InvalidRecordError("not JSON (a number is too long)") from None
+    except RecursionError:
+        raise InvalidRecordError("not JSON (nested too deep)") from None
     if not isinstance(event, dict):
         raise InvalidRecordError("not a JSON object")
+    _check_strings_and_depth(event)
     return event
+
+
+def _check_strings_and_depth(event: dict[str, Any]) -> None:
+    """Rejects an unpaired surrogate, in a key or a value, and nesting past `_MAX_DEPTH`.
+
+    An unpaired surrogate has no UTF-8 form: left in the record, it breaks Beam's coder and takes the
+    whole run down, with the line in the worker's log. Iterative, so a deep event can't overflow the stack.
+    """
+    pending: list[tuple[Any, int]] = [(event, 1)]
+    while pending:
+        value, depth = pending.pop()
+        if isinstance(value, dict | list):
+            if depth > _MAX_DEPTH:
+                raise InvalidRecordError(f"nested deeper than {_MAX_DEPTH} levels")
+            items = [*value.keys(), *value.values()] if isinstance(value, dict) else value
+            pending.extend((item, depth + 1) for item in items)
+        elif isinstance(value, str) and _SURROGATE.search(value):
+            raise InvalidRecordError("a string has an unpaired surrogate")
+        elif isinstance(value, Decimal) and abs(value.adjusted()) > _MAX_EXPONENT:
+            raise InvalidRecordError("a number is out of range")
+
+
+def _reject_constant(name: str) -> Any:
+    """NaN and Infinity aren't JSON: kept, they'd reach `attributes` as text no JSON reader takes."""
+    raise InvalidRecordError("not JSON (NaN or Infinity)")
 
 
 def _string(event: dict[str, Any], field: str, *, required: bool = False) -> str | None:
@@ -196,6 +241,11 @@ def _numeric(event: dict[str, Any], field: str) -> str | None:
         raise InvalidRecordError(f"{field} must be a number") from None
     if not number.is_finite():
         raise InvalidRecordError(f"{field} must be a finite number")
+    if not number:
+        # 0E+40 would otherwise print as 41 zeros
+        number = Decimal(0) if number.as_tuple().exponent > 0 else number
+    elif number.adjusted() >= _NUMERIC_MAX_INTEGER_DIGITS:
+        raise InvalidRecordError(f"{field} has more than {_NUMERIC_MAX_INTEGER_DIGITS} integer digits")
     exponent = number.as_tuple().exponent
     if isinstance(exponent, int) and exponent < -_NUMERIC_MAX_SCALE:
         raise InvalidRecordError(f"{field} has more than {_NUMERIC_MAX_SCALE} decimal places")
@@ -225,7 +275,8 @@ def _to_datetime(value: Any, field: str) -> datetime:
         nanos = rest[1] if len(rest) > 1 else 0
         try:
             return datetime(year, month, day, hour, minute, second, nanos // 1000)
-        except ValueError:
+        except (ValueError, OverflowError):
+            # OverflowError: a part too big for a C long
             raise InvalidRecordError(f"{field} is not a valid date-time") from None
     if _is_int(value) or isinstance(value, Decimal):
         try:
