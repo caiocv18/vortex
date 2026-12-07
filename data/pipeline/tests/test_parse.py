@@ -248,8 +248,9 @@ def test_a_number_up_to_the_exponent_cap_stays_in_the_attributes():
     [[10**20, 1, 1, 0, 0], [2**63, 1, 1, 0, 0], [2026, 1, 1, 0, 0, 2**40], [2026, 1, 1, 0, 0, 0, 2**70]],
 )
 def test_a_date_time_array_with_a_huge_part_is_rejected(value):
+    line = movement(timestamp=value)
     with pytest.raises(InvalidRecordError, match="timestamp is not a valid date-time"):
-        parse_movement(movement(timestamp=value), CONTEXT)
+        parse_movement(line, CONTEXT)
 
 
 def test_a_user_event_fills_every_raw_column_and_drops_secrets():
