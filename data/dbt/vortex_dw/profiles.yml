@@ -1,0 +1,18 @@
+# One local DuckDB file, never versioned. The DAG sets VORTEX_DW_PATH to the container path; a run from
+# this folder writes to data/warehouse/ by default. DuckDB takes one writer per file, so every task that
+# writes here runs in the Airflow pool duckdb_writer (1 slot).
+vortex_dw:
+  target: local
+  outputs:
+    local:
+      type: duckdb
+      path: "{{ env_var('VORTEX_DW_PATH', '../../warehouse/vortex_dw.duckdb') }}"
+      threads: 2
+      extensions:
+        - excel
+      settings:
+        # The image installs the extension at build time, so a run never downloads it
+        extension_directory: "{{ env_var('DUCKDB_EXTENSION_DIRECTORY', '~/.duckdb/extensions') }}"
+        # The task runs inside the scheduler container (768 MB by default)
+        memory_limit: "{{ env_var('VORTEX_DW_MEMORY_LIMIT', '384MB') }}"
+        preserve_insertion_order: false

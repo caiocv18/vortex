@@ -1,0 +1,5 @@
+# Top-level pins of the dbt venv baked into the Airflow image; requirements.txt is compiled from this file.
+# dbt-core 1.12 needs dbt-core-experimental-parser, published as an sdist only; 1.11 installs from wheels alone.
+dbt-core==1.11.17
+dbt-duckdb==1.11.1
+duckdb==1.5.6

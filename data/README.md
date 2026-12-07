@@ -37,6 +37,8 @@ flowchart LR
 | `kill-switch/` | The Cloud Run function that unlinks billing from the ingestion project when the budget reports too much spend; its own uv project, deployed by `infra/terraform/gcp/data` (`requirements.txt` is exported from `uv.lock`: `uv export --no-dev --locked --no-header --no-emit-project -o requirements.txt`) |
 | `spark/` | The Spark batch: `src/vortex_spark/aggregate.py` (movements per day, product and type, Spark SQL expressions only), `job.py` (BigQuery in and out through the connector) and `main.py`, the batch's main file; its own uv project on Python 3.13 |
 | `schemas/` | The five table schemas (four of the pipeline, one of the Spark batch), read by the tests and by Terraform |
+| `airflow/` | Local Airflow 3.4 (LocalExecutor) and its DAGs, among them `retail_ingest`, which loads Online Retail II into the DuckDB warehouse; DAG integrity tests in `airflow/tests/` |
+| `dbt/vortex_dw/` | The dbt-duckdb project of that warehouse (bronze and prata of Online Retail II, CC BY 4.0), run by `retail_ingest`; `dbt/requirements.txt` is the hash-locked venv of the Airflow image |
 | `scripts/` | Key generation, the API sample and the Kafka capture, the local run, the sandbox load and proof and the Dataflow job and the Dataproc batch |
 
 ## Tables

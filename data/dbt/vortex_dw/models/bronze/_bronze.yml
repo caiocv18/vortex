@@ -1,0 +1,40 @@
+version: 2
+
+models:
+  - name: bronze_online_retail
+    description: >
+      Raw lines of the Online Retail II workbook (UCI dataset 502, CC BY 4.0), both sheets stacked,
+      every cell kept as text. 1,067,371 rows: 525,461 from "Year 2009-2010" and 541,910 from
+      "Year 2010-2011". Nothing is filtered or deduplicated here.
+    data_tests:
+      - row_count_equals:
+          arguments:
+            value: 1067371
+    columns:
+      - name: source_sheet
+        description: Workbook sheet the line came from.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["Year 2009-2010", "Year 2010-2011"]
+      - name: invoice
+        description: Six-digit invoice number; a leading C marks a cancellation, a leading A a bad-debt adjustment.
+        data_tests:
+          - not_null
+      - name: stock_code
+        description: Product code, usually five digits plus an optional letter; service lines use codes such as POST or M.
+        data_tests:
+          - not_null
+      - name: description
+        description: Product name as typed on the invoice line; it varies for the same stock code and is sometimes empty.
+      - name: quantity
+        description: Units on the line, as text; negative on cancellations and stock adjustments.
+      - name: invoice_date
+        description: Invoice date-time as the Excel serial (days since 1899-12-30), as text.
+      - name: price
+        description: Unit price in pounds sterling, as text.
+      - name: customer_id
+        description: Customer number, as text; empty on about a quarter of the lines.
+      - name: country
+        description: Customer's country.

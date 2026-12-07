@@ -1,0 +1,31 @@
+name: vortex_dw
+version: "0.1.1"
+config-version: 2
+profile: vortex_dw
+
+model-paths: ["models"]
+seed-paths: ["seeds"]
+test-paths: ["tests"]
+macro-paths: ["macros"]
+target-path: "target"
+clean-targets: ["target", "dbt_packages", "logs"]
+
+flags:
+  send_anonymous_usage_stats: false
+
+vars:
+  # The workbook that retail_ingest extracts from the UCI zip; the DAG passes the container path
+  retail_xlsx: "{{ env_var('RETAIL_XLSX', '../../raw/online_retail_II.xlsx') }}"
+
+models:
+  vortex_dw:
+    bronze:
+      +schema: bronze
+      +materialized: table
+    prata:
+      +schema: prata
+      +materialized: table
+
+seeds:
+  vortex_dw:
+    +schema: ref

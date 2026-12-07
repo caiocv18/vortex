@@ -7,7 +7,11 @@
 name: airflow
 
 x-airflow-common: &airflow-common
-  build: .
+  build:
+    context: .
+    # data/dbt/requirements.txt, installed into the dbt venv of the image
+    additional_contexts:
+      dbt: ../dbt
   image: airflow-local:3.4.0
   environment: &airflow-common-env
     AIRFLOW__CORE__EXECUTOR: LocalExecutor
@@ -25,6 +29,12 @@ x-airflow-common: &airflow-common
   volumes:
     - ./dags:/opt/airflow/dags
     - ./logs:/opt/airflow/logs
+    - ./tests:/opt/airflow/tests
+    # Only these folders of data/: data/.env holds the pipeline's HMAC key and never enters a container.
+    # raw and warehouse are git-ignored; airflow-init hands them to AIRFLOW_UID.
+    - ../raw:/opt/airflow/data/raw
+    - ../warehouse:/opt/airflow/data/warehouse
+    - ../dbt:/opt/airflow/data/dbt
   user: "${AIRFLOW_UID:-50000}:0"
   extra_hosts:
     - host.docker.internal:host-gateway
@@ -76,7 +86,8 @@ services:
   airflow-scheduler:
     <<: *airflow-common
     command: scheduler
-    mem_limit: ${AIRFLOW_SCHEDULER_MEM:-768m}
+    # The LocalExecutor runs every task here; dbt build of retail_ingest peaks at about 600 MB on top
+    mem_limit: ${AIRFLOW_SCHEDULER_MEM:-1536m}
     healthcheck:
       test: ["CMD", "curl", "--fail", "http://localhost:8974/health"]
       interval: 30s
@@ -121,7 +132,8 @@ services:
       airflow-init:
         condition: service_completed_successfully
 
-  # Migrates the metadata database once and gives the logs folder to AIRFLOW_UID
+  # Migrates the metadata database, gives the logs and data folders to AIRFLOW_UID and creates the pool
+  # of the DuckDB warehouse (one writer per file, so one slot)
   airflow-init:
     <<: *airflow-common
     entrypoint: /bin/bash
@@ -130,7 +142,8 @@ services:
       - |
         mkdir -p /opt/airflow/logs /opt/airflow/dags
         chown -R "${AIRFLOW_UID:-50000}:0" /opt/airflow/logs
-        exec /entrypoint airflow version
+        chown "${AIRFLOW_UID:-50000}:0" /opt/airflow/data/raw /opt/airflow/data/warehouse
+        exec /entrypoint airflow pools set duckdb_writer 1 "One writer at a time on data/warehouse/vortex_dw.duckdb"
     environment:
       <<: *airflow-common-env
       _AIRFLOW_DB_MIGRATE: "true"
