@@ -9,9 +9,10 @@ name: airflow
 x-airflow-common: &airflow-common
   build:
     context: .
-    # data/dbt/requirements.txt, installed into the dbt venv of the image
+    # data/dbt/requirements.txt and data/soda/requirements.txt, installed into the venvs of the image
     additional_contexts:
       dbt: ../dbt
+      soda: ../soda
   image: airflow-local:3.4.0
   environment: &airflow-common-env
     AIRFLOW__CORE__EXECUTOR: LocalExecutor
@@ -31,10 +32,12 @@ x-airflow-common: &airflow-common
     - ./logs:/opt/airflow/logs
     - ./tests:/opt/airflow/tests
     # Only these folders of data/: data/.env holds the pipeline's HMAC key and never enters a container.
-    # raw and warehouse are git-ignored; airflow-init hands them to AIRFLOW_UID.
+    # raw, warehouse and artifacts are git-ignored; airflow-init hands them to AIRFLOW_UID.
     - ../raw:/opt/airflow/data/raw
     - ../warehouse:/opt/airflow/data/warehouse
+    - ../artifacts:/opt/airflow/data/artifacts
     - ../dbt:/opt/airflow/data/dbt
+    - ../soda:/opt/airflow/data/soda:ro
   user: "${AIRFLOW_UID:-50000}:0"
   extra_hosts:
     - host.docker.internal:host-gateway
@@ -142,7 +145,7 @@ services:
       - |
         mkdir -p /opt/airflow/logs /opt/airflow/dags
         chown -R "${AIRFLOW_UID:-50000}:0" /opt/airflow/logs
-        chown "${AIRFLOW_UID:-50000}:0" /opt/airflow/data/raw /opt/airflow/data/warehouse
+        chown "${AIRFLOW_UID:-50000}:0" /opt/airflow/data/raw /opt/airflow/data/warehouse /opt/airflow/data/artifacts
         exec /entrypoint airflow pools set duckdb_writer 1 "One writer at a time on data/warehouse/vortex_dw.duckdb"
     environment:
       <<: *airflow-common-env

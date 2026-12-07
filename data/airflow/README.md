@@ -9,9 +9,9 @@ Apache Airflow 3.4 in Docker for the data module ([ADR 0008](../../docs/adr/0008
 | `airflow-scheduler` | Scheduler and LocalExecutor, `parallelism` 4; every task runs here | 1536 MB |
 | `airflow-dag-processor` | Parses `dags/` | 384 MB |
 | `airflow-triggerer` | Deferrable tasks | 256 MB |
-| `airflow-init` | Migrates the database, hands `logs/`, `data/raw` and `data/warehouse` to `AIRFLOW_UID` and creates the pool `duckdb_writer` (1 slot), then exits | none |
+| `airflow-init` | Migrates the database, hands `logs/`, `data/raw`, `data/warehouse` and `data/artifacts` to `AIRFLOW_UID` and creates the pool `duckdb_writer` (1 slot), then exits | none |
 
-The image (`Dockerfile`, `airflow-local:3.4.0`, 3.6 GB) is `apache/airflow:3.4.0-python3.12` plus the Amazon, Apache Kafka, Apache Beam 6.3.1 and Google 22.8.0 providers, installed with Airflow's 3.4.0 constraints. Those constraints were cut for `apache-beam==2.78.0rc1`, while `data/pipeline` pins `apache-beam[gcp]==2.77.0`; `constraint-overrides.txt` swaps that line and the five that break Beam 2.77.0 for the versions in `data/pipeline/uv.lock`, and the build ends in `pip check`. On top of that, the image carries pytest (for `tests/`) and a venv of its own at `/opt/dbt-venv` with dbt-duckdb, installed from the hash-locked `data/dbt/requirements.txt` (the `dbt` build context of the compose file), plus DuckDB's `excel` extension in `/opt/duckdb-extensions`, so no run downloads it.
+The image (`Dockerfile`, `airflow-local:3.4.0`, 3.6 GB) is `apache/airflow:3.4.0-python3.12` plus the Amazon, Apache Kafka, Apache Beam 6.3.1 and Google 22.8.0 providers, installed with Airflow's 3.4.0 constraints. Those constraints were cut for `apache-beam==2.78.0rc1`, while `data/pipeline` pins `apache-beam[gcp]==2.77.0`; `constraint-overrides.txt` swaps that line and the five that break Beam 2.77.0 for the versions in `data/pipeline/uv.lock`, and the build ends in `pip check`. On top of that, the image carries pytest (for `tests/`) and venvs of their own at `/opt/dbt-venv` (dbt-duckdb) and `/opt/soda-venv` (Soda Core 4), installed from the hash-locked `data/dbt/requirements.txt` and `data/soda/requirements.txt` (the `dbt` and `soda` build contexts of the compose file), plus DuckDB's `excel` extension in `/opt/duckdb-extensions`, so no run downloads it.
 
 ## Run
 
@@ -40,16 +40,18 @@ Loads Online Retail II (UCI dataset 502, CC BY 4.0) into the DuckDB warehouse wi
 | Task | What it does | Pool |
 |---|---|---|
 | `download_retail_zip` | Downloads the zip into `data/raw/` unless the one there has the pinned SHA-256, refuses any other file, extracts only `online_retail_II.xlsx` and emits the Asset `retail_raw` | `default_pool` |
-| `dbt_build` | `dbt build` (bronze, prata, their tests) from `/opt/dbt-venv`, writing `data/warehouse/vortex_dw.duckdb` | `duckdb_writer` |
+| `dbt_build` | `dbt build` (bronze, prata, ouro and their tests) from `/opt/dbt-venv`, writing `data/warehouse/vortex_dw.duckdb` | `duckdb_writer` |
+| `soda_scan` | Soda Core contract `data/soda/checks.yml` on `ouro.vendas_semanais`, read-only, from `/opt/soda-venv`; a failed check fails the task | `duckdb_writer` |
+| `dbt_docs` | `dbt docs generate --static`, copied to `data/artifacts/dbt-docs/index.html` (opens from the file, lineage bronze to ouro included), then emits the Asset `retail_ouro` | `duckdb_writer` |
 
-DuckDB takes one writer per file, so every task that writes to the warehouse runs in `duckdb_writer`, whose single slot airflow-init creates. The containers see only `data/raw`, `data/warehouse` and `data/dbt` (bind mounts): `data/.env` holds the pipeline's HMAC key. Create the two git-ignored folders before the first `up`, or Docker creates them as root:
+DuckDB takes one writer per file and refuses a reader while a writer holds it, so every task that opens the warehouse runs in `duckdb_writer`, whose single slot airflow-init creates. The containers see only `data/raw`, `data/warehouse`, `data/artifacts`, `data/dbt` and `data/soda` (read-only), as bind mounts: `data/.env` holds the pipeline's HMAC key. Create the three git-ignored folders before the first `up`, or Docker creates them as root:
 
 ```bash
-mkdir -p ../raw ../warehouse
+mkdir -p ../raw ../warehouse ../artifacts
 curl -s -X POST localhost:8090/api/v2/dags/retail_ingest/dagRuns -H 'Content-Type: application/json' -d '{"logical_date":null}'
 ```
 
-Measured on 2026-12-07: a green run takes about 1 minute (download 21 s, `dbt build` 37 s with 32 nodes passing) and the scheduler container peaks at 768 MiB, which is why its limit went from 768 MB to 1536 MB. An existing `.env` keeps its own `AIRFLOW_SCHEDULER_MEM`: raise it there.
+Measured on 2026-12-07: the first green run with bronze and prata took about 1 minute (download 21 s, `dbt build` 37 s with 32 nodes) and peaked at 768 MiB in the scheduler container; the full DAG, with the zip already in `data/raw`, took 48 s (`dbt build` 29 s with 63 nodes, Soda 2 s with 12 checks, docs 5 s) and peaked at 939 MiB. Hence the scheduler limit went from 768 MB to 1536 MB. An existing `.env` keeps its own `AIRFLOW_SCHEDULER_MEM`: raise it there.
 
 ## Tests
 

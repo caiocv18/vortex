@@ -16,6 +16,8 @@ flags:
 vars:
   # The workbook that retail_ingest extracts from the UCI zip; the DAG passes the container path
   retail_xlsx: "{{ env_var('RETAIL_XLSX', '../../raw/online_retail_II.xlsx') }}"
+  # fct_movimento shifts the dates so the newest week lands on this date's week; unset, the build date.
+  # Pin it (dbt build --vars '{data_referencia: 2026-12-07}') to rebuild the same calendar.
 
 models:
   vortex_dw:
@@ -24,6 +26,9 @@ models:
       +materialized: table
     prata:
       +schema: prata
+      +materialized: table
+    ouro:
+      +schema: ouro
       +materialized: table
 
 seeds:

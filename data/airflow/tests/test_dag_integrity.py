@@ -10,7 +10,8 @@ import zipfile
 
 import pytest
 
-WAREHOUSE_WRITERS = {"dbt_build"}
+# Every task that opens the DuckDB file: a reader fails while a writer holds it
+WAREHOUSE_TASKS = {"dbt_build", "soda_scan", "dbt_docs"}
 
 
 def test_no_import_errors(dag_bag):
@@ -27,7 +28,10 @@ def test_every_dag_has_tags_and_no_catchup(dag_bag):
 def test_retail_ingest_order(dag_bag):
     dag = dag_bag.dags.get("retail_ingest")
     assert dag is not None
-    assert dag.get_task("download_retail_zip").downstream_task_ids == {"dbt_build"}
+    chain = ["download_retail_zip", "dbt_build", "soda_scan", "dbt_docs"]
+    for upstream, downstream in zip(chain, chain[1:], strict=False):
+        assert dag.get_task(upstream).downstream_task_ids == {downstream}
+    assert dag.get_task("dbt_docs").downstream_task_ids == set()
 
 
 def test_retail_ingest_emits_retail_raw(dag_bag):
@@ -36,15 +40,36 @@ def test_retail_ingest_emits_retail_raw(dag_bag):
     assert [asset.name for asset in outlets] == ["retail_raw"]
 
 
-def test_warehouse_writers_share_the_single_slot_pool(dag_bag):
+def test_retail_ouro_comes_only_after_the_soda_contract(dag_bag):
     dag = dag_bag.dags.get("retail_ingest")
-    for task_id in WAREHOUSE_WRITERS:
+    emitters = [task.task_id for task in dag.tasks if any(a.name == "retail_ouro" for a in task.outlets)]
+    assert emitters == ["dbt_docs"]
+    assert "soda_scan" in dag.get_task("dbt_docs").upstream_task_ids
+
+
+def test_warehouse_tasks_share_the_single_slot_pool(dag_bag):
+    dag = dag_bag.dags.get("retail_ingest")
+    for task_id in WAREHOUSE_TASKS:
         assert dag.get_task(task_id).pool == "duckdb_writer", task_id
 
 
-def test_dbt_runs_from_its_own_venv(dag_bag):
-    task = dag_bag.dags.get("retail_ingest").get_task("dbt_build")
-    assert task.bash_command.split("&&")[1].split()[0] == "/opt/dbt-venv/bin/dbt"
+@pytest.mark.parametrize(
+    ("task_id", "binary"),
+    [
+        ("dbt_build", "/opt/dbt-venv/bin/dbt"),
+        ("dbt_docs", "/opt/dbt-venv/bin/dbt"),
+        ("soda_scan", "/opt/soda-venv/bin/soda"),
+    ],
+)
+def test_tools_run_from_their_own_venvs(dag_bag, task_id, binary):
+    task = dag_bag.dags.get("retail_ingest").get_task(task_id)
+    assert task.bash_command.split("&&")[1].split()[0] == binary
+
+
+def test_docs_are_static_and_kept_as_an_artifact(dag_bag):
+    command = dag_bag.dags.get("retail_ingest").get_task("dbt_docs").bash_command
+    assert "docs generate --static" in command
+    assert command.endswith("/opt/airflow/data/artifacts/dbt-docs/index.html")
 
 
 def _zip_with_workbook(tmp_path, content=b"workbook bytes"):

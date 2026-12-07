@@ -1,0 +1,48 @@
+# Soda Core 4 data contract on the gold table that feeds the load through the API, the weekly forecast
+# and the batch anomaly detection. retail_ingest runs it right after dbt build:
+#   soda contract verify --data-source datasource.yml --contract checks.yml
+dataset: vortex_dw/ouro/vendas_semanais
+description: Weekly sales per product of Online Retail II, shifted calendar.
+
+checks:
+  - row_count:
+      name: Holds weekly rows
+      threshold:
+        must_be_greater_than: 100000
+  - duplicate:
+      name: One row per product and week
+      columns: [produto_id, semana_inicio]
+
+columns:
+  - name: venda_semanal_id
+    checks:
+      - missing:
+  - name: produto_id
+    checks:
+      - missing:
+  - name: semana_inicio
+    checks:
+      - missing:
+  - name: tipo_produto
+    checks:
+      - missing:
+  - name: valor_fornecedor
+    checks:
+      - missing:
+      - aggregate:
+          name: Supplier price above zero
+          function: min
+          threshold:
+            must_be_greater_than: 0
+  - name: quantidade_vendida
+    checks:
+      - missing:
+  - name: quantidade_devolvida
+    checks:
+      - missing:
+  - name: receita_bruta
+    checks:
+      - missing:
+  - name: faturas
+    checks:
+      - missing:

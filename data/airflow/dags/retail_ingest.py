@@ -2,9 +2,13 @@
 
 Downloads the UCI zip (dataset 502, CC BY 4.0) once, checks its SHA-256, extracts the workbook to
 data/raw (outside git) and emits the Asset ``retail_raw``; then runs ``dbt build`` on
-data/dbt/vortex_dw (bronze and prata), from the dbt venv baked into the image, so dbt and Airflow never
-share dependencies. DuckDB takes one writer per file, so the tasks that write to the warehouse run in
-the pool ``duckdb_writer`` (1 slot, created by airflow-init).
+data/dbt/vortex_dw (bronze, prata and ouro), from the dbt venv baked into the image, so dbt and Airflow
+never share dependencies. The Soda Core contract data/soda/checks.yml checks the gold table right after,
+from a venv of its own too, and ``dbt docs generate --static`` keeps the docs page in data/artifacts;
+only then the Asset ``retail_ouro`` is emitted.
+
+DuckDB takes one writer per file and refuses a reader while a writer holds the file, so every task
+that opens the warehouse runs in the pool ``duckdb_writer`` (1 slot, created by airflow-init).
 """
 
 from __future__ import annotations
@@ -24,7 +28,10 @@ DATA_DIR = Path(os.environ.get("VORTEX_DATA_DIR", "/opt/airflow/data"))
 RAW_DIR = DATA_DIR / "raw"
 DBT_PROJECT_DIR = DATA_DIR / "dbt" / "vortex_dw"
 WAREHOUSE_PATH = DATA_DIR / "warehouse" / "vortex_dw.duckdb"
+SODA_DIR = DATA_DIR / "soda"
+DOCS_DIR = DATA_DIR / "artifacts" / "dbt-docs"
 DBT_BIN = os.environ.get("VORTEX_DBT_BIN", "/opt/dbt-venv/bin/dbt")
+SODA_BIN = os.environ.get("VORTEX_SODA_BIN", "/opt/soda-venv/bin/soda")
 
 ZIP_URL = "https://archive.ics.uci.edu/static/public/502/online+retail+ii.zip"
 # Measured on 2026-12-07; a different file means the source changed, and the row counts with it
@@ -34,12 +41,18 @@ XLSX_NAME = "online_retail_II.xlsx"
 DUCKDB_POOL = "duckdb_writer"
 
 retail_raw = Asset(name="retail_raw", uri=f"file://{RAW_DIR / XLSX_NAME}")
+retail_ouro = Asset(name="retail_ouro", uri=f"file://{WAREHOUSE_PATH}")
 
 DBT_ENV = {
     "DBT_PROFILES_DIR": str(DBT_PROJECT_DIR),
     "RETAIL_XLSX": str(RAW_DIR / XLSX_NAME),
     "VORTEX_DW_PATH": str(WAREHOUSE_PATH),
     "DBT_SEND_ANONYMOUS_USAGE_STATS": "false",
+}
+
+SODA_ENV = {
+    "VORTEX_DW_PATH": str(WAREHOUSE_PATH),
+    "SODA_CORE_TELEMETRY_ENABLED": "false",
 }
 
 
@@ -108,7 +121,30 @@ def retail_ingest():
         inlets=[retail_raw],
     )
 
-    download_retail_zip() >> dbt_build
+    soda_scan = BashOperator(
+        task_id="soda_scan",
+        bash_command=(
+            f"cd {SODA_DIR} && {SODA_BIN} contract verify --data-source datasource.yml --contract checks.yml"
+        ),
+        env=SODA_ENV,
+        append_env=True,
+        pool=DUCKDB_POOL,
+    )
+
+    # The static page embeds the manifest and the catalog, so it opens from the file with no server
+    dbt_docs = BashOperator(
+        task_id="dbt_docs",
+        bash_command=(
+            f"cd {DBT_PROJECT_DIR} && {DBT_BIN} docs generate --static --no-use-colors"
+            f" && mkdir -p {DOCS_DIR} && cp target/static_index.html {DOCS_DIR}/index.html"
+        ),
+        env=DBT_ENV,
+        append_env=True,
+        pool=DUCKDB_POOL,
+        outlets=[retail_ouro],
+    )
+
+    download_retail_zip() >> dbt_build >> soda_scan >> dbt_docs
 
 
 retail_ingest()

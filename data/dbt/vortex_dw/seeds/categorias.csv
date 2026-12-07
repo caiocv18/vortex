@@ -1,0 +1,149 @@
+palavra_chave,tipo_produto,prioridade
+ADVENT,Natal e Páscoa,1
+CHRISTMAS,Natal e Páscoa,1
+EASTER,Natal e Páscoa,1
+NATIVITY,Natal e Páscoa,1
+REINDEER,Natal e Páscoa,1
+SANTA,Natal e Páscoa,1
+SNOWFLAKE,Natal e Páscoa,1
+XMAS,Natal e Páscoa,1
+BEAD,Bijuteria,2
+BEADS,Bijuteria,2
+BRACELET,Bijuteria,2
+BROOCH,Bijuteria,2
+CHARM,Bijuteria,2
+DIAMANTE,Bijuteria,2
+EARRINGS,Bijuteria,2
+HAIR,Bijuteria,2
+NECKLACE,Bijuteria,2
+RING,Bijuteria,2
+CANDLE,Velas e Iluminação,3
+CANDLEHOLDER,Velas e Iluminação,3
+CANDLES,Velas e Iluminação,3
+INCENSE,Velas e Iluminação,3
+LAMP,Velas e Iluminação,3
+LAMPSHADE,Velas e Iluminação,3
+LANTERN,Velas e Iluminação,3
+LIGHT,Velas e Iluminação,3
+LIGHTS,Velas e Iluminação,3
+WARMER,Velas e Iluminação,3
+BALLOON,Brinquedos e Festa,4
+BALLOONS,Brinquedos e Festa,4
+BIRTHDAY,Brinquedos e Festa,4
+BUNTING,Brinquedos e Festa,4
+CRAYONS,Brinquedos e Festa,4
+DOLL,Brinquedos e Festa,4
+DOLLY,Brinquedos e Festa,4
+GAME,Brinquedos e Festa,4
+PARTY,Brinquedos e Festa,4
+PLAYHOUSE,Brinquedos e Festa,4
+PUZZLE,Brinquedos e Festa,4
+SKITTLES,Brinquedos e Festa,4
+TOY,Brinquedos e Festa,4
+TOYS,Brinquedos e Festa,4
+BOOK,Papelaria,5
+CALENDAR,Papelaria,5
+CARD,Papelaria,5
+CARDS,Papelaria,5
+ENVELOPE,Papelaria,5
+JOURNAL,Papelaria,5
+NOTEBOOK,Papelaria,5
+PAPER,Papelaria,5
+PEN,Papelaria,5
+PENCIL,Papelaria,5
+PENCILS,Papelaria,5
+RIBBON,Papelaria,5
+RIBBONS,Papelaria,5
+STICKER,Papelaria,5
+STICKERS,Papelaria,5
+TAG,Papelaria,5
+TAPE,Papelaria,5
+TISSUES,Papelaria,5
+WRAP,Papelaria,5
+BACKPACK,Bolsas,6
+BAG,Bolsas,6
+BAGS,Bolsas,6
+HANDBAG,Bolsas,6
+LUGGAGE,Bolsas,6
+PURSE,Bolsas,6
+SHOPPER,Bolsas,6
+TOTE,Bolsas,6
+UMBRELLA,Bolsas,6
+APRON,Cozinha e Mesa,7
+BAKING,Cozinha e Mesa,7
+BOTTLE,Cozinha e Mesa,7
+BOWL,Cozinha e Mesa,7
+CAKE,Cozinha e Mesa,7
+COFFEE,Cozinha e Mesa,7
+CUP,Cozinha e Mesa,7
+CUPS,Cozinha e Mesa,7
+CUTLERY,Cozinha e Mesa,7
+DISH,Cozinha e Mesa,7
+JAM,Cozinha e Mesa,7
+JUG,Cozinha e Mesa,7
+KITCHEN,Cozinha e Mesa,7
+LUNCH,Cozinha e Mesa,7
+MUG,Cozinha e Mesa,7
+MUGS,Cozinha e Mesa,7
+NAPKINS,Cozinha e Mesa,7
+PAN,Cozinha e Mesa,7
+PANTRY,Cozinha e Mesa,7
+PLATE,Cozinha e Mesa,7
+PLATES,Cozinha e Mesa,7
+SPOON,Cozinha e Mesa,7
+TEA,Cozinha e Mesa,7
+TEAPOT,Cozinha e Mesa,7
+TRAY,Cozinha e Mesa,7
+BLANKET,Têxtil,8
+COVER,Têxtil,8
+CROCHET,Têxtil,8
+CURTAIN,Têxtil,8
+CUSHION,Têxtil,8
+EMBROIDERED,Têxtil,8
+FELT,Têxtil,8
+QUILT,Têxtil,8
+THROW,Têxtil,8
+TOWEL,Têxtil,8
+BIRDHOUSE,Jardim,9
+GARDEN,Jardim,9
+HERB,Jardim,9
+PLANT,Jardim,9
+PLANTER,Jardim,9
+WATERING,Jardim,9
+BASKET,Armazenamento,10
+BIN,Armazenamento,10
+BOX,Armazenamento,10
+BOXES,Armazenamento,10
+CASE,Armazenamento,10
+CASES,Armazenamento,10
+JAR,Armazenamento,10
+RACK,Armazenamento,10
+STORAGE,Armazenamento,10
+TIN,Armazenamento,10
+TINS,Armazenamento,10
+CABINET,Decoração,11
+CANVAS,Decoração,11
+CLOCK,Decoração,11
+DECORATION,Decoração,11
+DOORMAT,Decoração,11
+DOORSTOP,Decoração,11
+DRAWER,Decoração,11
+FRAME,Decoração,11
+GARLAND,Decoração,11
+HANGING,Decoração,11
+HEART,Decoração,11
+HEARTS,Decoração,11
+HOOK,Decoração,11
+LETTERS,Decoração,11
+MAGNETS,Decoração,11
+MAT,Decoração,11
+MIRROR,Decoração,11
+ORNAMENT,Decoração,11
+PHOTO,Decoração,11
+PICTURE,Decoração,11
+SIGN,Decoração,11
+STOOL,Decoração,11
+TABLE,Decoração,11
+TILE,Decoração,11
+VASE,Decoração,11
+WALL,Decoração,11

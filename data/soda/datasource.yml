@@ -1,0 +1,8 @@
+# The DuckDB warehouse that dbt builds, opened read-only: the scan never competes with a writer.
+# The DAG sets VORTEX_DW_PATH to the container path.
+type: duckdb
+name: vortex_dw
+connection:
+  database: ${env.VORTEX_DW_PATH}
+  read_only: true
+  schema: ouro
