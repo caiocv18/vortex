@@ -11,7 +11,7 @@ name: vortex-full
 
 services:
   db:
-    image: gvenzl/oracle-free:23.26.3-slim-faststart
+    image: gvenzl/oracle-free:23.26.4-slim-faststart
     container_name: vortex-db
     environment:
       ORACLE_PASSWORD: "${ORACLE_PASSWORD:?defina ORACLE_PASSWORD (senha de SYS e SYSTEM, 12+ caracteres aleatórios, ex. openssl rand -hex 24)}"
