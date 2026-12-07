@@ -1,0 +1,47 @@
+# Grafana Cloud as a second destination, merged on top of otelcol.yaml (ADR 0012).
+#
+# Loaded only by docker-compose.observabilidade.grafana-cloud.yml, which passes the three variables below
+# into the container from infra/observability/.env. The collector merges maps key by key and replaces lists
+# whole, so each pipeline below lists both exporters and service.extensions lists both extensions.
+#
+# Variables (from infra/observability/.env, never committed):
+#   GRAFANA_CLOUD_OTLP_ENDPOINT  the stack's OTLP gateway, e.g. https://otlp-gateway-prod-sa-east-1.grafana.net/otlp
+#   GRAFANA_CLOUD_INSTANCE_ID    the stack's instance id (a number), the basic auth user
+#   GRAFANA_CLOUD_API_TOKEN      an access policy token with metrics:write, logs:write and traces:write
+# The collector refuses only an empty endpoint: an empty user or token passes its validation and becomes a
+# 401 from the gateway. The Compose override therefore requires all three (":?") before it starts anything.
+
+extensions:
+  basicauth/grafana-cloud:
+    client_auth:
+      username: ${env:GRAFANA_CLOUD_INSTANCE_ID}
+      password: ${env:GRAFANA_CLOUD_API_TOKEN}
+
+exporters:
+  # otlp_http appends /v1/traces, /v1/metrics and /v1/logs to the gateway's /otlp base
+  otlp_http/grafana-cloud:
+    endpoint: ${env:GRAFANA_CLOUD_OTLP_ENDPOINT}
+    auth:
+      authenticator: basicauth/grafana-cloud
+    # A cloud outage must not hold the local pipeline. Each exporter has its own queue, but every queue lives
+    # in the heap that memory_limiter watches (soft limit 150 MiB): a queue counted in requests would hold up
+    # to 1000 batches of 8192 items for 5 minutes of retries and trip the limiter, which then refuses data for
+    # the local exporter too. Counted in bytes (32 MiB of serialized data), the cloud queue fills and drops
+    # cloud data first
+    sending_queue:
+      enabled: true
+      sizer: bytes
+      queue_size: 33554432
+    retry_on_failure:
+      enabled: true
+      max_elapsed_time: 300s
+
+service:
+  extensions: [health_check, basicauth/grafana-cloud]
+  pipelines:
+    traces:
+      exporters: [otlp_http/lgtm, otlp_http/grafana-cloud]
+    metrics:
+      exporters: [otlp_http/lgtm, otlp_http/grafana-cloud]
+    logs:
+      exporters: [otlp_http/lgtm, otlp_http/grafana-cloud]

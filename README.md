@@ -122,7 +122,7 @@ docker compose -f infra/docker/docker-compose.observabilidade.yml up -d
 VORTEX_OTEL_ENABLED=true ./start-vortex.sh --modo leve -e dev -m none --no-interaction
 ```
 
-Use the app for a moment, then open Grafana at http://localhost:3030: Explore → Tempo shows the traces, and a log line in Loki opens its trace through `trace_id`. The stack runs [grafana/otel-lgtm](https://github.com/grafana/docker-otel-lgtm) in one container and needs about 1.4 GB on top of the light mode. `VORTEX_OTEL_ENDPOINT` points the OTLP export (HTTP) somewhere else. Actuator exposes only `/actuator/health`, and the `cloud` profile closes `/actuator` entirely.
+Use the app for a moment, then open Grafana at http://localhost:3030: Explore → Tempo shows the traces, and a log line in Loki opens its trace through `trace_id`. The stack runs [grafana/otel-lgtm](https://github.com/grafana/docker-otel-lgtm) in one container behind an OpenTelemetry Collector, which holds ports 4317 and 4318 and can also send everything to Grafana Cloud ([ADR 0012](docs/adr/0012-opentelemetry-collector-in-front-with-grafana-cloud-on-demand.md)); it needs about 1.5 GB on top of the light mode. `VORTEX_OTEL_ENDPOINT` points the OTLP export (HTTP) somewhere else. How to check the collector and turn the cloud on: [docs/observability](docs/observability/README.md). Actuator exposes only `/actuator/health`, and the `cloud` profile closes `/actuator` entirely.
 
 ## Container images
 

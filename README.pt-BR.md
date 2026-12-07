@@ -120,7 +120,7 @@ docker compose -f infra/docker/docker-compose.observabilidade.yml up -d
 VORTEX_OTEL_ENABLED=true ./start-vortex.sh --modo leve -e dev -m none --no-interaction
 ```
 
-Use o app por um instante e abra o Grafana em http://localhost:3030: Explore → Tempo mostra os traces, e uma linha de log no Loki abre o trace dela pelo `trace_id`. A pilha roda o [grafana/otel-lgtm](https://github.com/grafana/docker-otel-lgtm) num contêiner só e pede cerca de 1,4 GB além do modo leve. `VORTEX_OTEL_ENDPOINT` aponta o export OTLP (HTTP) para outro destino. O Actuator expõe só o `/actuator/health`, e o perfil `cloud` fecha o `/actuator` inteiro.
+Use o app por um instante e abra o Grafana em http://localhost:3030: Explore → Tempo mostra os traces, e uma linha de log no Loki abre o trace dela pelo `trace_id`. A pilha roda o [grafana/otel-lgtm](https://github.com/grafana/docker-otel-lgtm) num contêiner só, atrás de um OpenTelemetry Collector, que fica com as portas 4317 e 4318 e também pode mandar tudo ao Grafana Cloud ([ADR 0012](docs/adr/0012-opentelemetry-collector-in-front-with-grafana-cloud-on-demand.md)); ela pede cerca de 1,5 GB além do modo leve. `VORTEX_OTEL_ENDPOINT` aponta o export OTLP (HTTP) para outro destino. Como conferir o collector e ligar a nuvem: [docs/observability](docs/observability/README.pt-BR.md). O Actuator expõe só o `/actuator/health`, e o perfil `cloud` fecha o `/actuator` inteiro.
 
 ## Imagens de contêiner
 

@@ -1,6 +1,6 @@
 # 🏗️ Infraestrutura Vortex
 
-Esta pasta contém todos os componentes de infraestrutura do projeto Vortex, organizados de forma modular e reutilizável. Todos os arquivos usam o **Docker Compose v2** (`docker compose`, sem hífen), toda imagem tem versão fixa, todo serviço tem `mem_limit` e `restart: "no"`, e todo container se chama `vortex-...`, menos o `otel-lgtm` da observabilidade: o launcher para e remove todo container com "vortex" no nome antes de subir, e esse tem de sobreviver às reinicializações.
+Esta pasta contém todos os componentes de infraestrutura do projeto Vortex, organizados de forma modular e reutilizável. Todos os arquivos usam o **Docker Compose v2** (`docker compose`, sem hífen), toda imagem tem versão fixa, todo serviço tem `mem_limit` e `restart: "no"`, e todo container se chama `vortex-...`, menos o `otel-lgtm` e o `otelcol` da observabilidade: o launcher para e remove todo container com "vortex" no nome antes de subir, e esses têm de sobreviver às reinicializações.
 
 ## 📁 Estrutura
 
@@ -17,9 +17,14 @@ infra/
 │   ├── docker-compose.kafka.yml       # Kafka + Confluent Platform 8.4 atrás de profiles
 │   ├── docker-compose.kafka-simple.yml # Kafka nativo em KRaft (o do launcher)
 │   ├── docker-compose.rabbitmq.yml    # RabbitMQ standalone
-│   ├── docker-compose.observabilidade.yml # grafana/otel-lgtm (Grafana na 3030, OTLP 4317/4318), subido à mão; ADR 0009
+│   ├── docker-compose.observabilidade.yml # otelcol (OTLP 4317/4318) na frente do grafana/otel-lgtm (Grafana na 3030), subido à mão; ADR 0009 e 0012
+│   ├── docker-compose.observabilidade.grafana-cloud.yml # override: o otelcol também manda ao Grafana Cloud (--env-file infra/observability/.env)
 │   ├── nginx/static.conf              # Servidor estático dos dois frontends (5173 e 3001)
 │   └── Dockerfile.backend             # Build do backend (JDK 27, roda na JRE 27 Alpine)
+├── observability/          # Config do otelcol (ADR 0012, docs/observability)
+│   ├── otelcol.yaml                   # OTLP 4317/4318, memory_limiter, batch, exporter para o otel-lgtm
+│   ├── otelcol.grafana-cloud.yaml     # Mesclado por cima: basicauth e exporter do Grafana Cloud
+│   └── .env.example                   # Variáveis do Grafana Cloud, vazias (o .env fica fora do git)
 ├── kafka/                  # Apache Kafka
 │   ├── fix-kafka-issues.sh           # Script de correção do Kafka
 │   └── application-kafka-test.properties # Configurações de teste

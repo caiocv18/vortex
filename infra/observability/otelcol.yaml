@@ -1,0 +1,66 @@
+# OpenTelemetry Collector (otelcol-contrib) in front of the local observability backend (ADR 0012).
+#
+# The two backends export OTLP over HTTP to localhost:4318 (VORTEX_OTEL_ENDPOINT, ADR 0009). That port now
+# belongs to this collector, which batches and forwards everything to the otel-lgtm container over the
+# Compose network. otel-lgtm no longer publishes 4317/4318 on the host.
+#
+# This file is the whole configuration when Grafana Cloud is off. otelcol.grafana-cloud.yaml is merged on
+# top of it (a second --config) by docker-compose.observabilidade.grafana-cloud.yml: it adds the cloud
+# exporter and replaces the exporter list of each pipeline. See docs/observability/README.md.
+
+extensions:
+  # GET http://localhost:13133/ answers 200 once every pipeline is running (the image has no shell, so
+  # Compose cannot run a health check inside it; the port is published on the loopback instead)
+  health_check:
+    endpoint: 0.0.0.0:13133
+
+receivers:
+  otlp:
+    protocols:
+      # 0.0.0.0 inside the container: Compose publishes both ports on 127.0.0.1 only
+      grpc:
+        endpoint: 0.0.0.0:4317
+      http:
+        endpoint: 0.0.0.0:4318
+
+processors:
+  # First in every pipeline: refuses data (the SDKs retry) before the container reaches mem_limit (256m)
+  memory_limiter:
+    check_interval: 1s
+    limit_mib: 200
+    spike_limit_mib: 50
+  batch:
+    send_batch_size: 8192
+    timeout: 5s
+
+exporters:
+  # The collector inside otel-lgtm, reached by its service name on the Compose network
+  otlp_http/lgtm:
+    endpoint: http://otel-lgtm:4318
+
+service:
+  extensions: [health_check]
+  telemetry:
+    # The collector's own counters (otelcol_receiver_accepted_*, otelcol_exporter_sent_*) on
+    # http://localhost:8888/metrics: they prove what went in and what went out, per exporter
+    metrics:
+      level: normal
+      readers:
+        - pull:
+            exporter:
+              prometheus:
+                host: 0.0.0.0
+                port: 8888
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [memory_limiter, batch]
+      exporters: [otlp_http/lgtm]
+    metrics:
+      receivers: [otlp]
+      processors: [memory_limiter, batch]
+      exporters: [otlp_http/lgtm]
+    logs:
+      receivers: [otlp]
+      processors: [memory_limiter, batch]
+      exporters: [otlp_http/lgtm]

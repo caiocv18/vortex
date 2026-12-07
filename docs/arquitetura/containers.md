@@ -16,7 +16,8 @@ flowchart LR
         pipeline[Data pipeline<br/>Apache Beam, batch]
         spark[Spark aggregate<br/>PySpark on Dataproc<br/>Serverless, batch]
     end
-    otel[otel-lgtm<br/>OTLP :4318, Grafana<br/>optional]
+    otelcol[otelcol<br/>OTLP :4317, :4318<br/>optional]
+    otel[otel-lgtm<br/>Grafana :3030<br/>optional]
     bq[(BigQuery<br/>raw, curated, analytics, spark)]
     mail[SMTP server]
 
@@ -33,8 +34,9 @@ flowchart LR
     broker -->|listeners of the same service| app
     auth -->|user events<br/>kafka or rabbitmq profile| broker
     auth --> mail
-    app -.->|OTLP| otel
-    auth -.->|OTLP| otel
+    app -.->|OTLP| otelcol
+    auth -.->|OTLP| otelcol
+    otelcol -.->|OTLP| otel
     pipeline -->|NDJSON load or<br/>Dataflow batch load| bq
     bq <-->|Storage Read API: curated movements;<br/>Storage Write API: daily aggregate| spark
 
@@ -45,7 +47,7 @@ flowchart LR
     class user person
     class signin,inventory,app,auth,broker,pipeline,spark container
     class appdb,authdb store
-    class otel,bq,mail external
+    class otelcol,otel,bq,mail external
 ```
 
 | Legend | |
@@ -64,7 +66,8 @@ flowchart LR
 | Authorization service | `backend/vortex-authorization-service` | Issues RSA-signed JWTs; publishes `vortex-user-events` (Kafka) or `vortex.user.events` (RabbitMQ) |
 | Data pipeline | `data/pipeline` | Reads NDJSON exports of the events, pseudonymizes, writes one file per table (local run; `bigquery_sandbox` loads them) or, as a Dataflow job, appends to BigQuery |
 | Spark aggregate | `data/spark` | A Serverless for Apache Spark batch (runtime 4.0) that reads `curated_movements` without the user pseudonym and appends movements per day, product and type to `vortex_spark` |
-| otel-lgtm | `infra/docker/docker-compose.observabilidade.yml` | Traces, metrics and logs with no agent ([ADR 0009](../adr/0009-native-opentelemetry-without-an-agent.md)) |
+| otelcol | `infra/docker/docker-compose.observabilidade.yml`, `infra/observability/` | OpenTelemetry Collector on 4317 and 4318: forwards to otel-lgtm and, with the override, to Grafana Cloud ([ADR 0012](../adr/0012-opentelemetry-collector-in-front-with-grafana-cloud-on-demand.md)) |
+| otel-lgtm | `infra/docker/docker-compose.observabilidade.yml` | Traces, metrics and logs with no agent ([ADR 0009](../adr/0009-native-opentelemetry-without-an-agent.md)); OTLP only from otelcol |
 
 Kafka topics of the application service (`application-kafka.properties`): `vortex.movimento.estoque`,
 `vortex.produto.events`, `vortex.alertas.estoque`, `vortex.relatorios.events` and `vortex.auditoria`.
