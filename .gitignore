@@ -45,3 +45,13 @@ terraform.tfvars
 
 # Cobertura do teste da CloudFront Function (sonar.yml, job sonar-site)
 /infra/terraform/site/coverage/
+
+# Online Retail II (data/airflow DAG retail_ingest): the downloaded zip, the DuckDB warehouse and the
+# dbt outputs stay local
+/data/raw/
+/data/warehouse/
+/data/artifacts/
+/data/dbt/vortex_dw/target/
+/data/dbt/vortex_dw/logs/
+/data/dbt/vortex_dw/dbt_packages/
+/data/dbt/vortex_dw/.user.yml

@@ -1,0 +1,31 @@
+version: 2
+
+seeds:
+  - name: stock_codes_servico
+    description: >
+      Stock codes that are not products (postage, fees, discounts, manual entries, samples, tests).
+      Prata drops their lines; gift voucher codes (gift_0001_*) are dropped by prefix.
+    columns:
+      - name: stock_code
+        description: Code as it appears on the invoice line, compared upper-cased.
+        data_tests: [not_null, unique]
+      - name: motivo
+        description: Why the code is not a product.
+        data_tests: [not_null]
+
+  - name: categorias
+    description: >
+      Keywords of the product description that pick a Vortex TipoProduto (eleven types, written in
+      Portuguese like the application's own). dim_produto matches whole words of the most frequent
+      description of a code; when several keywords match, the lowest prioridade wins, and no match
+      means OUTROS.
+    columns:
+      - name: palavra_chave
+        description: One upper-case word, compared with whole words of the description.
+        data_tests: [not_null, unique]
+      - name: tipo_produto
+        description: TipoProduto the word points to.
+        data_tests: [not_null]
+      - name: prioridade
+        description: Rank of the type when a description matches several; 1 wins.
+        data_tests: [not_null]

@@ -1,0 +1,133 @@
+version: 2
+
+models:
+  - name: dim_produto
+    description: >
+      One product per stock code ever sold, shaped as the Vortex Produto: description, TipoProduto and
+      supplier price (valor_fornecedor), which is the median sale price divided by 1.35 because the
+      Vortex adds a fixed 35% margin on every SAIDA.
+    columns:
+      - name: produto_id
+        description: The stock code, trimmed and upper-cased.
+        data_tests: [not_null, unique]
+      - name: descricao
+        description: Most frequent description of the code, ties broken alphabetically.
+        data_tests: [not_null]
+      - name: tipo_produto
+        description: TipoProduto from the seed categorias, or OUTROS when no keyword matches.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values:
+                  - Natal e Páscoa
+                  - Bijuteria
+                  - Velas e Iluminação
+                  - Brinquedos e Festa
+                  - Papelaria
+                  - Bolsas
+                  - Cozinha e Mesa
+                  - Têxtil
+                  - Jardim
+                  - Armazenamento
+                  - Decoração
+                  - OUTROS
+      - name: preco_mediano
+        description: Median unit price of the code's sale lines, in pounds sterling.
+        data_tests: [not_null]
+      - name: valor_fornecedor
+        description: Supplier price, preco_mediano / 1.35 with two decimals, never below 0.01.
+        data_tests:
+          - not_null
+          - expression_is_true:
+              arguments:
+                expression: "valor_fornecedor > 0"
+      - name: quantidade_vendida
+        description: Units sold over the whole source period.
+      - name: primeira_venda
+        description: First sale, original calendar.
+      - name: ultima_venda
+        description: Last sale, original calendar.
+
+  - name: fct_movimento
+    description: >
+      Stock movements: each sale line is a SAIDA and each return an ENTRADA, with the date moved by whole
+      weeks (data_vitrine) so the newest week of the source is the week of the build.
+    columns:
+      - name: movimento_id
+        description: Key of the source line (linha_id of prata).
+        data_tests: [not_null, unique]
+      - name: produto_id
+        description: Product of the movement.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_produto')
+                field: produto_id
+      - name: tipo_movimento
+        description: SAIDA for a sale, ENTRADA for a return, as TipoMovimento in the Vortex.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["SAIDA", "ENTRADA"]
+      - name: quantidade
+        description: Units moved, always positive; the type says the direction.
+        data_tests:
+          - expression_is_true:
+              arguments:
+                expression: "quantidade > 0"
+      - name: valor_unitario
+        description: Unit price of the source line.
+      - name: invoice
+        description: Invoice of the source line.
+      - name: data_original
+        description: Date-time of the source line.
+        data_tests: [not_null]
+      - name: data_vitrine
+        description: data_original moved forward by semanas_deslocadas weeks; same weekday and time.
+        data_tests:
+          - not_null
+          - expression_is_true:
+              arguments:
+                expression: "dayofweek(data_vitrine) = dayofweek(data_original) and data_vitrine >= data_original"
+      - name: semanas_deslocadas
+        description: Whole weeks between the newest source week and the week of data_referencia.
+
+  - name: vendas_semanais
+    description: >
+      Weekly sales per product on the shifted calendar (weeks start on Monday): units sold and returned,
+      gross revenue and invoices, with the product's type and supplier price. Read by the load through the
+      API, the weekly forecast and the batch anomaly detection; checked by the Soda contract
+      data/soda/checks.yml after every build.
+    columns:
+      - name: venda_semanal_id
+        description: produto_id and semana_inicio joined by a pipe, the key of the row.
+        data_tests: [not_null, unique]
+      - name: produto_id
+        description: Product of the row.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_produto')
+                field: produto_id
+      - name: semana_inicio
+        description: Monday of the week, shifted calendar.
+        data_tests: [not_null]
+      - name: tipo_produto
+        description: TipoProduto of the product.
+      - name: valor_fornecedor
+        description: Supplier price of the product.
+      - name: quantidade_vendida
+        description: Units sold in the week.
+        data_tests:
+          - expression_is_true:
+              arguments:
+                expression: "quantidade_vendida >= 0 and quantidade_devolvida >= 0"
+      - name: quantidade_devolvida
+        description: Units returned in the week.
+      - name: receita_bruta
+        description: Sum of units times unit price of the week's sales, in pounds sterling.
+      - name: faturas
+        description: Distinct invoices with a sale of the product in the week.

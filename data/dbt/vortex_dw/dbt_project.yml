@@ -1,0 +1,36 @@
+name: vortex_dw
+version: "0.1.1"
+config-version: 2
+profile: vortex_dw
+
+model-paths: ["models"]
+seed-paths: ["seeds"]
+test-paths: ["tests"]
+macro-paths: ["macros"]
+target-path: "target"
+clean-targets: ["target", "dbt_packages", "logs"]
+
+flags:
+  send_anonymous_usage_stats: false
+
+vars:
+  # The workbook that retail_ingest extracts from the UCI zip; the DAG passes the container path
+  retail_xlsx: "{{ env_var('RETAIL_XLSX', '../../raw/online_retail_II.xlsx') }}"
+  # fct_movimento shifts the dates so the newest week lands on this date's week; unset, the build date.
+  # Pin it (dbt build --vars '{data_referencia: 2026-12-07}') to rebuild the same calendar.
+
+models:
+  vortex_dw:
+    bronze:
+      +schema: bronze
+      +materialized: table
+    prata:
+      +schema: prata
+      +materialized: table
+    ouro:
+      +schema: ouro
+      +materialized: table
+
+seeds:
+  vortex_dw:
+    +schema: ref

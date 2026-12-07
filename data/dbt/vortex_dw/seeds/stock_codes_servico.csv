@@ -1,0 +1,18 @@
+stock_code,motivo
+POST,postage
+DOT,dotcom postage
+C2,carriage
+C3,carriage
+M,manual entry
+D,discount
+S,samples
+B,bad debt adjustment
+BANK CHARGES,bank charges
+AMAZONFEE,amazon fee
+CRUK,charity commission
+ADJUST,manual adjustment
+ADJUST2,manual adjustment
+PADS,placeholder sold at 0.001
+TEST001,test product
+TEST002,test product
+GIFT,gift voucher
