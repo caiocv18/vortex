@@ -108,6 +108,7 @@ def test_fetch_workbook_refuses_a_wrong_checksum(tmp_path):
 
     source, _ = _zip_with_workbook(tmp_path)
     raw = tmp_path / "raw"
+    url, wrong_digest = source.as_uri(), "0" * 64
     with pytest.raises(ValueError, match="SHA-256"):
-        retail_ingest.fetch_workbook(source.as_uri(), "0" * 64, raw)
+        retail_ingest.fetch_workbook(url, wrong_digest, raw)
     assert list(raw.iterdir()) == []
