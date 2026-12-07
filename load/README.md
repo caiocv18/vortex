@@ -23,7 +23,7 @@ The launcher never starts the main application on PostgreSQL, so the application
 | Authorization service and its PostgreSQL | 8081, 5432 | `start-vortex.sh` |
 | `perf-db` | 5433 | `docker compose -f load/docker-compose.yml` |
 | Main application | 8080 | `load/perf.sh app` |
-| `otel-lgtm` (Grafana, Tempo) | 3030, 4318 | `infra/docker/docker-compose.observabilidade.yml` |
+| `otel-lgtm` (Grafana, Tempo) and `otelcol` (OTLP) | 3030, 4318 | `infra/docker/docker-compose.observabilidade.yml` |
 
 All of it needs about 3 GB of memory in the WSL VM, most of it for `otel-lgtm`.
 
@@ -115,7 +115,7 @@ docker compose -f infra/docker/docker-compose.observabilidade.yml down
 ./start-vortex.sh --stop
 ```
 
-`down -v` drops the volume of `perf-db`, and with it the seeded database; nothing else lives there. The launcher's `--stop` leaves `perf-db` and `otel-lgtm` alone, because neither name contains "vortex".
+`down -v` drops the volume of `perf-db`, and with it the seeded database; nothing else lives there. The launcher's `--stop` leaves `perf-db`, `otel-lgtm` and `otelcol` alone, because none of their names contains "vortex".
 
 ## Limits
 

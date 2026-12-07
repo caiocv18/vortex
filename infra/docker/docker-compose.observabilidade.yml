@@ -1,6 +1,7 @@
 # Observabilidade local: grafana/otel-lgtm, um container só com coletor OpenTelemetry, Tempo (traces),
 # Loki (logs), Prometheus (métricas) e Grafana, com as fontes de dados já ligadas (do log no Loki ao trace
-# no Tempo pelo trace_id). Ver docs/adr/0009.
+# no Tempo pelo trace_id), e na frente dele o otelcol, que recebe o OTLP dos backends e repassa (e, com o
+# override do Grafana Cloud, duplica para a nuvem). Ver docs/adr/0009, docs/adr/0012 e docs/observability.
 #
 #   docker compose -f infra/docker/docker-compose.observabilidade.yml up -d
 #   VORTEX_OTEL_ENABLED=true ./start-vortex.sh -e dev   (antes ou depois do compose; o launcher não derruba este container)
@@ -8,7 +9,7 @@
 #   docker compose -f infra/docker/docker-compose.observabilidade.yml down
 #
 # Os backends que rodam no host (modos leve e dev do launcher, ambiente dev) mandam OTLP por HTTP para
-# localhost:4318 (VORTEX_OTEL_ENDPOINT troca o destino). No ambiente prd o backend principal roda em
+# localhost:4318, que é o otelcol (VORTEX_OTEL_ENDPOINT troca o destino). No ambiente prd o backend principal roda em
 # container, sem as duas variáveis e sem alcançar o localhost do host: só o auth exporta.
 # As portas só escutam no loopback e o Grafana entra como admin anônimo (o Explore pede Editor). Contra
 # DNS rebinding, o Grafana recusa qualquer Host que não seja localhost. A 3030 evita a 3000, que é do
@@ -30,7 +31,30 @@ services:
       GF_SERVER_DOMAIN: localhost
       GF_SERVER_ROOT_URL: http://localhost:3030/
       GF_SERVER_ENFORCE_DOMAIN: "true"
+    # Só o Grafana sai para o host: o OTLP chega pelo otelcol, na rede do Compose (otel-lgtm:4318)
     ports:
       - "127.0.0.1:3030:3000"   # Grafana
+
+  # OpenTelemetry Collector entre os backends e o otel-lgtm (ADR 0012). Fica com as portas 4317 e 4318 do
+  # loopback, as mesmas que os backends já usam (VORTEX_OTEL_ENDPOINT, padrão http://localhost:4318), então
+  # nenhum serviço muda de configuração. Config em infra/observability/otelcol.yaml; o Grafana Cloud entra
+  # por cima com docker-compose.observabilidade.grafana-cloud.yml (docs/observability/README.md).
+  otelcol:
+    image: otel/opentelemetry-collector-contrib:0.166.0
+    # Sem "vortex" no nome, pelo mesmo motivo do otel-lgtm
+    container_name: otelcol
+    restart: "no"
+    depends_on:
+      - otel-lgtm
+    command: ["--config=/etc/otelcol-vortex/otelcol.yaml"]
+    # Arquivo a arquivo, não a pasta: o infra/observability/.env (com o token) não entra no container
+    volumes:
+      - ../observability/otelcol.yaml:/etc/otelcol-vortex/otelcol.yaml:ro
+      - ../observability/otelcol.grafana-cloud.yaml:/etc/otelcol-vortex/otelcol.grafana-cloud.yaml:ro
+    # O memory_limiter do otelcol.yaml recusa dados acima de 200 MiB, antes deste teto
+    mem_limit: 256m
+    ports:
       - "127.0.0.1:4317:4317"   # OTLP gRPC
       - "127.0.0.1:4318:4318"   # OTLP HTTP
+      - "127.0.0.1:8888:8888"   # métricas do próprio collector (aceitos e enviados por exporter)
+      - "127.0.0.1:13133:13133" # health_check

@@ -1,0 +1,23 @@
+# Grafana Cloud como segundo destino do otelcol (ADR 0012). Só entra por cima do arquivo base, com as
+# variáveis de infra/observability/.env (fora do git; modelo em infra/observability/.env.example):
+#
+#   docker compose --env-file infra/observability/.env \
+#     -f infra/docker/docker-compose.observabilidade.yml \
+#     -f infra/docker/docker-compose.observabilidade.grafana-cloud.yml up -d
+#
+# Cada variável usa ":?": vazia ou ausente, o Compose para antes de criar qualquer container e diz qual
+# falta. A trava fica aqui porque o collector só recusa o endpoint vazio; usuário ou token vazios passariam
+# na validação e virariam 401 do gateway no log, com o local seguindo como se nada fosse.
+# Sem este arquivo, o otelcol manda tudo só para o otel-lgtm local. Voltar ao só-local: o "up -d" do
+# arquivo base sozinho recria o otelcol com a config base (as variáveis saem do container).
+name: observabilidade
+
+services:
+  otelcol:
+    command:
+      - "--config=/etc/otelcol-vortex/otelcol.yaml"
+      - "--config=/etc/otelcol-vortex/otelcol.grafana-cloud.yaml"
+    environment:
+      GRAFANA_CLOUD_OTLP_ENDPOINT: ${GRAFANA_CLOUD_OTLP_ENDPOINT:?preencha em infra/observability/.env e passe --env-file infra/observability/.env}
+      GRAFANA_CLOUD_INSTANCE_ID: ${GRAFANA_CLOUD_INSTANCE_ID:?preencha em infra/observability/.env e passe --env-file infra/observability/.env}
+      GRAFANA_CLOUD_API_TOKEN: ${GRAFANA_CLOUD_API_TOKEN:?preencha em infra/observability/.env e passe --env-file infra/observability/.env}
