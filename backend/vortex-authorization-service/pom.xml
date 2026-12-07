@@ -19,7 +19,8 @@
         <quarkus.platform.group-id>io.quarkus.platform</quarkus.platform.group-id>
         <quarkus.platform.version>3.40.1.1</quarkus.platform.version>
         <jacoco.version>0.8.16</jacoco.version>
-        <!-- Arquivo padrão do quarkus-jacoco; o agente do plugin acrescenta nele (append) -->
+        <!-- Arquivo padrão do quarkus-jacoco; o agente do plugin acrescenta nele (append), e o
+             clean-jacoco-data o apaga antes dos testes (o nome está repetido lá) -->
         <jacoco.data.file>${project.build.directory}/jacoco-quarkus.exec</jacoco.data.file>
         <!-- Pisos do jacoco:check (BUNDLE); o summary do workflow auth-service lê os mesmos valores -->
         <jacoco.line.minimum>1.00</jacoco.line.minimum>
@@ -258,13 +259,43 @@
                 </configuration>
             </plugin>
             <plugin>
+                <!-- Toda rodada de teste começa sem cobertura herdada: o append abaixo é para os
+                     dois runtimes da mesma JVM, e o quarkus-jacoco só apaga o arquivo quando
+                     alguma @QuarkusTest roda, então um -Dtest= só de JUnit puro somava a
+                     rodada anterior e o gate passava sem provar nada -->
+                <artifactId>maven-clean-plugin</artifactId>
+                <version>3.5.0</version>
+                <executions>
+                    <execution>
+                        <id>clean-jacoco-data</id>
+                        <phase>process-test-classes</phase>
+                        <goals>
+                            <goal>clean</goal>
+                        </goals>
+                        <configuration>
+                            <excludeDefaultDirectories>true</excludeDefaultDirectories>
+                            <filesets>
+                                <fileset>
+                                    <directory>${project.build.directory}</directory>
+                                    <includes>
+                                        <include>jacoco-quarkus.exec</include>
+                                    </includes>
+                                </fileset>
+                            </filesets>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+            <plugin>
                 <groupId>org.jacoco</groupId>
                 <artifactId>jacoco-maven-plugin</artifactId>
                 <version>${jacoco.version}</version>
                 <executions>
                     <execution>
                         <!-- O agente só cobre os testes sem @QuarkusTest; as classes do
-                             QuarkusClassLoader ficam com o quarkus-jacoco, no mesmo arquivo -->
+                             QuarkusClassLoader ficam com o quarkus-jacoco, no mesmo arquivo.
+                             Os dois gravam no fim da JVM, então o segundo acrescenta (append);
+                             o clean-jacoco-data acima zera o arquivo antes de cada rodada -->
                         <id>default-prepare-agent</id>
                         <goals>
                             <goal>prepare-agent</goal>
