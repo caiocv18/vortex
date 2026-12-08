@@ -70,6 +70,55 @@ jobs:
           if-no-files-found: error
           retention-days: 3
 
+  sonar-kotlin-alerting:
+    name: sonar-kotlin-alerting
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+        working-directory: backend/vortex-alerting-service
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
+        with:
+          distribution: temurin
+          java-version: '27'
+      # Same prefix-fallback cache as alerting-service.yml
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.m2/repository
+          key: maven-${{ runner.os }}-alerting-sonar-${{ hashFiles('backend/vortex-alerting-service/pom.xml') }}
+          restore-keys: |
+            maven-${{ runner.os }}-alerting-sonar-
+            maven-${{ runner.os }}-alerting-
+      - name: Retry the Maven wrapper download
+        run: printf '%s\n' 'tries = 10' 'waitretry = 60' 'retry_connrefused = on' 'retry_on_http_error = 429,500,502,503,504' > ~/.wgetrc
+      - name: Build, test and copy the dependencies
+        timeout-minutes: 15
+        # The Kotlin analyzer resolves types from sonar.java.binaries and sonar.java.libraries, like the Java one;
+        # ktlint.xml (checkstyle format) is imported through sonar.kotlin.ktlint.reportPaths
+        run: |
+          ./mvnw -B -ntp verify dependency:copy-dependencies
+          test -s target/site/jacoco/jacoco.xml || { echo '::error::target/site/jacoco/jacoco.xml is missing'; exit 1; }
+          test -f target/ktlint.xml || { echo '::error::target/ktlint.xml is missing'; exit 1; }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sonar-kotlin-alerting
+          # The common prefix (backend/vortex-alerting-service/target) is dropped; sonar-scan downloads back into it
+          path: |
+            backend/vortex-alerting-service/target/classes/
+            backend/vortex-alerting-service/target/test-classes/
+            backend/vortex-alerting-service/target/dependency/
+            backend/vortex-alerting-service/target/site/jacoco/jacoco.xml
+            backend/vortex-alerting-service/target/ktlint.xml
+          if-no-files-found: error
+          retention-days: 3
+
   sonar-java-auth:
     name: sonar-java-auth
     runs-on: ubuntu-24.04
@@ -269,7 +318,7 @@ jobs:
 
   sonar-scan:
     name: sonar-scan
-    needs: [sonar-java-app, sonar-java-auth, sonar-front-app, sonar-front-auth, sonar-data, sonar-site]
+    needs: [sonar-java-app, sonar-kotlin-alerting, sonar-java-auth, sonar-front-app, sonar-front-auth, sonar-data, sonar-site]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -288,6 +337,10 @@ jobs:
         with:
           name: sonar-java-app
           path: backend/vortex-application-service/target
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: sonar-kotlin-alerting
+          path: backend/vortex-alerting-service/target
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: sonar-java-auth

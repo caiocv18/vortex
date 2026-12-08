@@ -111,6 +111,7 @@ docker ps --format 'table {{.Names}}\t{{.Ports}}'
 | Auth Backend | Quarkus 3.40 + Java 27 | 8081 | Dev/Prod | API de autenticação/autorização |
 | Main Frontend | Vue.js 3.5 + TS + Vite 8 | 5173/4173/3000 | Dev/Prod | Interface principal do sistema |
 | Main Backend | Spring Boot 4.1 + Java 27 | 8080 | Dev/Prod | API principal do negócio |
+| Alerting Backend | Kotlin 2.3 + Spring Boot 4.1 | 8082 | Dev com `-m kafka` | Alertas de estoque mínimo (consome `vortex.movimento.estoque`) |
 | vortex-static | nginx 1.30.6 | 5173 e 3001 | Modo leve | Serve os dois frontends compilados |
 | PostgreSQL | PostgreSQL 18.6 | 5432 | Dev/Prod | Dados de autenticação |
 | Oracle | Oracle Database Free 23ai | 1521 | Prod | Dados da aplicação |

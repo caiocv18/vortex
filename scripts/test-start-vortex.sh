@@ -348,6 +348,16 @@ check "...e diz o valor recebido e os aceitos, como o main" \
 check "mensageria none não acrescenta perfil" test "$(MESSAGING_SYSTEM=none RUN_MODE=dev app_spring_profiles prd)" = "prd"
 check "mensageria kafka acrescenta o perfil kafka" test "$(MESSAGING_SYSTEM=kafka RUN_MODE=dev app_spring_profiles prd)" = "prd,kafka"
 
+# ----------------------------------------------------------------------------
+echo "== serviço de alertas (sobe só com o backend, no dev, com Kafka)"
+alerting_on() { RUN_BACKEND="$1" ENVIRONMENT="$2" MESSAGING_SYSTEM="$3" alerting_enabled; }
+alerting_off() { ! alerting_on "$@"; }
+check "dev com kafka e backend: sobe" alerting_on true dev kafka
+check "dev sem mensageria: não sobe (o modo leve fica nos ~650 MB)" alerting_off true dev none
+check "dev com rabbitmq: não sobe (o serviço só consome Kafka)" alerting_off true dev rabbitmq
+check "prd: não sobe (sem imagem ainda)" alerting_off true prd kafka
+check "-c frontend: não sobe" alerting_off false dev kafka
+
 echo ""
 echo "Resultado: $PASS ok, $FAIL falha(s)"
 [[ $FAIL -eq 0 ]]

@@ -1,0 +1,116 @@
+name: alerting-service
+
+# Build, ktlint, tests and the 100% coverage gate of the Kotlin alerting service (ADR 0013). Same shape as
+# app-service.yml: a changes job and a build job named after the workflow, which is the check.
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+
+permissions: {}
+
+concurrency:
+  # One group per PR (newer pushes cancel older runs); one group per commit on master (no push is ever cancelled)
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  changes:
+    name: changes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      alerting: ${{ steps.filter.outputs.alerting }}
+    steps:
+      # On pull_request the filter uses the API; on push it diffs against the previous commit with git
+      - if: github.event_name == 'push'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: filter
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        with:
+          filters: |
+            alerting:
+              - 'backend/vortex-alerting-service/**'
+              - '.github/workflows/alerting-service.yml'
+
+  alerting-service:
+    name: alerting-service
+    needs: changes
+    # Fail closed: a skipped job reports success, so if the filter itself breaks, build anyway
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.alerting == 'true') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+        working-directory: backend/vortex-alerting-service
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
+        with:
+          distribution: temurin
+          java-version: '27'
+      # Maven cache with a prefix fallback, as in app-service.yml (rationale in sonar.yml)
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.m2/repository
+          key: maven-${{ runner.os }}-alerting-verify-${{ hashFiles('backend/vortex-alerting-service/pom.xml') }}
+          restore-keys: |
+            maven-${{ runner.os }}-alerting-verify-
+            maven-${{ runner.os }}-alerting-
+      - name: Retry the Maven wrapper download
+        # Same .wgetrc as app-service.yml: mvnw's wget gives up on the first 429 or 5xx from Maven Central
+        run: printf '%s\n' 'tries = 10' 'waitretry = 60' 'retry_connrefused = on' 'retry_on_http_error = 429,500,502,503,504' > ~/.wgetrc
+      - name: Build, lint, test and check coverage
+        # Shorter than the job timeout, so the summary and the reports still run after a hang. The verify runs
+        # ktlint:check, the tests (embedded Kafka, Testcontainers PostgreSQL 18.6) and jacoco:check
+        timeout-minutes: 15
+        run: |
+          ./mvnw -B -ntp verify
+          test -s target/jacoco.exec || { echo '::error::target/jacoco.exec is missing, so jacoco:check was skipped'; exit 1; }
+      - name: Write coverage summary
+        if: ${{ !cancelled() }}
+        run: |
+          # The last <counter> of each type in jacoco.xml is the report total, the same number jacoco:check compares
+          report=target/site/jacoco/jacoco.xml
+          line_floor=$(sed -n 's:.*<jacoco.line.minimum>\(.*\)</jacoco.line.minimum>.*:\1:p' pom.xml)
+          branch_floor=$(sed -n 's:.*<jacoco.branch.minimum>\(.*\)</jacoco.branch.minimum>.*:\1:p' pom.xml)
+          {
+            echo '### alerting-service coverage'
+            echo
+            if [ -f "$report" ]; then
+              echo '| Counter | Covered | Total | Ratio |'
+              echo '|---|---:|---:|---:|'
+              for pair in LINE:Lines BRANCH:Branches; do
+                grep -o "<counter type=\"${pair%%:*}\"[^>]*/>" "$report" | tail -n 1 |
+                  sed 's/.*missed="\([0-9]*\)" covered="\([0-9]*\)".*/\1 \2/' |
+                  awk -v label="${pair##*:}" '{ t = $1 + $2; printf "| %s | %d | %d | %.1f%% |\n", label, $2, t, t ? 100 * $2 / t : 0 }'
+              done
+              echo
+              awk -v l="$line_floor" -v b="$branch_floor" 'BEGIN { printf "Floors: %.0f%% lines (`jacoco.line.minimum` = %s), %.0f%% branches (`jacoco.branch.minimum` = %s)\n", 100 * l, l, 100 * b, b }'
+            else
+              echo 'No JaCoCo report: the build stopped before the tests finished.'
+            fi
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Upload coverage, test and ktlint reports
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: alerting-service-reports
+          # Action inputs do not inherit defaults.run.working-directory, so paths start at the repo root
+          path: |
+            backend/vortex-alerting-service/target/site/jacoco/
+            backend/vortex-alerting-service/target/surefire-reports/
+            backend/vortex-alerting-service/target/ktlint.xml
+          if-no-files-found: warn
+          retention-days: 14
