@@ -16,5 +16,6 @@ Each record states one decision, the context that forced it, the alternatives th
 | [0010](0010-sonarcloud-ci-based-analysis.md) | SonarCloud CI-based analysis in one workflow, with coverage for every language | Accepted | 2026-11-19 |
 | [0011](0011-living-architecture-checked-in-the-pull-request.md) | Living architecture, checked in the pull request that changes it | Accepted | 2026-11-20 |
 | [0012](0012-opentelemetry-collector-in-front-with-grafana-cloud-on-demand.md) | An OpenTelemetry Collector in front of the local backend, with Grafana Cloud as an opt-in second destination | Accepted | 2026-12-07 |
+| [0013](0013-stock-alerts-in-a-kotlin-service.md) | Stock alerts in a separate Kotlin service | Accepted | 2026-12-08 |
 
 A new record takes the next number and the sections Status, Date, Context, Decision, Alternatives considered, Consequences and References.

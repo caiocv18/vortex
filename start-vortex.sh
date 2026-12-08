@@ -53,6 +53,8 @@ NODE_MAJOR_REQUIRED="26"
 JVM_BASE_FLAGS="-XX:+UseSerialGC -Xss512k -XX:ReservedCodeCacheSize=64m -XX:MaxMetaspaceSize=192m"
 APP_JVM_FLAGS="$JVM_BASE_FLAGS -Xmx320m"
 AUTH_JVM_FLAGS="$JVM_BASE_FLAGS -Xmx224m"
+# Serviço de alertas (Kotlin): só consome o Kafka e serve uma API pequena
+ALERTING_JVM_FLAGS="$JVM_BASE_FLAGS -Xmx192m"
 # Modo dev (hot reload): o Spring ganha só o C1, que sobe mais rápido e gasta menos
 # (o quarkus:dev já faz isso sozinho)
 APP_DEV_JVM_FLAGS="$APP_JVM_FLAGS -XX:TieredStopAtLevel=1"
@@ -76,6 +78,7 @@ readonly DOCKER_NAMES_FORMAT="{{.Names}}"
 
 APP_BACKEND_DIR="backend/vortex-application-service"
 AUTH_BACKEND_DIR="backend/vortex-authorization-service"
+ALERTING_BACKEND_DIR="backend/vortex-alerting-service"
 APP_FRONTEND_DIR="frontend/vortex-application-service"
 AUTH_FRONTEND_DIR="frontend/vortex-authorization-service"
 LEVE_COMPOSE="infra/docker/docker-compose.leve.yml"
@@ -1156,6 +1159,7 @@ stop_services() {
     stop_pid_file "logs/auth-backend-jvm.pid" "JVM do auth (quarkus:dev)" "java"
     stop_pid_file "logs/backend.pid" "Backend principal" "java|mvnw|maven"
     stop_pid_file "logs/auth-backend.pid" "Backend de autorização" "java|mvnw|maven"
+    stop_pid_file "logs/alerting-backend.pid" "Serviço de alertas" "java"
 
     # 2. Monitoramento de redes, se estiver rodando
     if [[ -f "logs/network-monitor.pid" ]]; then
@@ -1788,6 +1792,24 @@ app_boot_jar() {
     return 1
 }
 
+# O serviço de alertas (Kotlin, ADR 0013) só consome vortex.movimento.estoque: sobe junto do backend
+# principal no ambiente dev com -m kafka. Sem Kafka ele seria só uma API vazia, e o modo leve sem
+# mensageria continua nos ~650 MB.
+alerting_enabled() {
+    [[ "$RUN_BACKEND" == "true" && "$ENVIRONMENT" == "dev" && "$MESSAGING_SYSTEM" == "kafka" ]]
+}
+
+alerting_boot_jar() {
+    local jar
+    for jar in "$ALERTING_BACKEND_DIR"/target/alerting-*.jar; do
+        if [[ -f "$jar" ]]; then
+            echo "$jar"
+            return 0
+        fi
+    done
+    return 1
+}
+
 # Build de um backend com ./mvnw só se o carimbo (src/, pom.xml, .mvn/ e versão do Java)
 # mudou ou o artefato sumiu. $1 nome, $2 rótulo, $3 pasta, $4 artefato (glob, relativo à pasta)
 build_backend_if_needed() {
@@ -1891,6 +1913,9 @@ build_leve_artifacts() {
     build_backend_if_needed "auth-backend" "Backend de autorização" "$AUTH_BACKEND_DIR" "target/quarkus-app/quarkus-run.jar" || return 1
     if [[ "$RUN_BACKEND" == "true" && "$ENVIRONMENT" == "dev" ]]; then
         build_backend_if_needed "$MAIN_BACKEND" "Backend principal" "$APP_BACKEND_DIR" "target/*.jar" || return 1
+    fi
+    if alerting_enabled; then
+        build_backend_if_needed "alerting-backend" "Serviço de alertas" "$ALERTING_BACKEND_DIR" "target/alerting-*.jar" || return 1
     fi
     build_auth_frontend_if_needed || return 1
     if [[ "$RUN_FRONTEND" == "true" ]]; then
@@ -2121,6 +2146,25 @@ start_backend_leve() {
     LAUNCH_ARGS=(-jar "$jar_rel" "--spring.profiles.active=$profiles")
     launch_leve_jvm "$MAIN_BACKEND" "Backend principal (perfis $profiles)" "$dir" "$aot_rel" \
         "http://localhost:8080/health" "$APP_JVM_FLAGS"
+}
+
+# Serviço de alertas, nos modos leve e dev: java -jar com o perfil kafka (mais leve, no modo leve).
+# Sem cache AOT: é a JVM menor do sistema. O build só roda se o carimbo mudou (no modo leve o
+# build_leve_artifacts já o fez, e aqui ele é pulado).
+start_alerting_backend() {
+    print_color $BLUE "🔔 Iniciando o serviço de alertas de estoque (Kotlin)..."
+    build_backend_if_needed "alerting-backend" "Serviço de alertas" "$ALERTING_BACKEND_DIR" "target/alerting-*.jar" || return 1
+    local jar profiles="kafka"
+    if ! jar=$(alerting_boot_jar); then
+        print_color $RED "❌ Nenhum jar em $ALERTING_BACKEND_DIR/target (o build falhou?)."
+        return 1
+    fi
+    ensure_port_free 8082 "Serviço de alertas" || return 1
+    [[ "$RUN_MODE" == "leve" ]] && profiles="leve,kafka"
+    LAUNCH_ENV=(KAFKA_ENABLED=true KAFKA_BOOTSTRAP_SERVERS=localhost:9092)
+    LAUNCH_ARGS=(-jar "target/$(basename "$jar")" "--spring.profiles.active=$profiles")
+    launch_leve_jvm "alerting-backend" "Serviço de alertas (perfis $profiles)" "$ALERTING_BACKEND_DIR" \
+        "target/sem-cache-aot" "http://localhost:8082/actuator/health" "$ALERTING_JVM_FLAGS"
 }
 
 # nginx estático (vortex-static) com os dois dist/ nas portas 5173 e 3001
@@ -2437,6 +2481,16 @@ show_status() {
 📊 STATUS DOS SERVIÇOS (modo $RUN_MODE, ambiente $ENVIRONMENT)
 ═══════════════════════════════════════════════════════════════
 "
+
+    if alerting_enabled; then
+        print_color $BLUE "🔔 SERVIÇO DE ALERTAS:"
+        if http_ok "http://localhost:8082/actuator/health"; then
+            print_color $GREEN "   ✅ Serviço de alertas rodando (consome vortex.movimento.estoque)"
+            print_color $GREEN "   🌐 API: http://localhost:8082/api/alertas e http://localhost:8082/api/regras"
+        else
+            print_color $RED "   ❌ Serviço de alertas não responde em http://localhost:8082/actuator/health"
+        fi
+    fi
 
     # Status do serviço de autorização
     print_color $BLUE "🔐 SERVIÇO DE AUTORIZAÇÃO:"
@@ -2867,6 +2921,11 @@ main() {
         else
             start_backend_dev || abort_start "Falha ao iniciar o backend principal"
         fi
+    fi
+
+    # Serviço de alertas: consome os movimentos que o backend principal publica no Kafka
+    if alerting_enabled; then
+        start_alerting_backend || abort_start "Falha ao iniciar o serviço de alertas"
     fi
 
     # SEXTO: frontends (modo leve: um nginx estático serve os dois)
