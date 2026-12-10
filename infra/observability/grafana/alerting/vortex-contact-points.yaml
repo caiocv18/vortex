@@ -1,0 +1,14 @@
+# Contact point do Vortex: webhook do Grafana (formato do Alertmanager com orgId, state, title e message a
+# mais) para o adapter web do Turnward. A URL vem de VORTEX_ALERT_WEBHOOK_URL, que o Compose passa ao
+# otel-lgtm; o padrão aponta para um eco no host (docs/observability, ADR 0014).
+apiVersion: 1
+contactPoints:
+  - orgId: 1
+    name: turnward-webhook
+    receivers:
+      - uid: turnward-webhook
+        type: webhook
+        disableResolveMessage: false
+        settings:
+          url: $VORTEX_ALERT_WEBHOOK_URL
+          httpMethod: POST

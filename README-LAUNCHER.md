@@ -176,7 +176,7 @@ Nesta distro WSL o Docker Engine sobe no boot da distro (o `[boot] command` do `
 
 ## 📦 Componentes
 
-### Backend principal (Spring Boot 4.1, Java 27)
+### Backend principal (Spring Boot 4.2, Java 27)
 - **Leve**: jar extraído em `target/leve/`, cache AOT em `target/leve/app.aot`
 - **Dev**: `./mvnw spring-boot:run -Dspring-boot.run.jvmArguments="<flags> -Xmx320m -XX:TieredStopAtLevel=1"`
 - **Prd**: container com Oracle

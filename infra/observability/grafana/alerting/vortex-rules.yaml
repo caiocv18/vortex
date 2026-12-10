@@ -1,0 +1,152 @@
+# Regras de alerta do Vortex, provisionadas no Grafana do otel-lgtm (docs/observability, ADR 0014).
+#
+# SLO de 7 dias dos dois relatórios do serviço de aplicação, por uri:
+#   disponibilidade 99,5% (sem 5xx)  -> orçamento de erro 0,5%
+#   latência 95% abaixo de 300 ms    -> orçamento de erro 5% (bucket le="300" do http.server.requests)
+# Burn rate = fração ruim na janela / orçamento. As duas regras de burn rate disparam quando a janela de
+# 1 h e a de 5 min passam de 14,4 ao mesmo tempo: a de 1 h prova que o gasto é sério, a de 5 min que
+# ainda está acontecendo (o alerta apaga logo depois que a carga para). Em 1 h a 14,4 vão uns 8,6% do
+# orçamento de 7 dias.
+#
+# noDataState e execErrState ficam em OK: a demo dorme (sem tráfego não há série) e isso não pode virar
+# alerta para o agente de incidentes do Turnward.
+apiVersion: 1
+groups:
+  - orgId: 1
+    name: vortex-slo
+    folder: Vortex
+    interval: 1m
+    rules:
+      - uid: vortex-slo-latency-burn
+        title: Relatórios — burn rate do SLO de latência
+        condition: C
+        for: 1m
+        noDataState: OK
+        execErrState: OK
+        isPaused: false
+        labels:
+          service: vortex-application-service
+          slo: relatorios-latencia
+          severity: page
+        annotations:
+          summary: "{{ $labels.uri }} gasta o orçamento de latência a {{ humanize $values.A.Value }}x em 1 h"
+          description: >-
+            Mais de 72% das requisições de {{ $labels.uri }} passaram de 300 ms na última hora e nos últimos
+            5 minutos (burn rate acima de 14,4 contra o SLO de 95% abaixo de 300 ms em 7 dias).
+          __dashboardUid__: vortex-slo
+          __panelId__: "6"
+        data:
+          - refId: A
+            relativeTimeRange: { from: 3600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              range: false
+              expr: >-
+                (1 - sum by (uri) (rate(http_server_requests_milliseconds_bucket{job="vortex-application-service", uri=~"/api/relatorios/(lucro-por-produto|produtos-por-tipo)", le=~"300(\\.0)?"}[1h]))
+                / sum by (uri) (rate(http_server_requests_milliseconds_count{job="vortex-application-service", uri=~"/api/relatorios/(lucro-por-produto|produtos-por-tipo)"}[1h])))
+                / 0.05
+          - refId: B
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: B
+              instant: true
+              range: false
+              expr: >-
+                (1 - sum by (uri) (rate(http_server_requests_milliseconds_bucket{job="vortex-application-service", uri=~"/api/relatorios/(lucro-por-produto|produtos-por-tipo)", le=~"300(\\.0)?"}[5m]))
+                / sum by (uri) (rate(http_server_requests_milliseconds_count{job="vortex-application-service", uri=~"/api/relatorios/(lucro-por-produto|produtos-por-tipo)"}[5m])))
+                / 0.05
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: math
+              expression: $A > 14.4 && $B > 14.4
+
+      - uid: vortex-slo-availability-burn
+        title: Relatórios — burn rate do SLO de disponibilidade
+        condition: C
+        for: 1m
+        noDataState: OK
+        execErrState: OK
+        isPaused: false
+        labels:
+          service: vortex-application-service
+          slo: relatorios-disponibilidade
+          severity: page
+        annotations:
+          summary: "{{ $labels.uri }} gasta o orçamento de disponibilidade a {{ humanize $values.A.Value }}x em 1 h"
+          description: >-
+            Mais de 7,2% das requisições de {{ $labels.uri }} responderam 5xx na última hora e nos últimos
+            5 minutos (burn rate acima de 14,4 contra o SLO de 99,5% em 7 dias). Até o conserto do
+            GlobalExceptionHandler, uma chamada sem o parâmetro obrigatório também conta como 5xx.
+          __dashboardUid__: vortex-slo
+          __panelId__: "5"
+        data:
+          - refId: A
+            relativeTimeRange: { from: 3600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              range: false
+              expr: >-
+                sum by (uri) (rate(http_server_requests_milliseconds_count{job="vortex-application-service", uri=~"/api/relatorios/(lucro-por-produto|produtos-por-tipo)", status=~"5.."}[1h]))
+                / sum by (uri) (rate(http_server_requests_milliseconds_count{job="vortex-application-service", uri=~"/api/relatorios/(lucro-por-produto|produtos-por-tipo)"}[1h]))
+                / 0.005
+          - refId: B
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: B
+              instant: true
+              range: false
+              expr: >-
+                sum by (uri) (rate(http_server_requests_milliseconds_count{job="vortex-application-service", uri=~"/api/relatorios/(lucro-por-produto|produtos-por-tipo)", status=~"5.."}[5m]))
+                / sum by (uri) (rate(http_server_requests_milliseconds_count{job="vortex-application-service", uri=~"/api/relatorios/(lucro-por-produto|produtos-por-tipo)"}[5m]))
+                / 0.005
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: math
+              expression: $A > 14.4 && $B > 14.4
+
+      - uid: vortex-relatorios-p95
+        title: Relatórios — p95 acima de 300 ms
+        condition: C
+        for: 5m
+        noDataState: OK
+        execErrState: OK
+        isPaused: false
+        labels:
+          service: vortex-application-service
+          slo: relatorios-latencia
+          severity: ticket
+        annotations:
+          summary: "p95 de {{ $labels.uri }} em {{ humanize $values.A.Value }} ms há 5 minutos"
+          description: >-
+            O p95 de {{ $labels.uri }} ficou acima de 300 ms por 5 minutos seguidos. É aproximado pelos
+            buckets de SLO (100, 300, 500 e 1000 ms): acima de 1 s ele marca 1000.
+          __dashboardUid__: vortex-red
+          __panelId__: "6"
+        data:
+          - refId: A
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              range: false
+              expr: >-
+                histogram_quantile(0.95, sum by (uri, le) (rate(http_server_requests_milliseconds_bucket{job="vortex-application-service", uri=~"/api/relatorios/(lucro-por-produto|produtos-por-tipo)"}[5m])))
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: gt, params: [300] }

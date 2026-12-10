@@ -38,7 +38,7 @@ migrations, the data pipeline) must touch it or carry the label `arquitetura-sem
 
 | Service | Path | Port | Stack |
 |---|---|---|---|
-| Application service | `backend/vortex-application-service` | 8080 | Java 27, Spring Boot 4.1, Spring Security, JPA, Flyway, springdoc |
+| Application service | `backend/vortex-application-service` | 8080 | Java 27, Spring Boot 4.2, Spring Security, JPA, Flyway, springdoc |
 | Authorization service | `backend/vortex-authorization-service` | 8081 | Java 27, Quarkus 3.40, Hibernate ORM with Panache, Flyway, SmallRye JWT |
 | Alerting service | `backend/vortex-alerting-service` | 8082 | Kotlin 2.4 on Java 27, Spring Boot 4.2, Spring Kafka, JPA, Flyway; started with `-m kafka` ([ADR 0013](docs/adr/0013-stock-alerts-in-a-kotlin-service.md)) |
 | Inventory app | `frontend/vortex-application-service` | 5173 | Vue 3.5, Vuetify 4, Vite 8, TypeScript 6, client generated from OpenAPI |

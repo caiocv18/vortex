@@ -1,0 +1,11 @@
+# Política de notificação: tudo vai para o webhook do Turnward, um grupo por regra e por uri, então cada
+# relatório que estoura vira um turno próprio. Este arquivo substitui a árvore inteira de políticas da
+# organização, o que só vale no Grafana local do otel-lgtm (as regras não vão para o Grafana Cloud).
+apiVersion: 1
+policies:
+  - orgId: 1
+    receiver: turnward-webhook
+    group_by: ["alertname", "uri"]
+    group_wait: 30s
+    group_interval: 5m
+    repeat_interval: 4h

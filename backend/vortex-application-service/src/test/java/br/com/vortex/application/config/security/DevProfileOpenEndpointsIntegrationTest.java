@@ -56,15 +56,13 @@ class DevProfileOpenEndpointsIntegrationTest {
 
     /**
      * O SecurityConfig local termina em {@code anyRequest().permitAll()}: qualquer endpoint do Actuator exposto
-     * estaria aberto sem login. Só o health é exposto, então os outros nem existem. (Caminho sem handler sai hoje
-     * como 500, e não 404, porque o {@code GlobalExceptionHandler} trata o {@code NoResourceFoundException} como
-     * erro genérico; o que importa aqui é que nenhum responde 2xx.)
+     * estaria aberto sem login. Só o health é exposto, então os outros nem existem: caminho sem handler responde 404.
      */
     @ParameterizedTest
     @ValueSource(strings = {"/actuator", "/actuator/env", "/actuator/metrics", "/actuator/info", "/actuator/beans",
             "/actuator/configprops", "/actuator/loggers", "/actuator/heapdump", "/actuator/threaddump"})
     void devExposesNoOtherActuatorEndpoint(String path) {
-        assertFalse(restTemplate.getForEntity(path, String.class).getStatusCode().is2xxSuccessful(), path);
+        assertEquals(HttpStatus.NOT_FOUND, restTemplate.getForEntity(path, String.class).getStatusCode(), path);
     }
 
     /** A lista de origens do cloud não vaza para o dev: o frontend local continua passando no preflight. */

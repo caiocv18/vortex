@@ -8,7 +8,7 @@ flowchart LR
     subgraph vortex [Vortex]
         signin[App de login<br/>React 19, nginx<br/>:3001]
         inventory[App de estoque<br/>Vue 3 + Vuetify, nginx<br/>:5173]
-        app[Serviço de aplicação<br/>Spring Boot 4.1<br/>:8080]
+        app[Serviço de aplicação<br/>Spring Boot 4.2<br/>:8080]
         auth[Serviço de autorização<br/>Quarkus 3.40<br/>:8081]
         alerting[Serviço de alertas<br/>Kotlin, Spring Boot 4.2<br/>:8082]
         appdb[(Banco do estoque<br/>H2, PostgreSQL ou<br/>Oracle Free por perfil)]

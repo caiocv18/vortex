@@ -5,7 +5,7 @@
 	<parent>
 		<groupId>org.springframework.boot</groupId>
 		<artifactId>spring-boot-starter-parent</artifactId>
-		<version>4.1.2</version>
+		<version>4.2.0</version>
 		<relativePath/> <!-- lookup parent from repository -->
 	</parent>
 	<groupId>br.com.vortex.application</groupId>
@@ -37,19 +37,9 @@
 		<jjwt.version>0.13.0</jjwt.version>
 		<!-- Spans JDBC pela Micrometer Observation: a linha 2.x é a do Boot 4 (a 1.x é do Boot 3) -->
 		<datasource-micrometer.version>2.3.1</datasource-micrometer.version>
-		<!-- A 2.28.0-alpha é a que foi compilada contra o SDK 1.62.0 gerenciado pelo Boot 4.1.2. Só muda junto com
+		<!-- A 2.34.0-alpha é a que foi compilada contra o SDK 1.68.0 gerenciado pelo Boot 4.2.0. Só muda junto com
 		     o parent (o Dependabot ignora esta dependência): a do instrumentation que casa com o novo SDK -->
-		<opentelemetry-logback-appender.version>2.28.0-alpha</opentelemetry-logback-appender.version>
-		<!-- Sobrescreve o 23.26.3.0.0 gerenciado pelo Boot 4.1.2 -->
-		<oracle-database.version>23.26.4.0.0</oracle-database.version>
-		<!--
-			Sobrescreve o 5.30.0 gerenciado pelo Boot 4.1.2, que tem 4 CVEs HIGH (Trivy) e mais 6 GHSA
-			(5 médios, 1 baixo) que o filtro CRITICAL,HIGH do Trivy esconde. O 5.34.0 já fecha os HIGH,
-			mas ainda tem 3 médios; o 5.37.1 fecha todos.
-			No Boot 4.2 a propriedade passa a se chamar rabbitmq-client.version e esta é ignorada sem aviso:
-			conferir o amqp-client no dependency:tree ao subir o parent. Ver docs/security/alert-triage.md.
-		-->
-		<rabbit-amqp-client.version>5.37.1</rabbit-amqp-client.version>
+		<opentelemetry-logback-appender.version>2.34.0-alpha</opentelemetry-logback-appender.version>
 		<!-- Vazio de propósito: o surefire usa @{argLine}, que um agente (ex.: JaCoCo) pode preencher -->
 		<argLine/>
 		<!-- Mesma versão do auth -->
@@ -68,9 +58,9 @@
 				<scope>import</scope>
 			</dependency>
 			<!--
-				Compressores que o kafka-clients 4.2.2 (Boot 4.1.2) traz em versões com CVE HIGH; o Boot não tem
-				propriedade para eles. São as versões que o Kafka 4.3.2 já fixa. O Kafka 4.4.0 (Boot 4.2) volta
-				aos vulneráveis, então estes pins ficam até o Kafka corrigir. Ver docs/security/alert-triage.md.
+				Compressores que o kafka-clients 4.4.0 (Boot 4.2.0) traz em versões com CVE HIGH (lz4-java 1.11.2,
+				snappy-java 1.1.10.7); o Boot não tem propriedade para eles. São as versões que o Kafka 4.3.2 fixava,
+				então estes pins ficam até o Kafka corrigir. Ver docs/security/alert-triage.md.
 			-->
 			<dependency>
 				<groupId>org.xerial.snappy</groupId>
@@ -184,7 +174,7 @@
 		<!-- RabbitMQ -->
 		<dependency>
 			<groupId>org.springframework.boot</groupId>
-			<artifactId>spring-boot-starter-amqp</artifactId>
+			<artifactId>spring-boot-starter-rabbitmq</artifactId>
 		</dependency>
 
 		<!-- Resilience4j; as anotações dependem do AspectJ -->
@@ -266,7 +256,7 @@
 		</dependency>
 		<dependency>
 			<groupId>org.springframework.boot</groupId>
-			<artifactId>spring-boot-starter-amqp-test</artifactId>
+			<artifactId>spring-boot-starter-rabbitmq-test</artifactId>
 			<scope>test</scope>
 		</dependency>
 		<!-- Traz spring-security-test (@WithMockUser) para os testes de autorização por papel -->

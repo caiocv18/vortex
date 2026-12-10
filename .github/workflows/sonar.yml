@@ -28,6 +28,12 @@ jobs:
       run:
         shell: bash
         working-directory: backend/vortex-application-service
+    env:
+      # mvnw fetches the Maven distribution from Google's mirror of Maven Central instead of repo.maven.apache.org,
+      # which kept answering 429 to the runners after the Maven cache (#93) took the dependencies off it. Only the
+      # wrapper reads this: the zip is checked against distributionSha256Sum, so the mirror cannot change what runs,
+      # and every dependency still comes from Maven Central. The .wgetrc retries below apply to the mirror too
+      MVNW_REPOURL: https://maven-central.storage-download.googleapis.com/maven2
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -80,6 +86,10 @@ jobs:
       run:
         shell: bash
         working-directory: backend/vortex-alerting-service
+    env:
+      # The Maven distribution from Google's mirror of Maven Central, checked against distributionSha256Sum;
+      # dependencies still come from Maven Central (rationale in sonar.yml)
+      MVNW_REPOURL: https://maven-central.storage-download.googleapis.com/maven2
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -129,6 +139,10 @@ jobs:
       run:
         shell: bash
         working-directory: backend/vortex-authorization-service
+    env:
+      # The Maven distribution from Google's mirror of Maven Central, checked against distributionSha256Sum;
+      # dependencies still come from Maven Central (rationale in sonar.yml)
+      MVNW_REPOURL: https://maven-central.storage-download.googleapis.com/maven2
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
