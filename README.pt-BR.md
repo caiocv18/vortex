@@ -36,9 +36,9 @@ a mantém em dia: o pull request que muda um caminho-chave (Compose, Dockerfiles
 
 | Serviço | Caminho | Porta | Stack |
 |---|---|---|---|
-| Serviço de aplicação | `backend/vortex-application-service` | 8080 | Java 27, Spring Boot 4.1, Spring Security, JPA, Flyway, springdoc |
+| Serviço de aplicação | `backend/vortex-application-service` | 8080 | Java 27, Spring Boot 4.2, Spring Security, JPA, Flyway, springdoc |
 | Serviço de autorização | `backend/vortex-authorization-service` | 8081 | Java 27, Quarkus 3.40, Hibernate ORM com Panache, Flyway, SmallRye JWT |
-| Serviço de alertas | `backend/vortex-alerting-service` | 8082 | Kotlin 2.3 sobre Java 27, Spring Boot 4.1, Spring Kafka, JPA, Flyway; sobe com `-m kafka` ([ADR 0013](docs/adr/0013-stock-alerts-in-a-kotlin-service.md)) |
+| Serviço de alertas | `backend/vortex-alerting-service` | 8082 | Kotlin 2.4 sobre Java 27, Spring Boot 4.2, Spring Kafka, JPA, Flyway; sobe com `-m kafka` ([ADR 0013](docs/adr/0013-stock-alerts-in-a-kotlin-service.md)) |
 | App de estoque | `frontend/vortex-application-service` | 5173 | Vue 3.5, Vuetify 4, Vite 8, TypeScript 6, cliente gerado do OpenAPI |
 | App de login | `frontend/vortex-authorization-service` | 3001 | React 19, Tailwind CSS 4, Vite 8, TypeScript 6 |
 

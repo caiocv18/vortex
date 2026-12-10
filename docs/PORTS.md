@@ -22,7 +22,7 @@
   - Docker: `http://localhost:3000` (container `vortex-frontend`, nginx sem root na 8080)
   - Build Tool: Vite 8
   - UI: Vuetify 4
-- **Backend (Spring Boot 4.1 + Java 27)**: `8080`
+- **Backend (Spring Boot 4.2 + Java 27)**: `8080`
   - Modo leve: jar extraído em `target/leve/` com cache AOT
   - Modo dev: `./mvnw spring-boot:run`
   - Prd: container `vortex-app`
@@ -110,8 +110,8 @@ docker ps --format 'table {{.Names}}\t{{.Ports}}'
 | Auth Frontend | React 19 + TS + Vite 8 | 3001 | Dev/Prod | Interface de autenticação |
 | Auth Backend | Quarkus 3.40 + Java 27 | 8081 | Dev/Prod | API de autenticação/autorização |
 | Main Frontend | Vue.js 3.5 + TS + Vite 8 | 5173/4173/3000 | Dev/Prod | Interface principal do sistema |
-| Main Backend | Spring Boot 4.1 + Java 27 | 8080 | Dev/Prod | API principal do negócio |
-| Alerting Backend | Kotlin 2.3 + Spring Boot 4.1 | 8082 | Dev com `-m kafka` | Alertas de estoque mínimo (consome `vortex.movimento.estoque`) |
+| Main Backend | Spring Boot 4.2 + Java 27 | 8080 | Dev/Prod | API principal do negócio |
+| Alerting Backend | Kotlin 2.4 + Spring Boot 4.2 | 8082 | Dev com `-m kafka` | Alertas de estoque mínimo (consome `vortex.movimento.estoque`) |
 | vortex-static | nginx 1.30.6 | 5173 e 3001 | Modo leve | Serve os dois frontends compilados |
 | PostgreSQL | PostgreSQL 18.6 | 5432 | Dev/Prod | Dados de autenticação |
 | Oracle | Oracle Database Free 23ai | 1521 | Prod | Dados da aplicação |

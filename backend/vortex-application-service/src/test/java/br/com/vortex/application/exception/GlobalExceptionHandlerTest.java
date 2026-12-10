@@ -7,16 +7,25 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.core.MethodParameter;
 import org.springframework.dao.InvalidDataAccessApiUsageException;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.mock.http.MockHttpInputMessage;
 import org.springframework.mock.env.MockEnvironment;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.validation.BeanPropertyBindingResult;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.context.request.ServletWebRequest;
+import org.springframework.web.server.ResponseStatusException;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -132,6 +141,65 @@ class GlobalExceptionHandlerTest {
         assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getStatusCode());
         assertNotNull(response.getBody());
         assertEquals("INTERNAL_SERVER_ERROR", response.getBody().getErrorCode());
+    }
+
+    @Test
+    void pathWithoutHandlerIsNotFound() {
+        ResponseEntity<GlobalExceptionHandler.ErrorDetails> response = new GlobalExceptionHandler(new MockEnvironment())
+                .handleGlobalException(new NoResourceFoundException(HttpMethod.GET, "/api/nao-existe", "api/nao-existe"),
+                        request());
+
+        assertEquals(HttpStatus.NOT_FOUND, response.getStatusCode());
+        assertNotNull(response.getBody());
+        assertEquals("NOT_FOUND", response.getBody().getErrorCode());
+        assertEquals("Recurso não encontrado", response.getBody().getMessage());
+        assertNull(response.getBody().getErrorId());
+    }
+
+    @Test
+    void unsupportedMethodIsMethodNotAllowedWithTheAllowHeader() {
+        ResponseEntity<GlobalExceptionHandler.ErrorDetails> response = new GlobalExceptionHandler(new MockEnvironment())
+                .handleGlobalException(new HttpRequestMethodNotSupportedException("DELETE", List.of("GET")),
+                        request());
+
+        assertEquals(HttpStatus.METHOD_NOT_ALLOWED, response.getStatusCode());
+        assertEquals("GET", response.getHeaders().getFirst(HttpHeaders.ALLOW));
+        assertNotNull(response.getBody());
+        assertEquals("METHOD_NOT_ALLOWED", response.getBody().getErrorCode());
+        assertEquals("Método HTTP não suportado por este recurso", response.getBody().getMessage());
+    }
+
+    @Test
+    void nonStandardClientStatusWithoutReasonKeepsItsCode() {
+        ResponseEntity<GlobalExceptionHandler.ErrorDetails> response = new GlobalExceptionHandler(new MockEnvironment())
+                .handleGlobalException(new ResponseStatusException(HttpStatusCode.valueOf(499)), request());
+
+        assertEquals(499, response.getStatusCode().value());
+        assertNotNull(response.getBody());
+        assertEquals("HTTP_499", response.getBody().getErrorCode());
+        assertEquals("Requisição inválida (HTTP 499)", response.getBody().getMessage());
+    }
+
+    @Test
+    void frameworkServerErrorStaysAnInternalErrorWithItsId() {
+        ResponseEntity<GlobalExceptionHandler.ErrorDetails> response = new GlobalExceptionHandler(new MockEnvironment())
+                .handleGlobalException(new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "fila"), request());
+
+        assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getStatusCode());
+        assertNotNull(response.getBody());
+        assertNotNull(response.getBody().getErrorId());
+    }
+
+    @Test
+    void unreadableBodyIsBadRequestWithoutTheParserMessage() {
+        ResponseEntity<GlobalExceptionHandler.ErrorDetails> response = new GlobalExceptionHandler(new MockEnvironment())
+                .handleHttpMessageNotReadable(new HttpMessageNotReadableException("JSON parse error: br.com.vortex.X",
+                        new MockHttpInputMessage(new byte[0])), request());
+
+        assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
+        assertNotNull(response.getBody());
+        assertEquals("MALFORMED_REQUEST", response.getBody().getErrorCode());
+        assertEquals("Corpo da requisição inválido ou ilegível", response.getBody().getMessage());
     }
 
     private static MethodParameter formParameter() throws NoSuchMethodException {

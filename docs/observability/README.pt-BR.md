@@ -25,6 +25,10 @@ flowchart LR
 | `infra/observability/otelcol.grafana-cloud.yaml` | Mesclado por cima: `basic_auth` e o exporter do Grafana Cloud em todo pipeline |
 | `infra/docker/docker-compose.observabilidade.grafana-cloud.yml` | Carrega o segundo arquivo e passa as três variáveis, sem subir se alguma estiver vazia |
 | `infra/observability/.env.example` | Os nomes das três variáveis, vazios; copie para `.env` (ignorado pelo git) |
+| `infra/observability/grafana/dashboards/` | `vortex-red.json`, `vortex-use.json` e `vortex-slo.json`, provisionados na pasta **Vortex** e importáveis no Grafana Cloud |
+| `infra/observability/grafana/provisioning/dashboards/vortex.yaml` | O provider que lê esses JSON dentro do `otel-lgtm` |
+| `infra/observability/grafana/alerting/` | As três regras de alerta, o contact point `turnward-webhook` e a política de notificação |
+| `docs/observability/alert-webhook-sample.json` | O corpo real que o Grafana postou quando uma regra disparou, e `alert-webhook-sample-resolved.json` para a resolução: o contrato do adapter web do Turnward |
 
 ## Rodar localmente
 
@@ -46,6 +50,57 @@ curl -s http://localhost:8888/metrics | grep -E '^otelcol_(receiver_accepted|exp
 Medido em 07/12/2026 no modo leve, com dois cadastros, 120 leituras autenticadas e uma recuperação de senha: 1778 spans, 1204 pontos de métrica e 10 registros de log aceitos e enviados, nenhum recusado; um trace do relatório de lucro tem 10 spans do serviço de aplicação e 3 do de autorização; o Prometheus guardou 469 séries ativas dos dois serviços (292 e 173 na primeira contagem). O collector usou 124 MiB dos 256 MiB dele.
 
 Pare com `docker compose -f infra/docker/docker-compose.observabilidade.yml down`; os dados moram no container e vão junto.
+
+## Dashboards, SLO e alertas
+
+O mesmo `up -d` provisiona três dashboards na pasta **Vortex** e três regras de alerta, sem clique ([ADR 0014](../adr/0014-slo-and-burn-rate-alerts-as-code.md)):
+
+| Dashboard | O que mostra |
+|---|---|
+| Vortex — RED por endpoint (`/d/vortex-red`) | Taxa, fração de 5xx, p95, p99 e máximo do `http.server.requests` por `job` e `uri` |
+| Vortex — USE da JVM e do Hikari (`/d/vortex-use`) | CPU, heap, tempo e overhead de GC, threads e o pool do Hikari: ativas, ociosas, máximo, pendentes, tempo de aquisição e timeouts |
+| Vortex — SLO dos relatórios (7 dias) (`/d/vortex-slo`) | Os dois SLIs em 7 dias, o orçamento de erro que sobra e o burn rate em 1 h e 5 min, por relatório |
+
+Os objetivos, em 7 dias e por endpoint de relatório (`/api/relatorios/lucro-por-produto` e `/api/relatorios/produtos-por-tipo`):
+
+- **Disponibilidade de 99,5%:** requisições sem 5xx. Orçamento de 0,5%.
+- **Latência de 95% abaixo de 300 ms:** o bucket `le="300"` sobre o total. Orçamento de 5%.
+
+Burn rate é a fração ruim numa janela dividida pelo orçamento: em 1, o orçamento dura exatamente os 7 dias. As duas regras de burn rate disparam quando a janela de 1 h **e** a de 5 min passam de 14,4 (cerca de 8,6% do orçamento da semana numa hora); a janela curta apaga o alerta poucos minutos depois que a causa para. A terceira regra dispara quando o p95 fica acima de 300 ms por 5 minutos. As três têm `noDataState` e `execErrState` em `OK`: uma demo que dorme não tem série, e isso não pode acordar ninguém.
+
+O que ter em mente ao ler:
+
+- O serviço de aplicação só tem buckets em 100, 300, 500 e 1000 ms (`management.metrics.distribution.slo.http.server.requests`), então o p95 e o p99 são aproximados e marcam 1000 acima de um segundo. O serviço de autorização exporta só `le="+Inf"`, então as linhas RED dele mostram taxa e erro, sem percentil.
+- Os thresholds do k6 em `load/k6/relatorios.js` continuam em 500 ms: eles barram uma regressão numa rodada, e o SLO é a promessa da semana.
+- Até o `GlobalExceptionHandler` responder 400, uma chamada a `/api/relatorios/produtos-por-tipo` sem `tipoProdutoId` é um 500 e gasta o orçamento de disponibilidade desse relatório. Rota inexistente fica fora do SLO (a `uri` dela não é uma das duas).
+- O SLO só cobre o tempo com dado: o dado local vai embora no `down`, e a nuvem só vê as horas em que a demo roda.
+- Requisições de antes dos buckets (o Grafana Cloud guarda tráfego de antes de 10/12/2026, 00:40 BRT) contam no total mas nunca caem no `le="300"`, então o SLI de latência de 7 dias sai baixo demais até a janela inteira ser posterior à mudança. Visto no primeiro import: 17,5% no relatório de lucro. Os burn rates de 1 h e 5 min não sofrem isso depois da primeira hora.
+
+O contact point `turnward-webhook` posta em `VORTEX_ALERT_WEBHOOK_URL`, por padrão `http://host.docker.internal:9095/grafana`, um eco no host alcançado pelo `extra_hosts: host-gateway`. Para mandar ao Turnward, exporte a URL do adapter antes do `up -d`. Confira o que foi provisionado pela API:
+
+```bash
+curl -s 'http://localhost:3030/api/search?query=Vortex' | jq -r '.[].uid'
+curl -s http://localhost:3030/api/v1/provisioning/alert-rules | jq '.[] | {title, noDataState, execErrState}'
+curl -s http://localhost:3030/api/prometheus/grafana/api/v1/alerts | jq '.data.alerts[] | {alertname: .labels.alertname, uri: .labels.uri, state}'
+```
+
+### Fazer uma regra disparar
+
+As regras de latência disparam sob o teste de carga contra o código de antes do conserto do N+1. A pilha de carga do [load/README.md](../../load/README.md) roda o commit do checkout, então construa o antigo numa worktree e passe os buckets em JSON, o que deixa aquele commit intocado:
+
+```bash
+git worktree add ../vortex-bbe9b8a bbe9b8a
+cd ../vortex-bbe9b8a/backend/vortex-application-service && ./mvnw -q -DskipTests package
+mkdir -p target/leve && cp target/backend-*.jar target/leve/
+```
+
+Na worktree, ligue o `load/.env` e o `jwt/publicKey.pem` do serviço de autorização do checkout principal, suba um eco na porta 9095 que grava cada corpo de POST num arquivo, rode `SPRING_APPLICATION_JSON='{"management.metrics.distribution.slo.http.server.requests":"100ms,300ms,500ms,1s"}' ./load/perf.sh app` e, do checkout principal, o serviço k6 com `-e DURATION=7m`.
+
+Medido em 10/12/2026 (modo leve, `perf-db`, o Windows com 0,2 a 1,4 GB livres): contra o `bbe9b8a`, o p95 do relatório de lucro foi de 22,8 s e o do relatório por tipo de 3,1 s. A regra de burn rate de latência disparou para os dois relatórios a 20x, a de p95 veio em seguida para os dois, e a de disponibilidade ficou em `Normal (NoData)`. Depois, com o código consertado sob a mesma carga, os dois alertas de burn rate e os dois de p95 foram resolvidos em minutos e nada novo disparou. O primeiro corpo que o eco recebeu é o `alert-webhook-sample.json`, e a resolução do mesmo alerta é o `alert-webhook-sample-resolved.json`. O corpo do Grafana é o do Alertmanager mais `orgId`, `state`, `title`, `message`, `values` e as URLs do dashboard e do painel.
+
+### Importar os dashboards no Grafana Cloud
+
+Os dashboards leem o Prometheus pela variável `datasource`, então os mesmos arquivos importam como estão: na stack, **Dashboards → New → Import**, envie um JSON por vez e escolha `grafanacloud-prom` no seletor **Prometheus** do dashboard se a stack tiver mais de um datasource Prometheus. As regras e o contact point não são importados: o arquivo de política substitui a árvore inteira de notificação da organização, e o webhook precisa de um Turnward público. Para levá-los depois, crie-os pelo provisioning de alertas da stack (ou pela API dela) a partir dos mesmos YAML, com `datasourceUid: grafanacloud-prom`.
 
 ## Ligar o Grafana Cloud
 

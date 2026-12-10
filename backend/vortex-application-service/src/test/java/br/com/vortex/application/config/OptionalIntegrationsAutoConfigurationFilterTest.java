@@ -9,7 +9,7 @@ class OptionalIntegrationsAutoConfigurationFilterTest {
 
     private static final String[] CANDIDATES = {
             "org.springframework.boot.kafka.autoconfigure.KafkaAutoConfiguration",
-            "org.springframework.boot.amqp.autoconfigure.RabbitAutoConfiguration",
+            "org.springframework.boot.rabbitmq.autoconfigure.RabbitAutoConfiguration",
             "org.springframework.boot.data.redis.autoconfigure.DataRedisAutoConfiguration",
             "io.awspring.cloud.autoconfigure.sqs.SqsAutoConfiguration",
             "org.springframework.boot.webmvc.autoconfigure.WebMvcAutoConfiguration"
