@@ -11,6 +11,10 @@ RUN apt-get update \
 
 WORKDIR /app
 
+# Optional base URL for the wrapper's Maven download (images.yml passes Google's mirror of Maven Central).
+# The zip is still checked against distributionSha256Sum; empty keeps repo.maven.apache.org
+ARG MVNW_REPOURL
+
 # The wrapper and pom.xml first, so the dependencies stay in their own cached layer
 COPY mvnw ./
 COPY .mvn ./.mvn

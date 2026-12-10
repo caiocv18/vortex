@@ -37,6 +37,10 @@ jobs:
       run:
         shell: bash
         working-directory: backend/vortex-authorization-service
+    env:
+      # The Maven distribution from Google's mirror of Maven Central, checked against distributionSha256Sum;
+      # dependencies still come from Maven Central (rationale in sonar.yml)
+      MVNW_REPOURL: https://maven-central.storage-download.googleapis.com/maven2
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -101,6 +105,8 @@ jobs:
           file: ${{ matrix.dockerfile }}
           platforms: linux/amd64,linux/arm64
           push: false
+          # Only the app's Dockerfile reads it: the Maven distribution from Google's mirror (see package-auth)
+          build-args: MVNW_REPOURL=https://maven-central.storage-download.googleapis.com/maven2
           provenance: false
           sbom: false
 
@@ -181,6 +187,7 @@ jobs:
           file: ${{ matrix.dockerfile }}
           platforms: linux/amd64,linux/arm64
           push: true
+          build-args: MVNW_REPOURL=https://maven-central.storage-download.googleapis.com/maven2
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           annotations: ${{ steps.meta.outputs.annotations }}
