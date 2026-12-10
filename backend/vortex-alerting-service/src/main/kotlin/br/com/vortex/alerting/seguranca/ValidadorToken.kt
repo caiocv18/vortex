@@ -56,7 +56,10 @@ class ValidadorTokenAuth(
                     .contentType(MediaType.APPLICATION_JSON)
                     .body(mapOf("token" to token))
                     .retrieve()
-                    .body(RespostaValidacao::class.java)
+                    // toEntity, not body(): ResponseEntity.getBody() is @Nullable, which Sonar reads (kotlin:S6619
+                    // took body()'s generic T as non-null), and a 200 with no body does arrive as null
+                    .toEntity(RespostaValidacao::class.java)
+                    .body
             } catch (e: RestClientException) {
                 log.warn("Auth service unavailable, validating the token locally with the auth public key: {}", e.message)
                 return verificadorLocal.verificar(token)
