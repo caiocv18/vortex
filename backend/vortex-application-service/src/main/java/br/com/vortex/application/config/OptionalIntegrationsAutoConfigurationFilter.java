@@ -31,7 +31,7 @@ public class OptionalIntegrationsAutoConfigurationFilter implements AutoConfigur
 
     private static final List<Gate> GATES = List.of(
             new Gate("org.springframework.boot.kafka.autoconfigure.", env -> isTrue(env, "kafka.enabled")),
-            new Gate("org.springframework.boot.amqp.autoconfigure.", env -> isTrue(env, "rabbitmq.enabled")),
+            new Gate("org.springframework.boot.rabbitmq.autoconfigure.", env -> isTrue(env, "rabbitmq.enabled")),
             new Gate("org.springframework.boot.data.redis.autoconfigure.",
                     env -> "redis".equalsIgnoreCase(env.getProperty("spring.cache.type", ""))),
             new Gate("io.awspring.cloud.autoconfigure.", env -> isTrue(env, "sqs.enabled")));
