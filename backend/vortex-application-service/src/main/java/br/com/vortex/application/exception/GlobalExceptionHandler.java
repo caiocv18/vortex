@@ -9,12 +9,15 @@ import org.springframework.core.env.Environment;
 import org.springframework.dao.InvalidDataAccessApiUsageException;
 import org.springframework.data.core.PropertyReferenceException;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ControllerAdvice;
+import org.springframework.web.ErrorResponse;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
@@ -149,6 +152,23 @@ public class GlobalExceptionHandler {
     }
 
     /**
+     * Corpo JSON que não se lê (sintaxe quebrada, tipo errado num campo) é erro de quem chamou: responde 400, não
+     * 500. A mensagem do parser não volta na resposta, porque pode citar classes internas.
+     */
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ResponseEntity<ErrorDetails> handleHttpMessageNotReadable(
+            HttpMessageNotReadableException exception, WebRequest webRequest) {
+
+        ErrorDetails errorDetails = new ErrorDetails(
+                LocalDateTime.now(BusinessTime.ZONE),
+                "Corpo da requisição inválido ou ilegível",
+                webRequest.getDescription(false),
+                "MALFORMED_REQUEST");
+
+        return new ResponseEntity<>(errorDetails, HttpStatus.BAD_REQUEST);
+    }
+
+    /**
      * Devolve ao Spring Security as recusas do {@code @PreAuthorize}. Sem este handler, o genérico abaixo
      * capturaria a {@code AuthorizationDeniedException} e responderia 500 a um papel sem permissão. Relançada
      * a mesma exceção, o Spring MVC desiste dela e o {@code ExceptionTranslationFilter} responde 403 (ou 401,
@@ -165,7 +185,11 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ErrorDetails> handleGlobalException(
             Exception exception, WebRequest webRequest) {
-        
+
+        if (exception instanceof ErrorResponse errorResponse && errorResponse.getStatusCode().is4xxClientError()) {
+            return clientErrorFromFramework(errorResponse, webRequest);
+        }
+
         // Generate a unique error ID for tracking
         String errorId = UUID.randomUUID().toString();
         
@@ -197,6 +221,28 @@ public class GlobalExceptionHandler {
                 technicalDetails);
         
         return new ResponseEntity<>(errorDetails, HttpStatus.INTERNAL_SERVER_ERROR);
+    }
+
+    /**
+     * As exceções do Spring MVC que já sabem o próprio status 4xx ({@code NoResourceFoundException} num caminho
+     * sem handler, {@code HttpRequestMethodNotSupportedException}, {@code HttpMediaTypeNotSupportedException},
+     * {@code MissingServletRequestParameterException}...) saem com esse status e os cabeçalhos dele ({@code Allow}
+     * no 405), e não como 500. O {@code errorCode} é o nome do status. As de status 5xx seguem o caminho do 500.
+     */
+    private static ResponseEntity<ErrorDetails> clientErrorFromFramework(ErrorResponse errorResponse,
+                                                                         WebRequest webRequest) {
+        HttpStatusCode status = errorResponse.getStatusCode();
+        HttpStatus knownStatus = HttpStatus.resolve(status.value());
+        String errorCode = knownStatus != null ? knownStatus.name() : "HTTP_" + status.value();
+        String detail = errorResponse.getBody().getDetail();
+
+        ErrorDetails errorDetails = new ErrorDetails(
+                LocalDateTime.now(BusinessTime.ZONE),
+                detail != null ? detail : errorCode,
+                webRequest.getDescription(false),
+                errorCode);
+
+        return new ResponseEntity<>(errorDetails, errorResponse.getHeaders(), status);
     }
 
     /**
