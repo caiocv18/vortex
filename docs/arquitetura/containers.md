@@ -10,7 +10,7 @@ flowchart LR
         inventory[Inventory app<br/>Vue 3 + Vuetify, nginx<br/>:5173]
         app[Application service<br/>Spring Boot 4.1<br/>:8080]
         auth[Authorization service<br/>Quarkus 3.40<br/>:8081]
-        alerting[Alerting service<br/>Kotlin, Spring Boot 4.1<br/>:8082]
+        alerting[Alerting service<br/>Kotlin, Spring Boot 4.2<br/>:8082]
         appdb[(Inventory database<br/>H2, PostgreSQL or<br/>Oracle Free by profile)]
         authdb[(Accounts database<br/>PostgreSQL 18)]
         alertdb[(Alerts database<br/>H2 or PostgreSQL 18)]

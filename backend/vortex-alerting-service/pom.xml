@@ -5,7 +5,7 @@
 	<parent>
 		<groupId>org.springframework.boot</groupId>
 		<artifactId>spring-boot-starter-parent</artifactId>
-		<version>4.1.2</version>
+		<version>4.2.0</version>
 		<relativePath/> <!-- lookup parent from repository -->
 	</parent>
 	<groupId>br.com.vortex.alerting</groupId>
@@ -33,7 +33,7 @@
 		<!-- Runtime is Temurin 27, like the other services; see kotlin.compiler.jvmTarget below -->
 		<java.version>27</java.version>
 		<!--
-			The Kotlin managed by Boot 4.1.2 (2.3.21) emits bytecode up to Java 25 only ("Unknown -jvm-target
+			The Kotlin managed by Boot 4.2.0 (2.4.21) still does not accept a JVM target of 27 ("Unknown -jvm-target
 			value: 27"), so the bytecode targets 25 and the jar runs on the Java 27 runtime (ADR 0013). Used in the
 			kotlin-maven-plugin configuration below, because the parent sets <jvmTarget>${java.version}</jvmTarget>
 			there and a plugin configuration beats the kotlin.compiler.jvmTarget property. Move it together with
@@ -42,10 +42,11 @@
 		<kotlin.jvm.target>25</kotlin.jvm.target>
 		<mockk.version>1.14.13</mockk.version>
 		<ktlint-maven-plugin.version>3.7.1</ktlint-maven-plugin.version>
-		<!-- Same as the app: datasource spans and the Logback appender that ships logs over OTLP -->
+		<!-- Same as the app: datasource spans and the Logback appender that ships logs over OTLP (2.34.0-alpha is
+		     the release built against the OpenTelemetry SDK 1.68.0 that Boot 4.2.0 manages) -->
 		<datasource-micrometer.version>2.3.1</datasource-micrometer.version>
-		<opentelemetry-logback-appender.version>2.28.0-alpha</opentelemetry-logback-appender.version>
-		<!-- Same pins as the app: kafka-clients 4.2.2 brings these compressors in versions with HIGH CVEs -->
+		<opentelemetry-logback-appender.version>2.34.0-alpha</opentelemetry-logback-appender.version>
+		<!-- Same pins as the app: kafka-clients 4.4.0 (Boot 4.2.0) brings these compressors in versions with HIGH CVEs -->
 		<snappy-java.version>1.1.10.11</snappy-java.version>
 		<lz4-java.version>1.11.4</lz4-java.version>
 		<!-- Empty on purpose: surefire uses @{argLine}, which the JaCoCo agent fills -->
