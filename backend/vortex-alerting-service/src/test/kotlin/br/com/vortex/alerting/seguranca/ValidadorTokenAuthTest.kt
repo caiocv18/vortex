@@ -81,6 +81,7 @@ class ValidadorTokenAuthTest {
 
     @Test
     fun `resposta do validate-token vira usuário como no filtro do app`() {
+        assertNull((null as RespostaValidacao?).paraUsuario())
         assertNull(RespostaValidacao(valid = false, username = "maria").paraUsuario())
         assertEquals("maria", RespostaValidacao(true, "maria", "maria@example.com").paraUsuario()?.nome)
         assertEquals("maria@example.com", RespostaValidacao(true, null, "maria@example.com").paraUsuario()?.nome)

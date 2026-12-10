@@ -48,7 +48,7 @@ class ValidadorTokenAuth(
             ).build()
 
     override fun validar(token: String): UsuarioAutenticado? {
-        val resposta =
+        val resposta: RespostaValidacao? =
             try {
                 restClient
                     .post()
@@ -56,15 +56,14 @@ class ValidadorTokenAuth(
                     .contentType(MediaType.APPLICATION_JSON)
                     .body(mapOf("token" to token))
                     .retrieve()
-                    // toEntity, not body(): ResponseEntity.getBody() is @Nullable, which Sonar reads (kotlin:S6619
-                    // took body()'s generic T as non-null), and a 200 with no body does arrive as null
-                    .toEntity(RespostaValidacao::class.java)
-                    .body
+                    .body(RespostaValidacao::class.java)
             } catch (e: RestClientException) {
                 log.warn("Auth service unavailable, validating the token locally with the auth public key: {}", e.message)
                 return verificadorLocal.verificar(token)
             }
-        return resposta?.paraUsuario()
+        // A 200 with no body arrives as null; paraUsuario takes a nullable receiver, because SonarCloud reads the
+        // RestClient result as non-null and flags a ?. here (kotlin:S6619) while the empty body does happen
+        return resposta.paraUsuario()
     }
 
     private companion object {
@@ -83,11 +82,14 @@ data class RespostaValidacao(
     val username: String? = null,
     val email: String? = null,
     val roles: List<String>? = null,
-) {
-    /** The username, or the e-mail when the username is missing, as the app's filter does. */
-    fun paraUsuario(): UsuarioAutenticado? {
-        if (!valid) return null
-        val nome = username ?: email ?: return null
-        return UsuarioAutenticado(nome, roles.orEmpty())
-    }
+)
+
+/**
+ * The user of a validate-token answer: the username, or the e-mail when the username is missing, as the app's
+ * filter does. No answer (an empty body), `valid: false` or neither name means no user.
+ */
+fun RespostaValidacao?.paraUsuario(): UsuarioAutenticado? {
+    if (this == null || !valid) return null
+    val nome = username ?: email ?: return null
+    return UsuarioAutenticado(nome, roles.orEmpty())
 }
