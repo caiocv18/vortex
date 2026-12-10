@@ -31,6 +31,21 @@ services:
       GF_SERVER_DOMAIN: localhost
       GF_SERVER_ROOT_URL: http://localhost:3030/
       GF_SERVER_ENFORCE_DOMAIN: "true"
+      # URL do contact point turnward-webhook (infra/observability/grafana/alerting). O padrão é um eco no
+      # host da WSL, alcançado pelo host-gateway abaixo; para o Turnward, exporte a URL do adapter dele.
+      VORTEX_ALERT_WEBHOOK_URL: ${VORTEX_ALERT_WEBHOOK_URL:-http://host.docker.internal:9095/grafana}
+    # host.docker.internal não existe no Docker nativo da distro; o host-gateway o resolve para o host
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    # Dashboards, regras, contact point e política do Vortex (ADR 0014), arquivo a arquivo e numa pasta
+    # nova: montar sobre provisioning/dashboards ou provisioning/datasources inteiras apagaria os
+    # datasources e os dashboards que a imagem já traz.
+    volumes:
+      - ../observability/grafana/provisioning/dashboards/vortex.yaml:/otel-lgtm/grafana/conf/provisioning/dashboards/vortex.yaml:ro
+      - ../observability/grafana/dashboards:/otel-lgtm/vortex-dashboards:ro
+      - ../observability/grafana/alerting/vortex-rules.yaml:/otel-lgtm/grafana/conf/provisioning/alerting/vortex-rules.yaml:ro
+      - ../observability/grafana/alerting/vortex-contact-points.yaml:/otel-lgtm/grafana/conf/provisioning/alerting/vortex-contact-points.yaml:ro
+      - ../observability/grafana/alerting/vortex-policies.yaml:/otel-lgtm/grafana/conf/provisioning/alerting/vortex-policies.yaml:ro
     # Só o Grafana sai para o host: o OTLP chega pelo otelcol, na rede do Compose (otel-lgtm:4318)
     ports:
       - "127.0.0.1:3030:3000"   # Grafana

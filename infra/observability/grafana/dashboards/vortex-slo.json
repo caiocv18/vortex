@@ -1,0 +1,491 @@
+{
+  "uid": "vortex-slo",
+  "title": "Vortex — SLO dos relatórios (7 dias)",
+  "description": "Seven-day SLOs of the two report endpoints of the application service: availability 99.5% (no 5xx) and latency 95% under 300 ms. A day-long window would not fit the free tier's 14-day retention twice, so the window is 7 days; it only counts the time with data, because the demo sleeps. Burn rate 1 means the budget lasts exactly the window; the alert pages at 14.4 in both the 1 h and the 5 min window. ADR 0014.",
+  "tags": [
+    "vortex",
+    "slo"
+  ],
+  "editable": true,
+  "graphTooltip": 1,
+  "refresh": "1m",
+  "schemaVersion": 41,
+  "time": {
+    "from": "now-24h",
+    "to": "now"
+  },
+  "timezone": "browser",
+  "links": [
+    {
+      "title": "RED",
+      "type": "link",
+      "url": "/d/vortex-red"
+    },
+    {
+      "title": "USE",
+      "type": "link",
+      "url": "/d/vortex-use"
+    }
+  ],
+  "templating": {
+    "list": [
+      {
+        "name": "datasource",
+        "label": "Prometheus",
+        "type": "datasource",
+        "query": "prometheus",
+        "hide": 0
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Availability SLI, 7 days",
+      "description": "Share of requests without a 5xx; objective 99.5%.",
+      "gridPos": {
+        "h": 5,
+        "w": 6,
+        "x": 0,
+        "y": 0
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "decimals": 3,
+          "noValue": "no traffic in 7 days",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 0.995
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value_and_name"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "1 - ((sum by (uri) (increase(http_server_requests_milliseconds_count{job=\"vortex-application-service\", uri=~\"/api/relatorios/(lucro-por-produto|produtos-por-tipo)\", status=~\"5..\"}[7d])) or sum by (uri) (increase(http_server_requests_milliseconds_count{job=\"vortex-application-service\", uri=~\"/api/relatorios/(lucro-por-produto|produtos-por-tipo)\"}[7d])) * 0) / sum by (uri) (increase(http_server_requests_milliseconds_count{job=\"vortex-application-service\", uri=~\"/api/relatorios/(lucro-por-produto|produtos-por-tipo)\"}[7d])))",
+          "legendFormat": "{{uri}}"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Availability error budget left",
+      "description": "1 - (5xx share / 0.5%). Below zero, the SLO is broken.",
+      "gridPos": {
+        "h": 5,
+        "w": 6,
+        "x": 6,
+        "y": 0
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "decimals": 1,
+          "noValue": "no traffic in 7 days",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 0
+              },
+              {
+                "color": "green",
+                "value": 0.25
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value_and_name"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "1 - ((sum by (uri) (increase(http_server_requests_milliseconds_count{job=\"vortex-application-service\", uri=~\"/api/relatorios/(lucro-por-produto|produtos-por-tipo)\", status=~\"5..\"}[7d])) or sum by (uri) (increase(http_server_requests_milliseconds_count{job=\"vortex-application-service\", uri=~\"/api/relatorios/(lucro-por-produto|produtos-por-tipo)\"}[7d])) * 0) / sum by (uri) (increase(http_server_requests_milliseconds_count{job=\"vortex-application-service\", uri=~\"/api/relatorios/(lucro-por-produto|produtos-por-tipo)\"}[7d]))) / 0.005",
+          "legendFormat": "{{uri}}"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Latency SLI, 7 days",
+      "description": "Share of requests under 300 ms (the le=\"300\" bucket); objective 95%.",
+      "gridPos": {
+        "h": 5,
+        "w": 6,
+        "x": 12,
+        "y": 0
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "decimals": 3,
+          "noValue": "no traffic in 7 days",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 0.95
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value_and_name"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "1 - (1 - sum by (uri) (increase(http_server_requests_milliseconds_bucket{job=\"vortex-application-service\", uri=~\"/api/relatorios/(lucro-por-produto|produtos-por-tipo)\", le=~\"300(\\\\.0)?\"}[7d])) / sum by (uri) (increase(http_server_requests_milliseconds_count{job=\"vortex-application-service\", uri=~\"/api/relatorios/(lucro-por-produto|produtos-por-tipo)\"}[7d])))",
+          "legendFormat": "{{uri}}"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "Latency error budget left",
+      "description": "1 - (share over 300 ms / 5%). Below zero, the SLO is broken.",
+      "gridPos": {
+        "h": 5,
+        "w": 6,
+        "x": 18,
+        "y": 0
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "decimals": 1,
+          "noValue": "no traffic in 7 days",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 0
+              },
+              {
+                "color": "green",
+                "value": 0.25
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value_and_name"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "1 - (1 - sum by (uri) (increase(http_server_requests_milliseconds_bucket{job=\"vortex-application-service\", uri=~\"/api/relatorios/(lucro-por-produto|produtos-por-tipo)\", le=~\"300(\\\\.0)?\"}[7d])) / sum by (uri) (increase(http_server_requests_milliseconds_count{job=\"vortex-application-service\", uri=~\"/api/relatorios/(lucro-por-produto|produtos-por-tipo)\"}[7d]))) / 0.05",
+          "legendFormat": "{{uri}}"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "Availability burn rate (1 h and 5 min)",
+      "description": "5xx share over the window divided by the 0.5% budget. The alert fires when both lines pass 14.4.",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 5
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "x",
+          "min": 0,
+          "custom": {
+            "fillOpacity": 0,
+            "showPoints": "never",
+            "thresholdsStyle": {
+              "mode": "dashed"
+            }
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "transparent",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 14.4
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "((sum by (uri) (rate(http_server_requests_milliseconds_count{job=\"vortex-application-service\", uri=~\"/api/relatorios/(lucro-por-produto|produtos-por-tipo)\", status=~\"5..\"}[1h])) or sum by (uri) (rate(http_server_requests_milliseconds_count{job=\"vortex-application-service\", uri=~\"/api/relatorios/(lucro-por-produto|produtos-por-tipo)\"}[1h])) * 0) / sum by (uri) (rate(http_server_requests_milliseconds_count{job=\"vortex-application-service\", uri=~\"/api/relatorios/(lucro-por-produto|produtos-por-tipo)\"}[1h]))) / 0.005",
+          "legendFormat": "1h {{uri}}"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "((sum by (uri) (rate(http_server_requests_milliseconds_count{job=\"vortex-application-service\", uri=~\"/api/relatorios/(lucro-por-produto|produtos-por-tipo)\", status=~\"5..\"}[5m])) or sum by (uri) (rate(http_server_requests_milliseconds_count{job=\"vortex-application-service\", uri=~\"/api/relatorios/(lucro-por-produto|produtos-por-tipo)\"}[5m])) * 0) / sum by (uri) (rate(http_server_requests_milliseconds_count{job=\"vortex-application-service\", uri=~\"/api/relatorios/(lucro-por-produto|produtos-por-tipo)\"}[5m]))) / 0.005",
+          "legendFormat": "5m {{uri}}"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "Latency burn rate (1 h and 5 min)",
+      "description": "Share over 300 ms divided by the 5% budget. The alert fires when both lines pass 14.4.",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 5
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "x",
+          "min": 0,
+          "custom": {
+            "fillOpacity": 0,
+            "showPoints": "never",
+            "thresholdsStyle": {
+              "mode": "dashed"
+            }
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "transparent",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 14.4
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "(1 - sum by (uri) (rate(http_server_requests_milliseconds_bucket{job=\"vortex-application-service\", uri=~\"/api/relatorios/(lucro-por-produto|produtos-por-tipo)\", le=~\"300(\\\\.0)?\"}[1h])) / sum by (uri) (rate(http_server_requests_milliseconds_count{job=\"vortex-application-service\", uri=~\"/api/relatorios/(lucro-por-produto|produtos-por-tipo)\"}[1h]))) / 0.05",
+          "legendFormat": "1h {{uri}}"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "(1 - sum by (uri) (rate(http_server_requests_milliseconds_bucket{job=\"vortex-application-service\", uri=~\"/api/relatorios/(lucro-por-produto|produtos-por-tipo)\", le=~\"300(\\\\.0)?\"}[5m])) / sum by (uri) (rate(http_server_requests_milliseconds_count{job=\"vortex-application-service\", uri=~\"/api/relatorios/(lucro-por-produto|produtos-por-tipo)\"}[5m]))) / 0.05",
+          "legendFormat": "5m {{uri}}"
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "Requests per second on the SLO endpoints",
+      "gridPos": {
+        "h": 7,
+        "w": 24,
+        "x": 0,
+        "y": 13
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "custom": {
+            "fillOpacity": 10,
+            "showPoints": "never"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (uri, status) (rate(http_server_requests_milliseconds_count{job=\"vortex-application-service\", uri=~\"/api/relatorios/(lucro-por-produto|produtos-por-tipo)\"}[5m]))",
+          "legendFormat": "{{status}} {{uri}}"
+        }
+      ]
+    }
+  ]
+}

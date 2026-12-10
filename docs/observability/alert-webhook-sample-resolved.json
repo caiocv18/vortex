@@ -1,0 +1,61 @@
+{
+  "receiver": "turnward-webhook",
+  "status": "resolved",
+  "alerts": [
+    {
+      "status": "resolved",
+      "labels": {
+        "alertname": "Relatórios — burn rate do SLO de latência",
+        "grafana_folder": "Vortex",
+        "service": "vortex-application-service",
+        "severity": "page",
+        "slo": "relatorios-latencia",
+        "uri": "/api/relatorios/lucro-por-produto"
+      },
+      "annotations": {
+        "description": "Mais de 72% das requisições de /api/relatorios/lucro-por-produto passaram de 300 ms na última hora e nos últimos 5 minutos (burn rate acima de 14,4 contra o SLO de 95% abaixo de 300 ms em 7 dias).",
+        "summary": "/api/relatorios/lucro-por-produto gasta o orçamento de latência a 15.13x em 1 h"
+      },
+      "startsAt": "2026-12-10T03:24:50Z",
+      "endsAt": "2026-12-10T03:32:50Z",
+      "generatorURL": "http://localhost:3030/alerting/grafana/vortex-slo-latency-burn/view?orgId=1",
+      "fingerprint": "f7ee0e969cc02842",
+      "silenceURL": "http://localhost:3030/alerting/silence/new?alertmanager=grafana&matcher=__alert_rule_uid__%3Dvortex-slo-latency-burn&matcher=service%3Dvortex-application-service&matcher=severity%3Dpage&matcher=slo%3Drelatorios-latencia&matcher=uri%3D%2Fapi%2Frelatorios%2Flucro-por-produto&orgId=1",
+      "dashboardURL": "http://localhost:3030/d/vortex-slo?from=1796869490000&orgId=1&to=1796873570000",
+      "panelURL": "http://localhost:3030/d/vortex-slo?from=1796869490000&orgId=1&to=1796873570000&viewPanel=6",
+      "ruleUID": "vortex-slo-latency-burn",
+      "values": {
+        "A": 15.13093472017343,
+        "B": 3.14642962962963,
+        "C": 0
+      },
+      "valueString": "[ var='A' labels={uri=/api/relatorios/lucro-por-produto} type='query' value=15.13093472017343 ], [ var='B' labels={uri=/api/relatorios/lucro-por-produto} type='query' value=3.14642962962963 ], [ var='C' labels={uri=/api/relatorios/lucro-por-produto} type='math' value=0 ]",
+      "orgId": 1
+    }
+  ],
+  "groupLabels": {
+    "alertname": "Relatórios — burn rate do SLO de latência",
+    "uri": "/api/relatorios/lucro-por-produto"
+  },
+  "commonLabels": {
+    "alertname": "Relatórios — burn rate do SLO de latência",
+    "grafana_folder": "Vortex",
+    "service": "vortex-application-service",
+    "severity": "page",
+    "slo": "relatorios-latencia",
+    "uri": "/api/relatorios/lucro-por-produto"
+  },
+  "commonAnnotations": {
+    "description": "Mais de 72% das requisições de /api/relatorios/lucro-por-produto passaram de 300 ms na última hora e nos últimos 5 minutos (burn rate acima de 14,4 contra o SLO de 95% abaixo de 300 ms em 7 dias).",
+    "summary": "/api/relatorios/lucro-por-produto gasta o orçamento de latência a 15.13x em 1 h"
+  },
+  "externalURL": "http://localhost:3030/",
+  "appVersion": "13.3.0",
+  "version": "1",
+  "groupKey": "{}:{alertname=\"Relatórios — burn rate do SLO de latência\", uri=\"/api/relatorios/lucro-por-produto\"}",
+  "truncatedAlerts": 0,
+  "orgId": 1,
+  "title": "[RESOLVED] Relatórios — burn rate do SLO de latência /api/relatorios/lucro-por-produto (Vortex vortex-application-service page relatorios-latencia)",
+  "state": "ok",
+  "message": "**Resolved**\n\nValue: A=15.13093472017343, B=3.14642962962963, C=0\nLabels:\n - alertname = Relatórios — burn rate do SLO de latência\n - grafana_folder = Vortex\n - service = vortex-application-service\n - severity = page\n - slo = relatorios-latencia\n - uri = /api/relatorios/lucro-por-produto\nAnnotations:\n - description = Mais de 72% das requisições de /api/relatorios/lucro-por-produto passaram de 300 ms na última hora e nos últimos 5 minutos (burn rate acima de 14,4 contra o SLO de 95% abaixo de 300 ms em 7 dias).\n - summary = /api/relatorios/lucro-por-produto gasta o orçamento de latência a 15.13x em 1 h\nSource: http://localhost:3030/alerting/grafana/vortex-slo-latency-burn/view?orgId=1\nSilence: http://localhost:3030/alerting/silence/new?alertmanager=grafana&matcher=__alert_rule_uid__%3Dvortex-slo-latency-burn&matcher=service%3Dvortex-application-service&matcher=severity%3Dpage&matcher=slo%3Drelatorios-latencia&matcher=uri%3D%2Fapi%2Frelatorios%2Flucro-por-produto&orgId=1\nDashboard: http://localhost:3030/d/vortex-slo?from=1796869490000&orgId=1&to=1796873570000\nPanel: http://localhost:3030/d/vortex-slo?from=1796869490000&orgId=1&to=1796873570000&viewPanel=6\n"
+}
