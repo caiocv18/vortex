@@ -74,6 +74,7 @@ Things to keep in mind when reading them:
 - The k6 thresholds in `load/k6/relatorios.js` stay at 500 ms: they stop a regression in one run, while the SLO is the promise over a week.
 - Until the `GlobalExceptionHandler` answers 400, a call to `/api/relatorios/produtos-por-tipo` without `tipoProdutoId` is a 500 and spends that report's availability budget. An unknown route is outside the SLO (its `uri` is not one of the two).
 - The SLO only covers time with data: the local data goes with `down`, and the cloud only sees the hours the demo runs.
+- Requests from before the buckets existed (Grafana Cloud holds traffic from before 2026-12-10, 00:40 BRT) count in the total but can never land in `le="300"`, so the 7-day latency SLI reads too low until the whole window is newer than the change. Seen on the first import: 17.5% for the profit report. The 1 h and 5 min burn rates are not affected after the first hour.
 
 The `turnward-webhook` contact point posts to `VORTEX_ALERT_WEBHOOK_URL`, by default `http://host.docker.internal:9095/grafana`, an echo on the host reached through `extra_hosts: host-gateway`. To send to Turnward, export the adapter's URL before `up -d`. Check what was provisioned through the API:
 
