@@ -69,7 +69,7 @@ jobs:
   build:
     name: build (${{ matrix.service }})
     needs: package-auth
-    # Pull requests only: proves both Dockerfiles on both platforms, without pushing anything
+    # Pull requests only: proves the three Dockerfiles on both platforms, without pushing anything
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -85,6 +85,9 @@ jobs:
           - service: auth
             context: backend/vortex-authorization-service
             dockerfile: backend/vortex-authorization-service/src/main/docker/Dockerfile.jvm
+          - service: alerting
+            context: backend/vortex-alerting-service
+            dockerfile: backend/vortex-alerting-service/Dockerfile
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -117,7 +120,7 @@ jobs:
     if: github.ref == 'refs/heads/master' || (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v'))
     runs-on: ubuntu-24.04
     timeout-minutes: 30
-    # No build code runs on this host: the app's Maven runs inside a BuildKit container, which sees
+    # No build code runs on this host: the app's and the alerting service's Maven run inside a BuildKit container, which sees
     # neither the token nor the registry login, and the auth app arrives prebuilt from package-auth
     permissions:
       contents: read
@@ -136,11 +139,17 @@ jobs:
             context: backend/vortex-authorization-service
             dockerfile: backend/vortex-authorization-service/src/main/docker/Dockerfile.jvm
             description: Vortex sign-up, sign-in and token service (Quarkus)
+          - service: alerting
+            image: vortex-alerting-service
+            context: backend/vortex-alerting-service
+            dockerfile: backend/vortex-alerting-service/Dockerfile
+            description: Vortex stock alert service (Kotlin, Spring Boot)
     outputs:
       # A matrix job has a single set of outputs, so each leg fills only its own name; smoke-arm64 and
       # scan fail loudly if a digest comes through empty
       digest-app: ${{ matrix.service == 'app' && steps.build.outputs.digest || '' }}
       digest-auth: ${{ matrix.service == 'auth' && steps.build.outputs.digest || '' }}
+      digest-alerting: ${{ matrix.service == 'alerting' && steps.build.outputs.digest || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -260,6 +269,9 @@ jobs:
           - service: auth
             image: vortex-authorization-service
             digest: ${{ needs.publish.outputs.digest-auth }}
+          - service: alerting
+            image: vortex-alerting-service
+            digest: ${{ needs.publish.outputs.digest-alerting }}
     env:
       TRIVY_VERSION: 0.76.2
       # SHA-256 of trivy_0.76.2_Linux-64bit.tar.gz, checked against its cosign bundle (command in ADR 0004)
@@ -325,7 +337,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        service: [app, auth]
+        service: [app, auth, alerting]
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
