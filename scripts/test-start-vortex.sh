@@ -355,8 +355,19 @@ alerting_off() { ! alerting_on "$@"; }
 check "dev com kafka e backend: sobe" alerting_on true dev kafka
 check "dev sem mensageria: não sobe (o modo leve fica nos ~650 MB)" alerting_off true dev none
 check "dev com rabbitmq: não sobe (o serviço só consome Kafka)" alerting_off true dev rabbitmq
-check "prd: não sobe (sem imagem ainda)" alerting_off true prd kafka
+check "prd: não sobe (a stack prd não tem o serviço)" alerting_off true prd kafka
 check "-c frontend: não sobe" alerting_off false dev kafka
+alerting_env=$(
+    build_backend_if_needed() { :; }
+    alerting_boot_jar() { echo "target/alerting-0.1.1.jar"; }
+    ensure_port_free() { :; }
+    launch_leve_jvm() { printf '%s\n' "${LAUNCH_ENV[@]}"; }
+    print_color() { :; }
+    RUN_MODE=dev JWT_ISSUER="emissor-x" start_alerting_backend
+)
+check "a JVM de alertas recebe a chave pública do auth" \
+    grep -qxF "AUTH_JWT_PUBLIC_KEY_LOCATION=$ROOT/backend/vortex-authorization-service/src/main/resources/jwt/publicKey.pem" <<< "$alerting_env"
+check "...e o emissor do auth" grep -qxF "AUTH_JWT_ISSUER=emissor-x" <<< "$alerting_env"
 
 echo ""
 echo "Resultado: $PASS ok, $FAIL falha(s)"

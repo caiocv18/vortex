@@ -19,6 +19,19 @@ While the authorization service is unreachable, `AuthServiceClient` falls back t
 - `/health` is public. `/api/test/**` and Swagger (`/swagger-ui`, `/v3/api-docs`) stay outside this matrix and are open without a token in every profile except `cloud`. The H2 console is open without a token only where it is switched on (`dev` and `dev,leve` on H2); `prd` and any composition with `postgres` switch it off.
 - In `cloud` none of them is even registered, and the security chain still denies them, together with any other path outside `/api/**` and `/health`: `401` without a token, and `401` or `403` with one, never `2xx`. `CloudProfileSecurityIntegrationTest` proves `cloud`, and `DevProfileOpenEndpointsIntegrationTest` proves `dev`.
 
+## Alerting service
+
+The alerting service (Kotlin, port 8082) checks the same token the same way: `ValidadorTokenAuth` calls `validate-token`, and only when that call fails (connection, timeout, an error status or an unreadable body) it falls back to `VerificadorTokenLocal`, which checks RS256, issuer, expiration, `email`, `type` and `active` with the authorization service's public key. A `valid: false` answer is final. Unlike the application service there is no circuit breaker or retry: each request pays at most the 3-second timeouts while the authorization service hangs. The annotations are `@PodeLer` and `@PodeEscrever`, with the same role lists as `@CanRead` and `@CanWrite`.
+
+| Endpoint | VIEWER | USER | MANAGER | ADMIN |
+|---|:---:|:---:|:---:|:---:|
+| `GET /api/regras`, `/api/regras/{produtoId}`, `GET /api/alertas` | yes | yes | yes | yes |
+| `PUT`, `DELETE /api/regras/{produtoId}`, `PATCH /api/alertas/{id}/reconhecimento` | no | yes | yes | yes |
+
+- No token, a token the authorization service rejects, or a header without `Bearer`: `401`. A user with no role: `403`.
+- `/actuator/health` is public; every other path outside `/api/**` is denied (`401` without a token, `403` with one), in every profile.
+- `AutorizacaoIntegrationTest` holds this matrix: it fails on an `/api` handler without `@PreAuthorize`, on a route missing from the matrix, and on any role that passes or is refused against it, over the real security chain.
+
 ## Decisions
 
 - **Roles are listed explicitly, with no `RoleHierarchy`.** A hierarchy (ADMIN > MANAGER > USER > VIEWER) would let ADMIN approve purchase orders, which the matrix keeps for MANAGER: the agent proposes, a manager approves.

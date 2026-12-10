@@ -36,6 +36,7 @@ flowchart LR
     broker -->|listeners do mesmo serviço| app
     broker -->|vortex.movimento.estoque<br/>só Kafka, grupo próprio| alerting
     alerting -->|JPA, Flyway| alertdb
+    alerting -->|validate-token a cada requisição;<br/>chave pública no fallback| auth
     auth -->|eventos de usuário<br/>perfil kafka ou rabbitmq| broker
     auth --> mail
     app -.->|OTLP| otelcol
@@ -69,7 +70,7 @@ flowchart LR
 | App de estoque | `frontend/vortex-application-service` | Cliente gerado de `docs/application/openapi-backend.json`; o nginx repassa `/api/` ao serviço de aplicação |
 | Serviço de aplicação | `backend/vortex-application-service` | `MessageBrokerService` tem uma implementação por broker; o banco sai da tabela de perfis do [README](../../README.pt-BR.md#arquitetura) |
 | Serviço de autorização | `backend/vortex-authorization-service` | Emite JWT assinado com RSA; publica `vortex-user-events` (Kafka) ou `vortex.user.events` (RabbitMQ) |
-| Serviço de alertas | `backend/vortex-alerting-service` | Kotlin. Consome os movimentos, aplica uma regra de estoque mínimo por produto e grava um alerta quando um movimento a atravessa; o launcher só o sobe com `-m kafka` ([ADR 0013](../adr/0013-stock-alerts-in-a-kotlin-service.md)) |
+| Serviço de alertas | `backend/vortex-alerting-service` | Kotlin. Consome os movimentos, aplica uma regra de estoque mínimo por produto e grava um alerta quando um movimento a atravessa; a `/api` dele aceita o JWT do serviço de autorização como o serviço de aplicação; imagem no GHCR; o launcher só o sobe com `-m kafka` ([ADR 0013](../adr/0013-stock-alerts-in-a-kotlin-service.md)) |
 | Pipeline de dados | `data/pipeline` | Lê exportações NDJSON dos eventos, pseudonimiza e grava um arquivo por tabela (execução local; o `bigquery_sandbox` carrega) ou, como job do Dataflow, acrescenta no BigQuery |
 | Agregado Spark | `data/spark` | Batch do Serverless for Apache Spark (runtime 4.0) que lê `curated_movements` sem o pseudônimo do usuário e acrescenta movimentos por dia, produto e tipo em `vortex_spark` |
 | otelcol | `infra/docker/docker-compose.observabilidade.yml`, `infra/observability/` | OpenTelemetry Collector na 4317 e na 4318: repassa ao otel-lgtm e, com o override, ao Grafana Cloud ([ADR 0012](../adr/0012-opentelemetry-collector-in-front-with-grafana-cloud-on-demand.md)) |

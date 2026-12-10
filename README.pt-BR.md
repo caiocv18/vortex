@@ -126,14 +126,15 @@ Use o app por um instante e abra o Grafana em http://localhost:3030: Explore →
 
 ## Imagens de contêiner
 
-Os pushes no `master` publicam os dois backends no GitHub Container Registry, para `linux/amd64` e `linux/arm64` ([ADR 0004](docs/adr/0004-multi-arch-images-on-ghcr.md)):
+Os pushes no `master` publicam os três backends no GitHub Container Registry, para `linux/amd64` e `linux/arm64` ([ADR 0004](docs/adr/0004-multi-arch-images-on-ghcr.md)):
 
 | Imagem | Serviço | Porta |
 |---|---|---|
 | `ghcr.io/caiocv18/vortex-application-service` | API de estoque em Spring Boot | 8080 |
 | `ghcr.io/caiocv18/vortex-authorization-service` | Cadastro, login e tokens em Quarkus | 8081 |
+| `ghcr.io/caiocv18/vortex-alerting-service` | Alertas de estoque em Kotlin | 8082 |
 
-A `edge` acompanha o `master` e é reconstruída toda semana, para trazer as correções da JRE e do Alpine; `sha-<commit>` marca cada push que ganha execução própria, e cada release acrescenta `X.Y.Z`, `X.Y` e `latest`. As duas imagens rodam com um usuário sem privilégios. Depois de cada publicação, a imagem arm64 do serviço de aplicação precisa responder no `/health` num runner arm64, e o Trivy reporta na aba Security do repositório os achados CRITICAL e HIGH que já têm correção, na variante arm64 das duas imagens.
+A `edge` acompanha o `master` e é reconstruída toda semana, para trazer as correções da JRE e do Alpine; `sha-<commit>` marca cada push que ganha execução própria, e cada release acrescenta `X.Y.Z`, `X.Y` e `latest`. Todas as imagens rodam com um usuário sem privilégios. Depois de cada publicação, a imagem arm64 do serviço de aplicação precisa responder no `/health` num runner arm64, e o Trivy reporta na aba Security do repositório os achados CRITICAL e HIGH que já têm correção, na variante arm64 de cada imagem.
 
 O serviço de aplicação roda sozinho, em H2:
 
@@ -143,6 +144,13 @@ curl http://localhost:8080/health
 ```
 
 O serviço de autorização precisa do PostgreSQL e do par de chaves do JWT. A imagem não leva nenhum dos dois, então cada implantação os fornece em tempo de execução.
+
+O serviço de alertas sobe sozinho, em H2 e com o Kafka desligado. A API dele aceita os tokens do serviço de autorização: chama o `AUTH_SERVICE_URL` (padrão `http://localhost:8081`) e, enquanto esse serviço está fora, confere o token com a chave pública em `AUTH_JWT_PUBLIC_KEY_LOCATION`, montada em tempo de execução:
+
+```bash
+docker run --rm -p 8082:8082 ghcr.io/caiocv18/vortex-alerting-service:edge
+curl http://localhost:8082/actuator/health
+```
 
 ## Pipeline de dados
 

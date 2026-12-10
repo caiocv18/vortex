@@ -128,14 +128,15 @@ Use the app for a moment, then open Grafana at http://localhost:3030: Explore â†
 
 ## Container images
 
-Pushes to `master` publish both backends to the GitHub Container Registry, for `linux/amd64` and `linux/arm64` ([ADR 0004](docs/adr/0004-multi-arch-images-on-ghcr.md)):
+Pushes to `master` publish the three backends to the GitHub Container Registry, for `linux/amd64` and `linux/arm64` ([ADR 0004](docs/adr/0004-multi-arch-images-on-ghcr.md)):
 
 | Image | Service | Port |
 |---|---|---|
 | `ghcr.io/caiocv18/vortex-application-service` | Spring Boot inventory API | 8080 |
 | `ghcr.io/caiocv18/vortex-authorization-service` | Quarkus sign-up, sign-in and tokens | 8081 |
+| `ghcr.io/caiocv18/vortex-alerting-service` | Kotlin stock alerts | 8082 |
 
-`edge` follows `master` and is rebuilt every week to pick up JRE and Alpine fixes, `sha-<commit>` marks each push that gets its own run, and each release adds `X.Y.Z`, `X.Y` and `latest`. Both images run as a non-root user. After each publish, the arm64 application image must answer `/health` on an arm64 runner, and Trivy reports the CRITICAL and HIGH findings that already have a fix, on the arm64 variant of both images, to the repository's Security tab.
+`edge` follows `master` and is rebuilt every week to pick up JRE and Alpine fixes, `sha-<commit>` marks each push that gets its own run, and each release adds `X.Y.Z`, `X.Y` and `latest`. Every image runs as a non-root user. After each publish, the arm64 application image must answer `/health` on an arm64 runner, and Trivy reports the CRITICAL and HIGH findings that already have a fix, on the arm64 variant of each image, to the repository's Security tab.
 
 The application service runs alone on H2:
 
@@ -145,6 +146,13 @@ curl http://localhost:8080/health
 ```
 
 The authorization service needs PostgreSQL and its JWT key pair. The image carries neither, so each deployment supplies them at runtime.
+
+The alerting service starts alone on H2 with Kafka off. Its API takes the authorization service's tokens: it calls `AUTH_SERVICE_URL` (default `http://localhost:8081`) and, while that service is down, checks the token with the public key at `AUTH_JWT_PUBLIC_KEY_LOCATION`, mounted at runtime:
+
+```bash
+docker run --rm -p 8082:8082 ghcr.io/caiocv18/vortex-alerting-service:edge
+curl http://localhost:8082/actuator/health
+```
 
 ## Data pipeline
 

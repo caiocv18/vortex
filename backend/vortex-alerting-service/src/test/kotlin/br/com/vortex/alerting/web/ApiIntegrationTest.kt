@@ -5,24 +5,34 @@ import br.com.vortex.alerting.domain.AlertaEstoqueRepository
 import br.com.vortex.alerting.domain.NivelAlerta
 import br.com.vortex.alerting.domain.RegraEstoqueMinimoRepository
 import br.com.vortex.alerting.evento.MovimentoEstoqueListener
+import br.com.vortex.alerting.seguranca.TokensDeTeste
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.context.ApplicationContext
+import org.springframework.context.annotation.Import
+import org.springframework.http.HttpHeaders
 import org.springframework.http.MediaType
+import org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.delete
 import org.springframework.test.web.servlet.get
 import org.springframework.test.web.servlet.patch
 import org.springframework.test.web.servlet.put
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+import org.springframework.test.web.servlet.setup.DefaultMockMvcBuilder
 import org.springframework.test.web.servlet.setup.MockMvcBuilders
 import org.springframework.web.context.WebApplicationContext
 import java.time.Instant
 import kotlin.test.assertTrue
 
-/** The REST API against the real H2 schema that Flyway creates; Kafka stays off (the default). */
+/**
+ * The REST API against the real H2 schema that Flyway creates; Kafka stays off (the default). Every request goes
+ * through the security chain with an ADMIN token ([AutorizacaoIntegrationTest] covers the other roles).
+ */
 @SpringBootTest
+@Import(TokensDeTeste::class)
 class ApiIntegrationTest
     @Autowired
     constructor(
@@ -34,7 +44,13 @@ class ApiIntegrationTest
 
         @BeforeEach
         fun setUp() {
-            mvc = MockMvcBuilders.webAppContextSetup(context).build()
+            mvc =
+                MockMvcBuilders
+                    .webAppContextSetup(context)
+                    .apply<DefaultMockMvcBuilder>(springSecurity())
+                    .defaultRequest<DefaultMockMvcBuilder>(
+                        MockMvcRequestBuilders.get("/").header(HttpHeaders.AUTHORIZATION, "Bearer admin"),
+                    ).build()
             alertas.deleteAll()
             regras.deleteAll()
         }

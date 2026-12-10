@@ -82,6 +82,28 @@ Facts that shaped the decision, as of 2026-12-08:
 - Two languages in the backends now: a Kotlin bump follows the parent, and `kotlin.jvm.target` must move
   with it.
 
+## Amendment (2026-12-10): the API takes the auth service's token, and the image is on GHCR
+
+- **Authentication as in the application service.** `/api/regras` and `/api/alertas` need the authorization
+  service's access token. `ValidadorTokenAuth` calls `POST /api/auth/validate-token`, so a logout, a deactivated
+  user or a role change applies on the next request; when the call fails it checks the token locally with the
+  RS256 public key (`auth.jwt.public-key-location`, `AUTH_JWT_PUBLIC_KEY_LOCATION`), and with no key every token
+  is refused. Reads are open to VIEWER, USER, MANAGER and ADMIN, writes (define or remove a rule, acknowledge an
+  alert) to USER, MANAGER and ADMIN: the same lists as the application service, with no role hierarchy
+  (ADR 0002). The matrix is in `docs/security/roles.md`.
+- **Alternative considered:** a local-only check through Spring's resource server, with no call to the
+  authorization service. Less code and no network dependency, but a logout or a role change would only apply
+  when the token expires (15 minutes). Rejected for the same semantics as the application service.
+- **No circuit breaker.** The local fallback stands in for resilience4j: a refused connection fails at once,
+  and a hung authorization service costs at most the 3-second timeouts per request.
+- **Image:** `images.yml` builds `backend/vortex-alerting-service/Dockerfile` on pull requests and publishes
+  `ghcr.io/caiocv18/vortex-alerting-service` from `master` and release tags, for `linux/amd64` and
+  `linux/arm64`, scanned by Trivy (category `trivy-alerting`), as ADR 0004 does for the other two. Maven runs
+  inside BuildKit, so no build code runs on the host that holds the `packages: write` token. Like the other
+  packages, it is public from the first publish and cannot become private again.
+- **Required check:** `alerting-service` was already in the master ruleset's required checks when this
+  amendment was written.
+
 ## References
 
 - `backend/vortex-alerting-service/` (code, `pom.xml`, `Dockerfile`)
