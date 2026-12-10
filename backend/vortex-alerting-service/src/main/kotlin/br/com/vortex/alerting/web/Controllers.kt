@@ -1,6 +1,8 @@
 package br.com.vortex.alerting.web
 
 import br.com.vortex.alerting.domain.StatusAlerta
+import br.com.vortex.alerting.seguranca.PodeEscrever
+import br.com.vortex.alerting.seguranca.PodeLer
 import br.com.vortex.alerting.servico.AlertaNaoEncontradoException
 import br.com.vortex.alerting.servico.AlertaService
 import br.com.vortex.alerting.servico.RegraNaoEncontradaException
@@ -23,13 +25,16 @@ import org.springframework.web.bind.annotation.RestControllerAdvice
 
 @RestController
 @RequestMapping("/api/regras")
+@PodeEscrever
 class RegraController(
     private val regraService: RegraService,
 ) {
     @GetMapping
+    @PodeLer
     fun listar(): List<RegraResponse> = regraService.listar().map { it.paraResponse() }
 
     @GetMapping("/{produtoId}")
+    @PodeLer
     fun buscar(
         @PathVariable produtoId: Long,
     ): RegraResponse = regraService.buscar(produtoId).paraResponse()
@@ -49,10 +54,12 @@ class RegraController(
 
 @RestController
 @RequestMapping("/api/alertas")
+@PodeEscrever
 class AlertaController(
     private val alertaService: AlertaService,
 ) {
     @GetMapping
+    @PodeLer
     fun listar(
         @RequestParam(required = false) status: StatusAlerta?,
     ): List<AlertaResponse> = alertaService.listar(status).map { it.paraResponse() }

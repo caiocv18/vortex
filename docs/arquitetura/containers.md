@@ -36,6 +36,7 @@ flowchart LR
     broker -->|listeners of the same service| app
     broker -->|vortex.movimento.estoque<br/>Kafka only, own group| alerting
     alerting -->|JPA, Flyway| alertdb
+    alerting -->|validate-token per request;<br/>public key as fallback| auth
     auth -->|user events<br/>kafka or rabbitmq profile| broker
     auth --> mail
     app -.->|OTLP| otelcol
@@ -69,7 +70,7 @@ flowchart LR
 | Inventory app | `frontend/vortex-application-service` | Client generated from `docs/application/openapi-backend.json`; nginx proxies `/api/` to the application service |
 | Application service | `backend/vortex-application-service` | `MessageBrokerService` has one implementation per broker; the database comes from the profile table in the [README](../../README.md#architecture) |
 | Authorization service | `backend/vortex-authorization-service` | Issues RSA-signed JWTs; publishes `vortex-user-events` (Kafka) or `vortex.user.events` (RabbitMQ) |
-| Alerting service | `backend/vortex-alerting-service` | Kotlin. Consumes the movements, applies a minimum stock rule per product and stores an alert when a movement crosses it; started by the launcher only with `-m kafka` ([ADR 0013](../adr/0013-stock-alerts-in-a-kotlin-service.md)) |
+| Alerting service | `backend/vortex-alerting-service` | Kotlin. Consumes the movements, applies a minimum stock rule per product and stores an alert when a movement crosses it; its `/api` takes the authorization service's JWT like the application service; image on GHCR; started by the launcher only with `-m kafka` ([ADR 0013](../adr/0013-stock-alerts-in-a-kotlin-service.md)) |
 | Data pipeline | `data/pipeline` | Reads NDJSON exports of the events, pseudonymizes, writes one file per table (local run; `bigquery_sandbox` loads them) or, as a Dataflow job, appends to BigQuery |
 | Spark aggregate | `data/spark` | A Serverless for Apache Spark batch (runtime 4.0) that reads `curated_movements` without the user pseudonym and appends movements per day, product and type to `vortex_spark` |
 | otelcol | `infra/docker/docker-compose.observabilidade.yml`, `infra/observability/` | OpenTelemetry Collector on 4317 and 4318: forwards to otel-lgtm and, with the override, to Grafana Cloud ([ADR 0012](../adr/0012-opentelemetry-collector-in-front-with-grafana-cloud-on-demand.md)) |

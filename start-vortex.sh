@@ -1717,7 +1717,7 @@ app_messaging_env() {
     esac
 }
 
-# Chave pública do serviço de autorização para o backend principal (leve e dev): com o auth fora,
+# Chave pública do serviço de autorização para o backend principal e o de alertas (leve e dev): com o auth fora,
 # o fallback do AuthServiceClient confere a assinatura RS256, o emissor e a validade do token com
 # ela (auth.jwt.public-key-location). O emissor é o JWT_ISSUER do auth, que herda o ambiente.
 APP_AUTH_ENV=()
@@ -2161,7 +2161,10 @@ start_alerting_backend() {
     fi
     ensure_port_free 8082 "Serviço de alertas" || return 1
     [[ "$RUN_MODE" == "leve" ]] && profiles="leve,kafka"
-    LAUNCH_ENV=(KAFKA_ENABLED=true KAFKA_BOOTSTRAP_SERVERS=localhost:9092)
+    # A API (/api/regras, /api/alertas) aceita o token do auth como o backend principal: validate-token e,
+    # com o auth fora, a chave pública e o emissor do APP_AUTH_ENV
+    app_auth_env
+    LAUNCH_ENV=(KAFKA_ENABLED=true KAFKA_BOOTSTRAP_SERVERS=localhost:9092 "${APP_AUTH_ENV[@]}")
     LAUNCH_ARGS=(-jar "target/$(basename "$jar")" "--spring.profiles.active=$profiles")
     launch_leve_jvm "alerting-backend" "Serviço de alertas (perfis $profiles)" "$ALERTING_BACKEND_DIR" \
         "target/sem-cache-aot" "http://localhost:8082/actuator/health" "$ALERTING_JVM_FLAGS"
