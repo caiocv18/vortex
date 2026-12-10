@@ -12,7 +12,7 @@
 # 401 from the gateway. The Compose override therefore requires all three (":?") before it starts anything.
 
 extensions:
-  basicauth/grafana-cloud:
+  basic_auth/grafana-cloud:
     client_auth:
       username: ${env:GRAFANA_CLOUD_INSTANCE_ID}
       password: ${env:GRAFANA_CLOUD_API_TOKEN}
@@ -22,7 +22,7 @@ exporters:
   otlp_http/grafana-cloud:
     endpoint: ${env:GRAFANA_CLOUD_OTLP_ENDPOINT}
     auth:
-      authenticator: basicauth/grafana-cloud
+      authenticator: basic_auth/grafana-cloud
     # A cloud outage must not hold the local pipeline. Each exporter has its own queue, but every queue lives
     # in the heap that memory_limiter watches (soft limit 150 MiB): a queue counted in requests would hold up
     # to 1000 batches of 8192 items for 5 minutes of retries and trip the limiter, which then refuses data for
@@ -37,7 +37,7 @@ exporters:
       max_elapsed_time: 300s
 
 service:
-  extensions: [health_check, basicauth/grafana-cloud]
+  extensions: [health_check, basic_auth/grafana-cloud]
   pipelines:
     traces:
       exporters: [otlp_http/lgtm, otlp_http/grafana-cloud]

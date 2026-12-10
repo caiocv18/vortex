@@ -41,6 +41,12 @@ Facts that shaped this decision, as of 2026-12-07:
 - Turning the cloud on needs only the three values in `infra/observability/.env` and the override; turning it off is the same `up -d` without the override.
 - Active series in Grafana Cloud are not measured yet; they will be, once the stack exists, against the free tier's limits. Locally the two services made 469 series in Prometheus.
 
+## Amendment (2026-12-09): the stack exists, and the active series are measured
+
+- The stack was created on the free tier (a new account starts on a 14-day trial), in `sa-east-1`. Its token lives in the 1Password vault Dev as `grafana-cloud - token otlp vortex`; the token made by the stack's OpenTelemetry setup also carries `profiles:write`, `fleet-management:read` and `stacks:read` and has no expiry.
+- Measured with the light mode and the traffic of `data/scripts/seed-api.sh` plus 60 authenticated reads: both exporters sent the same 1029 spans, 1091 metric points and 48 log records, none failed. Grafana Cloud held 576 active series (363 for the application service, 213 for the authorization service), against 475 in the local Prometheus for the same traffic; the cloud adds `target_info` and resource attributes as labels. Under 6% of the free tier's 10k, so the collector drops nothing.
+- Collector 0.166 logs `"basicauth" alias is deprecated; use "basic_auth" instead`, so the extension is now `basic_auth/grafana-cloud`. The extension's code and documentation keep the `basicauthextension` name.
+
 ## References
 
 - OpenTelemetry Collector, *Configuration*: https://opentelemetry.io/docs/collector/configuration/

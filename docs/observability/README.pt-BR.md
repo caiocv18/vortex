@@ -22,7 +22,7 @@ flowchart LR
 |---|---|
 | `infra/docker/docker-compose.observabilidade.yml` | `otel-lgtm` (Grafana na 3030) e `otelcol` (OTLP na 4317 e na 4318, métricas próprias na 8888, health na 13133), tudo no loopback |
 | `infra/observability/otelcol.yaml` | O collector sozinho: receiver `otlp`, `memory_limiter` e `batch`, exporter para o `otel-lgtm` |
-| `infra/observability/otelcol.grafana-cloud.yaml` | Mesclado por cima: `basicauth` e o exporter do Grafana Cloud em todo pipeline |
+| `infra/observability/otelcol.grafana-cloud.yaml` | Mesclado por cima: `basic_auth` e o exporter do Grafana Cloud em todo pipeline |
 | `infra/docker/docker-compose.observabilidade.grafana-cloud.yml` | Carrega o segundo arquivo e passa as três variáveis, sem subir se alguma estiver vazia |
 | `infra/observability/.env.example` | Os nomes das três variáveis, vazios; copie para `.env` (ignorado pelo git) |
 
@@ -51,9 +51,9 @@ Pare com `docker compose -f infra/docker/docker-compose.observabilidade.yml down
 
 Nada aqui cria a conta nem o token: quem é dono da conta faz os dois, uma vez.
 
-1. No Grafana Cloud, crie um stack (o plano gratuito basta). Na página do stack, o bloco **OpenTelemetry** → **Configure** mostra o endpoint OTLP (`https://otlp-gateway-<região>.grafana.net/otlp`) e o instance ID.
-2. Na mesma página, gere um token de access policy com `metrics:write`, `logs:write` e `traces:write`, e nada além disso.
-3. Guarde o endpoint, o instance ID e o token num item só do cofre **Dev** do 1Password.
+1. No Grafana Cloud, crie um stack (o plano gratuito basta; a conta nova começa num trial de 14 dias e volta ao gratuito). No stack, o **OpenTelemetry setup** do guia de primeiros passos → **View connection details** mostra o endpoint OTLP (`https://otlp-gateway-<região>.grafana.net/otlp`) e o instance ID, o número antes dos dois-pontos no exemplo `Authorization=Basic base64(<instance id>:<token>)`.
+2. Na mesma página, **Create a new token**. Esse token também leva `profiles:write`, `fleet-management:read` e `stacks:read` e não expira; para só `metrics:write`, `logs:write` e `traces:write`, crie a access policy em **Administration → Users and access → Cloud access policies**.
+3. Guarde o endpoint, o instance ID e o token num item só do cofre **Dev** do 1Password: `grafana-cloud - token otlp vortex`, com o instance ID em `username`, o token em `credential` e o endpoint em `hostname`.
 4. Copie o modelo e preencha os três valores a partir desse item:
 
    ```bash
@@ -70,6 +70,8 @@ Nada aqui cria a conta nem o token: quem é dono da conta faz os dois, uma vez.
    Com qualquer valor vazio, o Compose para antes de criar container e diz qual variável falta.
 6. Confira os dois destinos nos contadores do collector: `otelcol_exporter_sent_*{exporter="otlp_http/grafana-cloud"}` tem de crescer ao lado do `otlp_http/lgtm`, sem `otelcol_exporter_send_failed_*` do exporter da nuvem (um 401 ali é instance ID ou token errado). Depois abra o Grafana do stack: o Explore mostra os mesmos dois serviços.
 7. Meça as séries ativas: no stack, **Administration → Cost management → Usage** (ou a métrica `grafanacloud_instance_active_series` da fonte de dados de uso) para as métricas, e o volume ingerido de logs e traces, contra os limites do plano gratuito. Localmente os dois serviços geraram umas 470 séries (acima); se a contagem na nuvem passar do limite, descarte métricas no collector antes de saírem, não nos serviços.
+
+Medido em 09/12/2026 (stack em `sa-east-1`, modo leve, três cadastros com uma ENTRADA e uma SAIDA cada pelo `data/scripts/seed-api.sh`, depois 60 leituras autenticadas): os dois exporters enviaram os mesmos 1029 spans, 1091 pontos de métrica e 48 registros de log, sem nenhum `send_failed`. No Explore do stack, `count by (job) ({job=~"vortex.*"})` deu 363 séries do serviço de aplicação e 213 do de autorização (576 no total, contra 475 no Prometheus local para o mesmo tráfego: a nuvem soma o `target_info` e os atributos de recurso como rótulos), o Loki contou 31 e 17 linhas de log, que somam os 48 do collector, e o Tempo guardou traces dos dois serviços. Fica abaixo de 6% das 10 mil séries ativas do plano gratuito, então nada é descartado.
 
 Para voltar ao só-local, rode o `up -d` simples (sem o override): o Compose recria o `otelcol` com a config base e as variáveis saem do container.
 
