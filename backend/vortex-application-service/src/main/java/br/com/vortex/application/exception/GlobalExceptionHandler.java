@@ -37,6 +37,15 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class GlobalExceptionHandler {
 
+    /** Mensagens das recusas 4xx do Spring MVC; um status fora daqui leva a genérica com o código. */
+    private static final Map<Integer, String> CLIENT_ERROR_MESSAGES = Map.of(
+            400, "Requisição inválida",
+            404, "Recurso não encontrado",
+            405, "Método HTTP não suportado por este recurso",
+            406, "Formato de resposta não aceito",
+            413, "Requisição grande demais",
+            415, "Tipo de conteúdo não suportado");
+
     private final Environment environment;
 
     /**
@@ -227,18 +236,18 @@ public class GlobalExceptionHandler {
      * As exceções do Spring MVC que já sabem o próprio status 4xx ({@code NoResourceFoundException} num caminho
      * sem handler, {@code HttpRequestMethodNotSupportedException}, {@code HttpMediaTypeNotSupportedException},
      * {@code MissingServletRequestParameterException}...) saem com esse status e os cabeçalhos dele ({@code Allow}
-     * no 405), e não como 500. O {@code errorCode} é o nome do status. As de status 5xx seguem o caminho do 500.
+     * no 405), e não como 500. O {@code errorCode} é o nome do status e a mensagem é fixa, em português: o
+     * detalhe do Spring vem em inglês e repete o caminho pedido. As de status 5xx seguem o caminho do 500.
      */
     private static ResponseEntity<ErrorDetails> clientErrorFromFramework(ErrorResponse errorResponse,
                                                                          WebRequest webRequest) {
         HttpStatusCode status = errorResponse.getStatusCode();
         HttpStatus knownStatus = HttpStatus.resolve(status.value());
         String errorCode = knownStatus != null ? knownStatus.name() : "HTTP_" + status.value();
-        String detail = errorResponse.getBody().getDetail();
 
         ErrorDetails errorDetails = new ErrorDetails(
                 LocalDateTime.now(BusinessTime.ZONE),
-                detail != null ? detail : errorCode,
+                CLIENT_ERROR_MESSAGES.getOrDefault(status.value(), "Requisição inválida (HTTP " + status.value() + ")"),
                 webRequest.getDescription(false),
                 errorCode);
 

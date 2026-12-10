@@ -58,6 +58,7 @@ class FrameworkErrorStatusIntegrationTest {
 
         assertEquals(HttpStatus.NOT_FOUND, response.getStatusCode(), path);
         assertEquals("NOT_FOUND", response.getBody().get("errorCode"));
+        assertEquals("Recurso não encontrado", response.getBody().get("message"));
     }
 
     @Test

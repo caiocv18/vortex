@@ -152,6 +152,7 @@ class GlobalExceptionHandlerTest {
         assertEquals(HttpStatus.NOT_FOUND, response.getStatusCode());
         assertNotNull(response.getBody());
         assertEquals("NOT_FOUND", response.getBody().getErrorCode());
+        assertEquals("Recurso não encontrado", response.getBody().getMessage());
         assertNull(response.getBody().getErrorId());
     }
 
@@ -165,6 +166,7 @@ class GlobalExceptionHandlerTest {
         assertEquals("GET", response.getHeaders().getFirst(HttpHeaders.ALLOW));
         assertNotNull(response.getBody());
         assertEquals("METHOD_NOT_ALLOWED", response.getBody().getErrorCode());
+        assertEquals("Método HTTP não suportado por este recurso", response.getBody().getMessage());
     }
 
     @Test
@@ -175,7 +177,7 @@ class GlobalExceptionHandlerTest {
         assertEquals(499, response.getStatusCode().value());
         assertNotNull(response.getBody());
         assertEquals("HTTP_499", response.getBody().getErrorCode());
-        assertEquals("HTTP_499", response.getBody().getMessage());
+        assertEquals("Requisição inválida (HTTP 499)", response.getBody().getMessage());
     }
 
     @Test
