@@ -97,9 +97,9 @@ models:
   - name: vendas_semanais
     description: >
       Weekly sales per product on the shifted calendar (weeks start on Monday): units sold and returned,
-      gross revenue and invoices, with the product's type and supplier price. Read by the load through the
-      API, the weekly forecast and the batch anomaly detection; checked by the Soda contract
-      data/soda/checks.yml after every build.
+      gross revenue and invoices, with the product's type and supplier price. Read by the
+      weekly forecast and the batch anomaly detection; checked by the Soda contract data/soda/checks.yml
+      after every build.
     columns:
       - name: venda_semanal_id
         description: produto_id and semana_inicio joined by a pipe, the key of the row.

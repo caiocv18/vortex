@@ -63,6 +63,7 @@ jobs:
             data/pipeline/uv.lock
             data/kill-switch/uv.lock
             data/spark/uv.lock
+            data/common/uv.lock
       - name: Install dependencies
         # --locked fails when pyproject.toml changed without `uv lock`: the lockfile is the contract.
         # No --no-build: google-apitools (pulled by apache-beam[gcp]) ships only an sdist, and the
@@ -117,3 +118,16 @@ jobs:
         # Spark 4.2 runs on Java 17, 21 or 25; the runner image has 25 preinstalled (JAVA_HOME_25_X64, a
         # variable of the machine, not of the env context), the Java of runtime 4.0
         run: JAVA_HOME="$JAVA_HOME_25_X64" uv run --no-sync pytest
+      # The Vortex API client and the load of the DAG retail_carga (data/common): its own uv project
+      - name: Common dependencies
+        working-directory: data/common
+        # Every dependency of this lock ships a wheel; only the project itself is built, by uv_build
+        run: uv sync --locked --no-build --no-install-project
+      - name: Common lint
+        working-directory: data/common
+        run: |
+          uv run --no-sync ruff check --output-format github .
+          uv run --no-sync ruff format --check .
+      - name: Common tests
+        working-directory: data/common
+        run: uv run --no-sync pytest

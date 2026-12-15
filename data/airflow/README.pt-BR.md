@@ -44,7 +44,7 @@ Carrega o Online Retail II (UCI, dataset 502, CC BY 4.0) no warehouse DuckDB com
 | `soda_scan` | Contrato do Soda Core `data/soda/checks.yml` na `ouro.vendas_semanais`, só leitura, pelo `/opt/soda-venv`; uma checagem reprovada derruba a task | `duckdb_writer` |
 | `dbt_docs` | `dbt docs generate --static`, copiado para `data/artifacts/dbt-docs/index.html` (abre direto do arquivo, com a linhagem de bronze a ouro), depois emite o Asset `retail_ouro` | `duckdb_writer` |
 
-O DuckDB aceita um escritor por arquivo e recusa leitor enquanto um escritor segura o arquivo, então toda task que abre o warehouse roda no `duckdb_writer`, cujo slot único o airflow-init cria. Os containers só enxergam `data/raw`, `data/warehouse`, `data/artifacts`, `data/dbt` e `data/soda` (só leitura), por bind mounts: o `data/.env` guarda a chave HMAC do pipeline. Crie as três pastas ignoradas pelo git antes do primeiro `up`, senão o Docker as cria como root:
+O DuckDB aceita um escritor por arquivo e recusa leitor enquanto um escritor segura o arquivo, então toda task que abre o warehouse roda no `duckdb_writer`, cujo slot único o airflow-init cria. Os containers só enxergam `data/raw`, `data/warehouse`, `data/artifacts`, `data/dbt`, `data/soda` (só leitura) e `data/common/src` (só leitura), por bind mounts: o `data/.env` guarda a chave HMAC do pipeline. Crie as três pastas ignoradas pelo git antes do primeiro `up`, senão o Docker as cria como root:
 
 ```bash
 mkdir -p ../raw ../warehouse ../artifacts
@@ -53,9 +53,35 @@ curl -s -X POST localhost:8090/api/v2/dags/retail_ingest/dagRuns -H 'Content-Typ
 
 Medido em 07/12/2026: o primeiro run verde só com bronze e prata levou cerca de 1 minuto (download em 21 s, `dbt build` em 37 s com 32 nós) e chegou a 768 MiB de pico no container do scheduler; o DAG completo, com o zip já em `data/raw`, levou 48 s (`dbt build` em 29 s com 63 nós, Soda em 2 s com 12 checagens, docs em 5 s) e chegou a 939 MiB. Por isso o limite do scheduler passou de 768 MB para 1536 MB. Um `.env` que já existe mantém o próprio `AIRFLOW_SCHEDULER_MEM`: suba o valor lá.
 
+## retail_carga
+
+Envia um recorte da camada ouro pela API do Vortex, como faria um cliente, e prova um evento por movimento em `vortex.movimento.estoque`. O recorte são os 200 produtos mais vendidos das últimas 8 semanas do dataset: por produto e semana, uma `SAIDA` com as unidades vendidas e uma `ENTRADA` com as devolvidas, mais uma `ENTRADA` sintética no início da semana que mantém o estoque em 11 ou mais (com 10, a aplicação gera um alerta a cada movimento). O código é o [data/common](../common), montado só para leitura.
+
+| Task | O que faz | Pool |
+|---|---|---|
+| `carregar` | Abre ou retoma a carga, cria os tipos e os produtos, envia os movimentos e compara ids, quantidades e estoque com a API; pelo `/opt/dbt-venv`, que tem o DuckDB | `duckdb_writer` |
+| `conferir_eventos` | Lê o tópico em `kafka:19092` sem entrar em grupo e falha com evento faltante, repetido ou diferente; pelo Python do próprio Airflow, que tem o `confluent-kafka` | `default_pool` |
+
+Ele precisa do Vortex no ar com `-m kafka`, do warehouse do `retail_ingest` e de um usuário próprio, que um script cadastra uma vez, gravando a senha aleatória no `.env`:
+
+```bash
+../scripts/create-retail-loader.sh && docker compose up -d airflow-scheduler
+curl -s -X POST localhost:8090/api/v2/dags/retail_carga/dagRuns -H 'Content-Type: application/json' -d '{"logical_date":null}'
+```
+
+Os parâmetros são `vortex_base_url`, `vortex_auth_url`, `n_produtos` e `n_semanas`. Como a carga se mantém idempotente, já que a API não tem chave de idempotência:
+
+- O schema `carga` do warehouse congela o plano inteiro quando a carga abre. Cada movimento é gravado como `PENDENTE` antes do POST e como `ENVIADO`, com o id do 201, depois dele: uma segunda execução não envia nada.
+- Uma execução que morreu, ou um POST que ficou sem resposta, deixa um `PENDENTE`. A execução seguinte o procura na API por produto, tipo e quantidade, e só envia se ele não estiver lá 90 s depois do POST (sem broker, a API segura o movimento por 60 s antes de gravar); dois candidatos derrubam a execução.
+- O modo leve recria o H2 a cada subida: quando nenhum produto da carga está na API, a execução abre uma carga nova. Quando só parte deles está, ou quando a API tem uma carga que o warehouse não conhece, ela falha.
+
+Nenhuma task repete sozinha (cinco logins errados em 15 minutos bloqueiam o usuário): dispare o DAG de novo. Dois limites: só uma carga pode rodar por vez, e a API carimba cada movimento com a hora atual, então as 8 semanas ordenam a carga, mas não aparecem nos relatórios por período.
+
+Medido em 15/12/2026: 200 produtos e 3463 movimentos (1572 vendas, 319 devoluções e 1572 reposições), 3463 eventos e 172 s numa carga nova, 8 s numa segunda execução, sem nenhum POST. Uma carga morta entre o 201 e a gravação no registro foi retomada sem duplicar nada.
+
 ## Testes
 
-Os testes de integridade dos DAGs (`tests/`: todo DAG importa sem erro e só usa pools conhecidos, o formato do `retail_ingest`, o checksum e a extração do download) rodam dentro da imagem, sem banco de metadados:
+Os testes de integridade dos DAGs (`tests/`: todo DAG importa sem erro e só usa pools conhecidos, o formato do `retail_ingest` e do `retail_carga`, o checksum e a extração do download) rodam dentro da imagem, sem banco de metadados:
 
 ```bash
 docker compose run --rm --no-deps --entrypoint "" airflow-scheduler python -m pytest /opt/airflow/tests -q -p no:cacheprovider

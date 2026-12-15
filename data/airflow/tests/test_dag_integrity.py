@@ -1,4 +1,5 @@
-"""Integrity of every DAG in dags/: imports cleanly, and retail_ingest keeps its shape.
+"""Integrity of every DAG in dags/: imports cleanly, and retail_ingest and retail_carga
+keep their shape.
 
 Reads DagBag.dags directly: get_dag goes to the metadata database, which the tests do without.
 
@@ -6,6 +7,8 @@ Runs inside the Airflow image (README.md, "Tests"); the DAG CI comes in phase 2.
 """
 
 import hashlib
+import os
+import subprocess
 import zipfile
 
 import pytest
@@ -112,3 +115,37 @@ def test_fetch_workbook_refuses_a_wrong_checksum(tmp_path):
     with pytest.raises(ValueError, match="SHA-256"):
         retail_ingest.fetch_workbook(url, wrong_digest, raw)
     assert list(raw.iterdir()) == []
+
+
+def test_retail_carga_loads_and_then_checks_the_events(dag_bag):
+    dag = dag_bag.dags.get("retail_carga")
+    assert {task.task_id for task in dag.tasks} == {"carregar", "conferir_eventos"}
+    assert dag.get_task("carregar").downstream_task_ids == {"conferir_eventos"}
+    assert dag.max_active_runs == 1
+
+
+def test_retail_carga_never_retries_on_its_own(dag_bag):
+    # A retry of a failed login counts towards the five that block the user
+    assert {task.retries for task in dag_bag.dags.get("retail_carga").tasks} == {0}
+
+
+def test_only_the_load_takes_the_warehouse_slot(dag_bag):
+    dag = dag_bag.dags.get("retail_carga")
+    assert dag.get_task("carregar").pool == "duckdb_writer"
+    assert dag.get_task("conferir_eventos").pool == "default_pool"
+
+
+def test_retail_carga_keeps_params_and_secrets_out_of_the_command(dag_bag):
+    for task in dag_bag.dags.get("retail_carga").tasks:
+        assert "{{" not in task.bash_command
+        assert not [name for name in task.env if "PASSWORD" in name or "USER" in name]
+
+
+@pytest.mark.parametrize(("task_id", "module"), [("carregar", "carga"), ("conferir_eventos", "eventos")])
+def test_the_interpreter_of_each_task_imports_its_module(dag_bag, task_id, module):
+    # duckdb and confluent-kafka live in different Pythons of the image, and data/common is a mount
+    task = dag_bag.dags.get("retail_carga").get_task(task_id)
+    python = task.bash_command.split()[0]
+    subprocess.run(  # noqa: S603
+        [python, "-c", f"import vortex_common.{module}"], env={**os.environ, **task.env}, check=True
+    )
