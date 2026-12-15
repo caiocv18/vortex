@@ -19,6 +19,20 @@ While the authorization service is unreachable, `AuthServiceClient` falls back t
 - `/health` is public. `/api/test/**` and Swagger (`/swagger-ui`, `/v3/api-docs`) stay outside this matrix and are open without a token in every profile except `cloud`. The H2 console is open without a token only where it is switched on (`dev` and `dev,leve` on H2); `prd` and any composition with `postgres` switch it off.
 - In `cloud` none of them is even registered, and the security chain still denies them, together with any other path outside `/api/**` and `/health`: `401` without a token, and `401` or `403` with one, never `2xx`. `CloudProfileSecurityIntegrationTest` proves `cloud`, and `DevProfileOpenEndpointsIntegrationTest` proves `dev`.
 
+## MCP tools
+
+The application service also publishes tools for agents at `/mcp` ([ADR 0015](../adr/0015-read-only-mcp-server-in-the-application-service.md)), with the same token and the same roles. The server is on in `dev` and off elsewhere unless `VORTEX_MCP_ENABLED=true` reaches the process (the Compose files do not pass it).
+
+| Tool | VIEWER | USER | MANAGER | ADMIN |
+|---|:---:|:---:|:---:|:---:|
+| `consultar_saldo`, `listar_movimentos`, `relatorio_produtos_por_tipo`, `relatorio_lucro_por_produto`, `prever_demanda` | yes | yes | yes | yes |
+| `status_filas` | no | no | no | yes |
+
+- No token, or a rejected one: `401`, before any MCP message is read. In `cloud` the chain denies `/mcp` with or without a token, even with the server on.
+- A role that may not use a tool gets HTTP `200` with `isError: true` and "Access Denied" in the result, because the refusal happens inside the MCP call. Every authenticated user, even with no role, can list the tools.
+- The annotations sit on `VortexMcpTools`: `@CanRead` on the class and `@AdminOnly` on `status_filas`. The services it calls have none.
+- `EndpointAuthorizationCoverageTest` does not see `/mcp`. `VortexMcpServerIntegrationTest` holds this matrix and fails on a tool without a row or a role that passes or is refused against it; `McpFechadoNoCloudIntegrationTest` proves `cloud` with the server forced on.
+
 ## Alerting service
 
 The alerting service (Kotlin, port 8082) checks the same token the same way: `ValidadorTokenAuth` calls `validate-token`, and only when that call fails (connection, timeout, an error status or an unreadable body) it falls back to `VerificadorTokenLocal`, which checks RS256, issuer, expiration, `email`, `type` and `active` with the authorization service's public key. A `valid: false` answer is final. Unlike the application service there is no circuit breaker or retry: each request pays at most the 3-second timeouts while the authorization service hangs. The annotations are `@PodeLer` and `@PodeEscrever`, with the same role lists as `@CanRead` and `@CanWrite`.

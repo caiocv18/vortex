@@ -36,7 +36,7 @@ a mantém em dia: o pull request que muda um caminho-chave (Compose, Dockerfiles
 
 | Serviço | Caminho | Porta | Stack |
 |---|---|---|---|
-| Serviço de aplicação | `backend/vortex-application-service` | 8080 | Java 27, Spring Boot 4.2, Spring Security, JPA, Flyway, springdoc |
+| Serviço de aplicação | `backend/vortex-application-service` | 8080 | Java 27, Spring Boot 4.2, Spring Security, JPA, Flyway, springdoc, Spring AI (servidor MCP) |
 | Serviço de autorização | `backend/vortex-authorization-service` | 8081 | Java 27, Quarkus 3.40, Hibernate ORM com Panache, Flyway, SmallRye JWT |
 | Serviço de alertas | `backend/vortex-alerting-service` | 8082 | Kotlin 2.4 sobre Java 27, Spring Boot 4.2, Spring Kafka, JPA, Flyway; sobe com `-m kafka` ([ADR 0013](docs/adr/0013-stock-alerts-in-a-kotlin-service.md)) |
 | App de estoque | `frontend/vortex-application-service` | 5173 | Vue 3.5, Vuetify 4, Vite 8, TypeScript 6, cliente gerado do OpenAPI |
@@ -83,6 +83,7 @@ O serviço de autorização assina os tokens com um par de chaves RSA que fica f
 - Cadastro, login, refresh token e recuperação de senha ficam no serviço de autorização.
 - O serviço de aplicação valida cada token de `/api/**` no serviço de autorização e autoriza por papel: `VIEWER` lê, `USER` e `MANAGER` também escrevem, `ADMIN` também monitora as filas. A matriz completa e as decisões estão em [docs/security/roles.md](docs/security/roles.md) (em inglês).
 - O `EndpointAuthorizationCoverageTest` falha quando um handler não tem regra ou discorda da matriz, e o `RoleAuthorizationIntegrationTest` prova cada célula por HTTP.
+- Agentes leem o estoque por um servidor MCP em `/mcp`: seis tools somente leitura, com o mesmo token e os mesmos papéis da API, ligado no `dev` e desligado nos demais perfis ([ADR 0015](docs/adr/0015-read-only-mcp-server-in-the-application-service.md)).
 - O perfil `cloud` nem registra Swagger, console do H2 e endpoints de teste, nega qualquer caminho fora de `/api/**` e `/health`, e não sobe com o segredo JWT padrão.
 - O `master` só aceita mudança por pull request que passe nos cinco builds e no SonarCloud, com commits assinados e sem bypass, nem para o dono ([ADR 0005](docs/adr/0005-master-ruleset-dependabot-and-immutable-releases.md)).
 - O CodeQL analisa os workflows, o Java e o TypeScript. O Dependabot abre correções de segurança assim que surge um alerta, além das atualizações mensais agrupadas, que esperam sete dias depois de cada versão nova. Os alertas dele cobrem os lockfiles do npm e as dependências Maven declaradas nos poms; os jars que o parent do Spring Boot e o BOM do Quarkus trazem são apontados pelo Trivy e mudam com a atualização do parent ou do BOM, ou ficam fixados no pom quando a correção não pode esperar.

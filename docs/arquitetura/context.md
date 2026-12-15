@@ -6,6 +6,7 @@
 flowchart TB
     user([Inventory user<br/>operator, manager or admin])
     analyst([Analyst<br/>reads pseudonymized views])
+    agent[AI agent<br/>MCP client]
     vortex[Vortex<br/>inventory control with<br/>sign-in, stock movements,<br/>alerts and reports]
     github[GitHub<br/>Actions, GHCR images,<br/>code scanning]
     aws[AWS<br/>CloudFront SPAs, on-demand<br/>demo instance, SQS, Route 53]
@@ -13,6 +14,7 @@ flowchart TB
     mail[SMTP server<br/>password recovery e-mail]
 
     user -->|signs in, records movements,<br/>reads stock and reports| vortex
+    agent -->|reads stock and reports<br/>through MCP| vortex
     vortex -->|sends reset links| mail
     vortex -->|events as NDJSON,<br/>loaded in batches| gcp
     analyst -->|queries views| gcp
@@ -24,7 +26,7 @@ flowchart TB
     classDef external fill:#999,color:#fff,stroke:#6b6b6b
     class user,analyst person
     class vortex system
-    class github,aws,gcp,mail external
+    class github,aws,gcp,mail,agent external
 ```
 
 | Legend | |

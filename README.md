@@ -38,7 +38,7 @@ migrations, the data pipeline) must touch it or carry the label `arquitetura-sem
 
 | Service | Path | Port | Stack |
 |---|---|---|---|
-| Application service | `backend/vortex-application-service` | 8080 | Java 27, Spring Boot 4.2, Spring Security, JPA, Flyway, springdoc |
+| Application service | `backend/vortex-application-service` | 8080 | Java 27, Spring Boot 4.2, Spring Security, JPA, Flyway, springdoc, Spring AI (MCP server) |
 | Authorization service | `backend/vortex-authorization-service` | 8081 | Java 27, Quarkus 3.40, Hibernate ORM with Panache, Flyway, SmallRye JWT |
 | Alerting service | `backend/vortex-alerting-service` | 8082 | Kotlin 2.4 on Java 27, Spring Boot 4.2, Spring Kafka, JPA, Flyway; started with `-m kafka` ([ADR 0013](docs/adr/0013-stock-alerts-in-a-kotlin-service.md)) |
 | Inventory app | `frontend/vortex-application-service` | 5173 | Vue 3.5, Vuetify 4, Vite 8, TypeScript 6, client generated from OpenAPI |
@@ -85,6 +85,7 @@ The authorization service signs its tokens with an RSA key pair that stays out o
 - Sign-up, sign-in, refresh tokens and password recovery live in the authorization service.
 - The application service validates every `/api/**` token with the authorization service and authorizes by role: `VIEWER` reads, `USER` and `MANAGER` also write, `ADMIN` also monitors the queues. The full matrix and its decisions are in [docs/security/roles.md](docs/security/roles.md).
 - `EndpointAuthorizationCoverageTest` fails when a handler has no rule or disagrees with the matrix, and `RoleAuthorizationIntegrationTest` proves each cell over HTTP.
+- Agents read the stock through an MCP server at `/mcp`: six read-only tools with the same token and roles as the API, on in `dev` and off elsewhere ([ADR 0015](docs/adr/0015-read-only-mcp-server-in-the-application-service.md)).
 - The `cloud` profile does not register Swagger, the H2 console or the test endpoints, denies any path outside `/api/**` and `/health`, and refuses to start with the default JWT secret.
 - `master` takes changes only through pull requests that pass the five builds and SonarCloud, with signed commits and no bypass, not even for the owner ([ADR 0005](docs/adr/0005-master-ruleset-dependabot-and-immutable-releases.md)).
 - CodeQL analyzes the workflows, the Java and the TypeScript. Dependabot opens security fixes as soon as an alert appears, plus grouped monthly version updates that wait seven days after each new release. Its alerts cover the npm lockfiles and the Maven dependencies declared in the poms; the jars that the Spring Boot parent and the Quarkus BOM bring in are flagged by Trivy and move with the parent or BOM update, or get pinned in the pom when the fix cannot wait.

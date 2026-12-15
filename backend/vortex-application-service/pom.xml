@@ -35,6 +35,8 @@
 		<spring-cloud-aws.version>4.2.1</spring-cloud-aws.version>
 		<resilience4j.version>2.4.0</resilience4j.version>
 		<jjwt.version>0.13.0</jjwt.version>
+		<!-- Servidor MCP (ADR 0015). A 2.1 é compilada contra o Boot 4.2 e a 2.0 contra o 4.1: muda junto com o parent -->
+		<spring-ai.version>2.1.0</spring-ai.version>
 		<!-- Spans JDBC pela Micrometer Observation: a linha 2.x é a do Boot 4 (a 1.x é do Boot 3) -->
 		<datasource-micrometer.version>2.3.1</datasource-micrometer.version>
 		<!-- A 2.34.0-alpha é a que foi compilada contra o SDK 1.68.0 gerenciado pelo Boot 4.2.0. Só muda junto com
@@ -56,6 +58,22 @@
 				<version>${spring-cloud-aws.version}</version>
 				<type>pom</type>
 				<scope>import</scope>
+			</dependency>
+			<dependency>
+				<groupId>org.springframework.ai</groupId>
+				<artifactId>spring-ai-bom</artifactId>
+				<version>${spring-ai.version}</version>
+				<type>pom</type>
+				<scope>import</scope>
+			</dependency>
+			<!--
+				O spring-ai-model pede a 2.2.38 e fica mais perto da raiz que o springdoc, então o Maven a escolheria.
+				Esta é a versão que o springdoc ${springdoc.version} pede: muda junto com ele.
+			-->
+			<dependency>
+				<groupId>io.swagger.core.v3</groupId>
+				<artifactId>swagger-annotations-jakarta</artifactId>
+				<version>2.2.55</version>
 			</dependency>
 			<!--
 				Compressores que o kafka-clients 4.4.0 (Boot 4.2.0) traz em versões com CVE HIGH (lz4-java 1.11.2,
@@ -120,6 +138,12 @@
 			<groupId>org.springdoc</groupId>
 			<artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
 			<version>${springdoc.version}</version>
+		</dependency>
+
+		<!-- Servidor MCP por Streamable HTTP em /mcp: as tools do pacote mcp -->
+		<dependency>
+			<groupId>org.springframework.ai</groupId>
+			<artifactId>spring-ai-starter-mcp-server-webmvc</artifactId>
 		</dependency>
 
 		<dependency>

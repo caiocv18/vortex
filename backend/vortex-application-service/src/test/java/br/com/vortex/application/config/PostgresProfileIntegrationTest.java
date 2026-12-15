@@ -1,5 +1,7 @@
 package br.com.vortex.application.config;
 
+import br.com.vortex.application.dto.ResumoSaidasDTO;
+import br.com.vortex.application.repository.MovimentoEstoqueRepository;
 import br.com.vortex.application.service.AuthServiceClient;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeEach;
@@ -23,6 +25,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 import javax.sql.DataSource;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
@@ -75,6 +78,9 @@ class PostgresProfileIntegrationTest extends PostgresContainerSupport {
     @Autowired
     private Flyway flyway;
 
+    @Autowired
+    private MovimentoEstoqueRepository movimentoEstoqueRepository;
+
     @MockitoBean
     private AuthServiceClient authServiceClient;
 
@@ -95,6 +101,17 @@ class PostgresProfileIntegrationTest extends PostgresContainerSupport {
         assertEquals(List.of("1", "2"), jdbc.queryForList(
                 "SELECT version FROM flyway_schema_history WHERE success AND version IS NOT NULL ORDER BY installed_rank",
                 String.class));
+    }
+
+    /** A consulta agregada da previsão de demanda: o H2 dos outros testes não prova o SQL no PostgreSQL. */
+    @Test
+    void outgoingMovementsAreSummarizedFromADate() {
+        LocalDateTime sale = LocalDateTime.of(2023, 1, 10, 13, 0);
+
+        assertEquals(new ResumoSaidasDTO(4L, 1L, sale, sale),
+                movimentoEstoqueRepository.resumirSaidasDesde(9L, sale));
+        assertEquals(new ResumoSaidasDTO(0L, 0L, null, null),
+                movimentoEstoqueRepository.resumirSaidasDesde(9L, sale.plusSeconds(1)));
     }
 
     @Test

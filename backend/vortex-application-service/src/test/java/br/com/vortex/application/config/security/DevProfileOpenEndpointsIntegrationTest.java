@@ -1,5 +1,7 @@
 package br.com.vortex.application.config.security;
 
+import br.com.vortex.application.mcp.McpHttp;
+import br.com.vortex.application.service.AuthServiceClient;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -7,6 +9,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.resttestclient.TestRestTemplate;
 import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureTestRestTemplate;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
@@ -14,11 +17,17 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.when;
 
 /**
  * O outro lado do {@link CloudProfileSecurityIntegrationTest}: no perfil {@code dev} Swagger, {@code /v3/api-docs},
@@ -37,6 +46,12 @@ class DevProfileOpenEndpointsIntegrationTest {
 
     @Autowired
     private TestRestTemplate restTemplate;
+
+    @LocalServerPort
+    private int port;
+
+    @MockitoBean
+    private AuthServiceClient authServiceClient;
 
     @ParameterizedTest
     @ValueSource(strings = {"/swagger-ui/index.html", "/v3/api-docs", "/h2-console/", "/api/test/public"})
@@ -63,6 +78,16 @@ class DevProfileOpenEndpointsIntegrationTest {
             "/actuator/configprops", "/actuator/loggers", "/actuator/heapdump", "/actuator/threaddump"})
     void devExposesNoOtherActuatorEndpoint(String path) {
         assertEquals(HttpStatus.NOT_FOUND, restTemplate.getForEntity(path, String.class).getStatusCode(), path);
+    }
+
+    /** O dev liga o servidor MCP, mas não o abre. Só o 401 não bastaria: ele sai também com o servidor desligado. */
+    @Test
+    void devServesMcpOnlyWithAToken() {
+        when(authServiceClient.validateToken("VIEWER")).thenReturn(CompletableFuture.completedFuture(
+                Map.of("valid", true, "username", "dev-test", "roles", List.of("VIEWER"))));
+
+        assertEquals(401, McpHttp.initialize(port, "/mcp", null));
+        assertEquals(200, McpHttp.initialize(port, "/mcp", "VIEWER"));
     }
 
     /** A lista de origens do cloud não vaza para o dev: o frontend local continua passando no preflight. */

@@ -1,5 +1,6 @@
 package br.com.vortex.application.repository;
 
+import br.com.vortex.application.dto.ResumoSaidasDTO;
 import br.com.vortex.application.model.MovimentoEstoque;
 import br.com.vortex.application.model.Produto;
 import br.com.vortex.application.model.enums.TipoMovimentacao;
@@ -9,8 +10,11 @@ import org.springframework.data.jpa.domain.Specification;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.time.LocalDateTime;
 import java.util.List;
 
 /**
@@ -65,4 +69,20 @@ public interface MovimentoEstoqueRepository extends JpaRepository<MovimentoEstoq
      * @return true se existirem movimentos associados, false caso contrário
      */
     boolean existsByProduto(Produto produto);
+
+    /**
+     * As saídas de um produto a partir de uma data, somadas e contadas no banco.
+     *
+     * @param produtoId ID do produto
+     * @param desde início da janela, inclusive
+     * @return uma linha sempre; zeros e datas nulas sem saídas
+     */
+    @Query("""
+            SELECT new br.com.vortex.application.dto.ResumoSaidasDTO(
+                       COALESCE(SUM(m.quantidadeMovimentada), 0L), COUNT(m), MIN(m.dataMovimento), MAX(m.dataMovimento))
+              FROM MovimentoEstoque m
+             WHERE m.produto.id = :produtoId
+               AND m.tipoMovimentacao = br.com.vortex.application.model.enums.TipoMovimentacao.SAIDA
+               AND m.dataMovimento >= :desde""")
+    ResumoSaidasDTO resumirSaidasDesde(@Param("produtoId") Long produtoId, @Param("desde") LocalDateTime desde);
 }
