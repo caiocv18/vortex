@@ -2,6 +2,7 @@ package br.com.vortex.application.service;
 
 import br.com.vortex.application.dto.MovimentoEstoqueDTO;
 import br.com.vortex.application.dto.ReposicaoDTO;
+import br.com.vortex.application.exception.EstoqueInsuficienteException;
 import br.com.vortex.application.exception.ReposicaoRecusadaException;
 import br.com.vortex.application.exception.ResourceNotFoundException;
 import br.com.vortex.application.model.Produto;
@@ -17,8 +18,11 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -29,6 +33,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.locks.LockSupport;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -57,6 +62,8 @@ abstract class ReposicaoCenarios {
     private TipoProdutoRepository tipoProdutoRepository;
     @Autowired
     private ReposicaoRepository reposicaoRepository;
+    @Autowired
+    private PlatformTransactionManager transactionManager;
     @MockitoBean
     private MessageBrokerService broker;
 
@@ -140,6 +147,58 @@ abstract class ReposicaoCenarios {
 
         assertThat(saldo(produtoId)).isEqualTo(SALDO_INICIAL);
         assertThat(saldo(outroProdutoId)).isEqualTo(SALDO_INICIAL + 4);
+    }
+
+    /**
+     * O DELETE espera uma troca de produto do mesmo movimento. Quando ela termina, uma venda já está na fila do produto
+     * novo: o DELETE tem de entrar atrás dela, e não mexer no saldo de um produto que não travou.
+     */
+    @Test
+    void excluirDepoisDeUmaTrocaDeProdutoNaoApagaAVendaDoProdutoNovo() throws Exception {
+        MovimentoEstoqueDTO entrada = movimento(TipoMovimentacao.ENTRADA, 10);
+        Long movimentoId = movimentoEstoqueService.criar(entrada, USUARIO).getId();
+        entrada.setProdutoId(outroProdutoId);
+        MovimentoEstoqueDTO venda = movimento(TipoMovimentacao.SAIDA, 5);
+        venda.setProdutoId(outroProdutoId);
+        TransactionTemplate transacao = new TransactionTemplate(transactionManager);
+
+        try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
+            List<Future<?>> naFila = new ArrayList<>();
+            transacao.executeWithoutResult(status -> {
+                movimentoEstoqueService.atualizar(movimentoId, entrada);
+                naFila.add(executor.submit(() -> transacao.executeWithoutResult(s -> {
+                    movimentoEstoqueService.criar(venda, USUARIO);
+                    esperar();
+                })));
+                naFila.add(executor.submit(() -> movimentoEstoqueService.excluir(movimentoId)));
+                esperar();
+                assertThat(naFila).noneMatch(Future::isDone);
+            });
+            for (Future<?> futuro : naFila) {
+                futuro.get();
+            }
+        }
+
+        assertThat(saldo(produtoId)).isEqualTo(SALDO_INICIAL);
+        assertThat(saldo(outroProdutoId)).isEqualTo(SALDO_INICIAL - 5);
+    }
+
+    /** Desfazer uma entrada já vendida deixaria o saldo negativo: é recusa de negócio, não erro interno. */
+    @Test
+    void desfazerUmaEntradaJaVendidaEhRecusado() {
+        MovimentoEstoqueDTO entrada = movimento(TipoMovimentacao.ENTRADA, 10);
+        Long movimentoId = movimentoEstoqueService.criar(entrada, USUARIO).getId();
+        movimentoEstoqueService.criar(movimento(TipoMovimentacao.SAIDA, SALDO_INICIAL + 8), USUARIO);
+        entrada.setProdutoId(outroProdutoId);
+        String recusa = "Estoque insuficiente para o produto ID " + produtoId + ". Disponível: 2, Solicitado: 10";
+
+        assertThatThrownBy(() -> movimentoEstoqueService.atualizar(movimentoId, entrada))
+                .isInstanceOf(EstoqueInsuficienteException.class).hasMessage(recusa);
+        assertThatThrownBy(() -> movimentoEstoqueService.excluir(movimentoId))
+                .isInstanceOf(EstoqueInsuficienteException.class).hasMessage(recusa);
+
+        assertThat(saldo(produtoId)).isEqualTo(2);
+        assertThat(saldo(outroProdutoId)).isEqualTo(SALDO_INICIAL);
     }
 
     @ParameterizedTest(name = "outro produto: {0}, quantidade {1}")
@@ -238,6 +297,11 @@ abstract class ReposicaoCenarios {
 
     private static List<Callable<Object>> vezes(int n, Callable<Object> acao) {
         return Collections.nCopies(n, acao);
+    }
+
+    /** Tempo para as outras transações chegarem à trava; bem abaixo do limite de espera do H2. */
+    private static void esperar() {
+        LockSupport.parkNanos(Duration.ofMillis(300).toNanos());
     }
 
     /** Larga todas juntas e devolve, na ordem, o resultado ou a exceção de cada uma. */

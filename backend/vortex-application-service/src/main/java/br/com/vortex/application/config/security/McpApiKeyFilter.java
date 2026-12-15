@@ -28,8 +28,8 @@ import java.security.MessageDigest;
 public class McpApiKeyFilter extends OncePerRequestFilter {
 
     public static final String HEADER = "X-API-Key";
-    /** Vai no {@code userId} dos eventos do movimento. */
-    public static final String USUARIO = "mcp-agente";
+    /** Vai no {@code userId} dos eventos do movimento. Os dois-pontos o serviço de autorização recusa num cadastro. */
+    public static final String USUARIO = "mcp:agente";
 
     private static final RequestMatcher MCP = PathPatternRequestMatcher.withDefaults().matcher("/mcp/**");
 

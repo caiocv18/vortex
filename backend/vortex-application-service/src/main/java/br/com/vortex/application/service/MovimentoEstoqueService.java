@@ -281,6 +281,7 @@ public class MovimentoEstoqueService {
         // Reverte o efeito do movimento original no produto que o recebeu, que a troca pode ter deixado de ser o do DTO.
         // Sem save: ele veio carregado com o movimento, e o Hibernate grava a mudança no commit
         Produto produtoOriginal = movimentoEstoque.getProduto();
+        Integer saldoOriginal = produtoOriginal.getQuantidadeEmEstoque();
         if (movimentoEstoque.getTipoMovimentacao() == TipoMovimentacao.ENTRADA) {
             produtoOriginal.setQuantidadeEmEstoque(produtoOriginal.getQuantidadeEmEstoque() - movimentoEstoque.getQuantidadeMovimentada());
         } else if (movimentoEstoque.getTipoMovimentacao() == TipoMovimentacao.SAIDA) {
@@ -310,6 +311,9 @@ public class MovimentoEstoqueService {
             movimentoEstoque.setValorVenda(valorVenda);
         }
         
+        // Só aqui: no mesmo produto, o efeito novo pode repor o que o antigo tirou
+        recusarSaldoNegativo(produtoOriginal, saldoOriginal, movimentoEstoque);
+
         // Atualiza os dados do movimento
         movimentoEstoque.setTipoMovimentacao(movimentoEstoqueDTO.getTipoMovimentacao());
         movimentoEstoque.setQuantidadeMovimentada(movimentoEstoqueDTO.getQuantidadeMovimentada());
@@ -338,6 +342,7 @@ public class MovimentoEstoqueService {
                 .orElseThrow(() -> new ResourceNotFoundException(MOVIMENTO_ESTOQUE, "id", id));
         
         Produto produto = movimentoEstoque.getProduto();
+        Integer saldoAnterior = produto.getQuantidadeEmEstoque();
         
         // Reverte o efeito do movimento no estoque
         if (movimentoEstoque.getTipoMovimentacao() == TipoMovimentacao.ENTRADA) {
@@ -346,6 +351,8 @@ public class MovimentoEstoqueService {
             produto.setQuantidadeEmEstoque(produto.getQuantidadeEmEstoque() + movimentoEstoque.getQuantidadeMovimentada());
         }
         
+        recusarSaldoNegativo(produto, saldoAnterior, movimentoEstoque);
+
         // Salva o produto atualizado
         produtoRepository.save(produto);
         
@@ -353,12 +360,19 @@ public class MovimentoEstoqueService {
         movimentoEstoqueRepository.delete(movimentoEstoque);
     }
 
+    /** Uma entrada que já foi vendida não se desfaz. A exceção desfaz a transação, e o saldo fica como estava. */
+    private static void recusarSaldoNegativo(Produto produto, Integer saldoAnterior, MovimentoEstoque desfeito) {
+        if (produto.getQuantidadeEmEstoque() < 0) {
+            throw new EstoqueInsuficienteException(produto.getId(), saldoAnterior, desfeito.getQuantidadeMovimentada());
+        }
+    }
+
     /**
-     * Trava o produto atual do movimento e o novo, se houver, antes de qualquer um ser carregado. Em ordem de id, para
-     * duas trocas cruzadas não se esperarem. O que não existe fica para as buscas de quem chama, que dão o erro.
+     * Trava o movimento e depois o produto dele e o novo, se houver, antes de qualquer um ser carregado. Os produtos em
+     * ordem de id, para duas trocas cruzadas não se esperarem. O que não existe fica para as buscas de quem chama, que dão o erro.
      */
     private void travarProdutos(Long movimentoId, Long novoProdutoId) {
-        Stream.concat(movimentoEstoqueRepository.buscarProdutoId(movimentoId).stream(), Stream.ofNullable(novoProdutoId))
+        Stream.concat(movimentoEstoqueRepository.travarEBuscarProdutoId(movimentoId).stream(), Stream.ofNullable(novoProdutoId))
                 .distinct()
                 .sorted()
                 .forEach(produtoRepository::buscarParaAtualizar);

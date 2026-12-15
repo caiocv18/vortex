@@ -73,7 +73,7 @@ public class ReposicaoService {
 
         try {
             return transacao.execute(status -> reporOuRepetir(produtoId, quantidade, motivo, chave, usuario));
-        } catch (DataIntegrityViolationException e) {
+        } catch (DataIntegrityViolationException _) {
             return transacao.execute(status -> reporOuRepetir(produtoId, quantidade, motivo, chave, usuario));
         }
     }

@@ -219,9 +219,9 @@ class VortexMcpServerIntegrationTest {
         assertThat(McpHttp.initialize(porta, caminho, null)).isEqualTo(401);
     }
 
-    /** Controle do teste acima: a mesma requisição, com token, abre a sessão. */
+    /** Controle do teste acima: a mesma requisição, com token, é aceita. */
     @Test
-    void comTokenAbreASessao() {
+    void comTokenEhAceito() {
         assertThat(McpHttp.initialize(porta, "/mcp", "VIEWER")).isEqualTo(200);
     }
 
@@ -440,7 +440,7 @@ class VortexMcpServerIntegrationTest {
         }
         Reposicao gravada = reposicaoRepository.findByChaveIdempotencia((String) argumentos.get("chaveIdempotencia"))
                 .orElseThrow();
-        assertThat(gravada.getUsuario()).isEqualTo("mcp-agente");
+        assertThat(gravada.getUsuario()).isEqualTo("mcp:agente");
         assertThat(gravada.getJustificativa()).isEqualTo("saldo baixo");
     }
 

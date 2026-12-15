@@ -29,7 +29,7 @@ The application service also publishes tools for agents at `/mcp` ([ADR 0015](..
 | `propor_reposicao` (writes a stock entry) | no | yes | yes | yes |
 | `status_filas` | no | no | no | yes |
 
-- The API key (`X-API-Key`, from `VORTEX_MCP_API_KEY`) has the role `USER` and the user name `mcp-agente`, and is valid on `/mcp` only. A wrong key is `401` even next to a valid token; without the variable every key is refused.
+- The API key (`X-API-Key`, from `VORTEX_MCP_API_KEY`) has the role `USER` and the user name `mcp:agente` (registration refuses the colon, so no person can take it), and is valid on `/mcp` only. A wrong key is `401` even next to a valid token; without the variable every key is refused.
 - No credential, or a rejected one: `401`, before any MCP message is read. In `cloud` the chain denies `/mcp` with or without a token or API key, even with the server on.
 - A role that may not use a tool gets HTTP `200` with `isError: true` and "Access Denied" in the result, because the refusal happens inside the MCP call. Every authenticated user, even with no role, can list the tools.
 - The annotations sit on `VortexMcpTools`: `@CanRead` on the class, `@CanWrite` on `propor_reposicao` and `@AdminOnly` on `status_filas`. The services it calls have none.
