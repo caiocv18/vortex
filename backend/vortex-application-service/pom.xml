@@ -326,6 +326,33 @@
 				</configuration>
 			</plugin>
 			<plugin>
+				<!-- Toda rodada de teste começa sem cobertura herdada, como no auth: o agente do JaCoCo
+					acrescenta no jacoco.exec, então um verify sem clean somava a rodada anterior e o
+					gate passava mesmo sem o teste que cobria a linha -->
+				<groupId>org.apache.maven.plugins</groupId>
+				<artifactId>maven-clean-plugin</artifactId>
+				<executions>
+					<execution>
+						<id>clean-jacoco-data</id>
+						<phase>process-test-classes</phase>
+						<goals>
+							<goal>clean</goal>
+						</goals>
+						<configuration>
+							<excludeDefaultDirectories>true</excludeDefaultDirectories>
+							<filesets>
+								<fileset>
+									<directory>${project.build.directory}</directory>
+									<includes>
+										<include>jacoco.exec</include>
+									</includes>
+								</fileset>
+							</filesets>
+						</configuration>
+					</execution>
+				</executions>
+			</plugin>
+			<plugin>
 				<groupId>org.jacoco</groupId>
 				<artifactId>jacoco-maven-plugin</artifactId>
 				<version>${jacoco.version}</version>
