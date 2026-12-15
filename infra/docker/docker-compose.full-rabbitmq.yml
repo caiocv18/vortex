@@ -14,7 +14,7 @@ services:
   # ORACLE DATABASE
   # ================================
   vortex-db:
-    image: gvenzl/oracle-free:23.26.3-slim-faststart
+    image: gvenzl/oracle-free:23.26.4-slim-faststart
     hostname: oracle-db
     container_name: vortex-db
     environment:
