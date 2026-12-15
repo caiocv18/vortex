@@ -138,20 +138,18 @@ def test_waits_for_the_last_event():
 
 
 def test_a_missing_event_fails_after_the_deadline():
-    agora = iter([0, 30, 60])
+    consumidor = ConsumidorFalso(_evento(1))
+    movimentos = [_evento(1), _evento(2)]
+    relogio = iter([0, 30, 60]).__next__
     with pytest.raises(EventosError, match="'faltantes': \\(1, \\[2\\]\\)"):
-        conferir(
-            ConsumidorFalso(_evento(1)),
-            [_evento(1), _evento(2)],
-            0,
-            relogio=lambda: next(agora),
-            dormir=lambda segundos: None,
-        )
+        conferir(consumidor, movimentos, 0, relogio=relogio, dormir=lambda segundos: None)
 
 
 def test_a_repeated_event_fails():
+    consumidor = ConsumidorFalso(_evento(1), _evento(1))
+    movimentos = [_evento(1)]
     with pytest.raises(EventosError, match="repetidos"):
-        conferir(ConsumidorFalso(_evento(1), _evento(1)), [_evento(1)], 0)
+        conferir(consumidor, movimentos, 0)
 
 
 def test_the_same_id_from_an_older_load_is_not_a_repetition():
@@ -163,9 +161,10 @@ def test_the_same_id_from_an_older_load_is_not_a_repetition():
 def test_an_event_of_an_older_load_does_not_stand_in_for_a_missing_one():
     consumidor = ConsumidorFalso()
     consumidor.publicar(_evento(1), momento=999)
-    agora = iter([0, 60])
+    movimentos = [_evento(1)]
+    relogio = iter([0, 60]).__next__
     with pytest.raises(EventosError, match="faltantes"):
-        conferir(consumidor, [_evento(1)], 1_000, relogio=lambda: next(agora))
+        conferir(consumidor, movimentos, 1_000, relogio=relogio)
 
 
 def test_main_reads_the_export_and_closes_the_consumer(tmp_path, monkeypatch):

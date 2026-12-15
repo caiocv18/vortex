@@ -52,8 +52,9 @@ def test_a_401_in_the_middle_refreshes_and_posts_once(api, novo_cliente):
 
 def test_a_second_401_is_a_refusal(api, novo_cliente):
     api.antes = lambda metodo, caminho: (401, "") if caminho == "/api/movimentos" else None
+    cliente = novo_cliente()
     with pytest.raises(RespostaRecusada) as erro:
-        novo_cliente().criar("/api/movimentos", MOVIMENTO)
+        cliente.criar("/api/movimentos", MOVIMENTO)
     assert (erro.value.status, erro.value.codigo) == (401, None)
 
 
@@ -69,8 +70,9 @@ def test_a_wrong_password_is_tried_once_and_never_printed(api):
 
 def test_a_login_without_an_answer_is_not_repeated(api, novo_cliente):
     api.depois = _levantar(requests.Timeout(), caminho=LOGIN)
+    cliente = novo_cliente()
     with pytest.raises(VortexError, match="Timeout") as erro:
-        novo_cliente().obter("/api/tipos-produto")
+        cliente.obter("/api/tipos-produto")
     assert SENHA not in str(erro.value)
     assert api.posts(LOGIN) == 1
 
@@ -84,16 +86,18 @@ def test_get_survives_a_passing_failure(api, novo_cliente):
 
 def test_get_gives_up_after_three_5xx(api, novo_cliente):
     api.antes = lambda metodo, caminho: (503, "") if metodo == "GET" else None
+    cliente = novo_cliente()
     with pytest.raises(VortexError, match="status 503"):
-        novo_cliente().obter("/api/tipos-produto")
+        cliente.obter("/api/tipos-produto")
     assert api.chamadas.count(("GET", "/api/tipos-produto")) == 3
 
 
 @pytest.mark.parametrize("erro", [requests.Timeout(), requests.ConnectionError()])
 def test_a_post_without_an_answer_is_uncertain_and_not_repeated(api, novo_cliente, erro):
     api.depois = _levantar(erro)
+    cliente = novo_cliente()
     with pytest.raises(ResultadoIncerto):
-        novo_cliente().criar("/api/movimentos", MOVIMENTO)
+        cliente.criar("/api/movimentos", MOVIMENTO)
     assert api.posts("/api/movimentos") == 1
     assert len(api.movimentos) == 2
 
@@ -101,13 +105,15 @@ def test_a_post_without_an_answer_is_uncertain_and_not_repeated(api, novo_client
 @pytest.mark.parametrize("resposta", [(500, ""), (201, "not json"), (201, {"id": None}), (201, [])])
 def test_a_post_with_an_unusable_answer_is_uncertain(api, novo_cliente, resposta):
     api.antes = lambda metodo, caminho: resposta if caminho == "/api/movimentos" else None
+    cliente = novo_cliente()
     with pytest.raises(ResultadoIncerto):
-        novo_cliente().criar("/api/movimentos", MOVIMENTO)
+        cliente.criar("/api/movimentos", MOVIMENTO)
 
 
 def test_a_sale_without_stock_is_refused_with_its_code(novo_cliente):
+    cliente = novo_cliente()
     with pytest.raises(RespostaRecusada, match="400 \\(ESTOQUE_INSUFICIENTE\\)"):
-        novo_cliente().criar(
+        cliente.criar(
             "/api/movimentos", {"tipoMovimentacao": "SAIDA", "quantidadeMovimentada": 6, "produtoId": 1}
         )
 

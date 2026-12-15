@@ -138,7 +138,7 @@ def main(ambiente: Mapping[str, str] = os.environ) -> int:
         resumo = conferir(consumidor, exportado["movimentos"], exportado["abertaEmMs"])
     finally:
         consumidor.close()
-    LOG.info("events %s", json.dumps({"cargaId": exportado["cargaId"], **resumo}))
+    LOG.info("events %s", json.dumps({"cargaId": int(exportado["cargaId"]), **resumo}))
     return 0
 
 

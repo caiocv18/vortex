@@ -17,12 +17,16 @@ if [[ ! -f "$env_file" ]]; then
   exit 1
 fi
 
-value_of() { sed -n "s/^$1=//p" "$env_file" | tail -n 1; }
+value_of() {
+  local name=$1
+  sed -n "s/^$name=//p" "$env_file" | tail -n 1
+}
 
 # POST a JSON body read from stdin, so it never shows up in the process list. Prints only the status, 000
 # when nobody answered
 post() {
-  curl -sS --max-time 30 -o /dev/null -w '%{http_code}' -X POST "$auth$1" \
+  local path=$1
+  curl -sS --max-time 30 -o /dev/null -w '%{http_code}' -X POST "$auth$path" \
     -H 'Content-Type: application/json' --data-binary @- || true
 }
 

@@ -60,7 +60,7 @@ class Produto:
 @dataclass(frozen=True)
 class Semana:
     codigo: str
-    semana: date
+    inicio: date
     vendida: int
     devolvida: int
 
@@ -105,7 +105,7 @@ def planejar(semanas: Iterable[Semana]) -> list[Movimento]:
     """
     por_semana: dict[date, list[Semana]] = {}
     for item in semanas:
-        por_semana.setdefault(item.semana, []).append(item)
+        por_semana.setdefault(item.inicio, []).append(item)
 
     saldo: dict[str, int] = {}
     linhas: list[tuple[str, date, str, str, int]] = []
