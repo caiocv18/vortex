@@ -1,6 +1,7 @@
 {#
-  Weekly sales per product on the shifted calendar (weeks start on Monday): what the load through the
-  API, the weekly forecast and the batch anomaly detection read. Only weeks with a movement appear.
+  Weekly sales per product on the shifted calendar (weeks start on Monday): what the weekly
+  forecast and the batch anomaly detection read. Only weeks with a movement appear. The load through the
+  API (DAG retail_carga) reads fct_movimento instead: the weeks here move with every build.
 #}
 select
     f.produto_id || '|' || cast(date_trunc('week', f.data_vitrine) as date) as venda_semanal_id,

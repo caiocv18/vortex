@@ -84,6 +84,26 @@ updates:
       uv-minor-and-patch:
         update-types: [minor, patch]
 
+  # The load of the DAG retail_carga (data/common). It runs inside the Airflow image, which never installs
+  # this project: duckdb and requests move with data/dbt/requirements.txt (a test compares them) and
+  # confluent-kafka with the image, so only the development tools are updated here
+  - package-ecosystem: uv
+    directory: /data/common
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: build
+      include: scope
+    groups:
+      uv-minor-and-patch:
+        update-types: [minor, patch]
+    ignore:
+      - dependency-name: duckdb
+      - dependency-name: requests
+      - dependency-name: confluent-kafka
+
   # Updates the SHA pins of .github/workflows and the version comment next to each one
   - package-ecosystem: github-actions
     directory: /
