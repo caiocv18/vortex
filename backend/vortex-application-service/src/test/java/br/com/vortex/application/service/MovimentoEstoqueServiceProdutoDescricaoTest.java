@@ -41,6 +41,7 @@ class MovimentoEstoqueServiceProdutoDescricaoTest {
         produtoRepository = mock(ProdutoRepository.class);
         produto = produto();
         when(produtoRepository.findById(PRODUTO_ID)).thenReturn(Optional.of(produto));
+        when(produtoRepository.buscarParaAtualizar(PRODUTO_ID)).thenReturn(Optional.of(produto));
         when(movimentoRepository.save(any(MovimentoEstoque.class))).thenAnswer(call -> call.getArgument(0));
     }
 

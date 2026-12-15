@@ -16,6 +16,7 @@ import org.springframework.stereotype.Repository;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * Repository para a entidade MovimentoEstoque.
@@ -69,6 +70,16 @@ public interface MovimentoEstoqueRepository extends JpaRepository<MovimentoEstoq
      * @return true se existirem movimentos associados, false caso contrário
      */
     boolean existsByProduto(Produto produto);
+
+    /**
+     * Só o id do produto de um movimento, sem carregar nenhum dos dois: é com ele que se trava o produto antes de ler
+     * o movimento (ver {@link ProdutoRepository#buscarParaAtualizar}).
+     *
+     * @param id id do movimento
+     * @return id do produto; vazio se o movimento não existe
+     */
+    @Query("SELECT m.produto.id FROM MovimentoEstoque m WHERE m.id = :id")
+    Optional<Long> buscarProdutoId(@Param("id") Long id);
 
     /**
      * As saídas de um produto a partir de uma data, somadas e contadas no banco.

@@ -14,7 +14,7 @@ flowchart TB
     mail[Servidor SMTP<br/>e-mail de recuperação de senha]
 
     user -->|faz login, registra movimentos,<br/>consulta estoque e relatórios| vortex
-    agent -->|consulta estoque e relatórios<br/>por MCP| vortex
+    agent -->|consulta estoque e relatórios,<br/>repõe por MCP| vortex
     vortex -->|envia links de redefinição| mail
     vortex -->|eventos em NDJSON,<br/>carregados em lote| gcp
     analyst -->|consulta as visões| gcp

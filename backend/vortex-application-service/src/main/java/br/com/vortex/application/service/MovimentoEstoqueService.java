@@ -21,6 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDateTime;
+import java.util.stream.Stream;
 
 import static br.com.vortex.application.repository.MovimentoEstoqueSpecifications.comDescricaoDoProdutoContendo;
 import static br.com.vortex.application.repository.MovimentoEstoqueSpecifications.doTipo;
@@ -78,6 +79,19 @@ public class MovimentoEstoqueService {
     }
 
     /**
+     * Cria o movimento na hora, mesmo com o processamento assíncrono ligado: para quem precisa do id do movimento.
+     *
+     * @param movimentoEstoqueDTO DTO com os dados do movimento de estoque
+     * @param usuarioId ID do usuário que está realizando a operação
+     * @return DTO do movimento de estoque criado
+     * @throws ResourceNotFoundException se o produto não for encontrado
+     */
+    @Transactional
+    public MovimentoEstoqueDTO criarNaHora(MovimentoEstoqueDTO movimentoEstoqueDTO, String usuarioId) {
+        return criarSincrono(movimentoEstoqueDTO, usuarioId);
+    }
+
+    /**
      * Cria movimento de estoque de forma assíncrona via SQS.
      */
     private MovimentoEstoqueDTO criarAssincrono(MovimentoEstoqueDTO movimentoEstoqueDTO, String usuarioId) {
@@ -125,7 +139,7 @@ public class MovimentoEstoqueService {
      * Cria movimento de estoque de forma síncrona (comportamento original).
      */
     private MovimentoEstoqueDTO criarSincrono(MovimentoEstoqueDTO movimentoEstoqueDTO, String usuarioId) {
-        Produto produto = produtoRepository.findById(movimentoEstoqueDTO.getProdutoId())
+        Produto produto = produtoRepository.buscarParaAtualizar(movimentoEstoqueDTO.getProdutoId())
                 .orElseThrow(() -> new ResourceNotFoundException(PRODUTO, "id", movimentoEstoqueDTO.getProdutoId()));
         
         // Armazenar estoque anterior para o evento Kafka
@@ -257,17 +271,20 @@ public class MovimentoEstoqueService {
      */
     @Transactional
     public MovimentoEstoqueDTO atualizar(Long id, MovimentoEstoqueDTO movimentoEstoqueDTO) {
+        travarProdutos(id, movimentoEstoqueDTO.getProdutoId());
         MovimentoEstoque movimentoEstoque = movimentoEstoqueRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException(MOVIMENTO_ESTOQUE, "id", id));
         
         Produto produto = produtoRepository.findById(movimentoEstoqueDTO.getProdutoId())
                 .orElseThrow(() -> new ResourceNotFoundException(PRODUTO, "id", movimentoEstoqueDTO.getProdutoId()));
         
-        // Reverte o efeito do movimento original no estoque
+        // Reverte o efeito do movimento original no produto que o recebeu, que a troca pode ter deixado de ser o do DTO.
+        // Sem save: ele veio carregado com o movimento, e o Hibernate grava a mudança no commit
+        Produto produtoOriginal = movimentoEstoque.getProduto();
         if (movimentoEstoque.getTipoMovimentacao() == TipoMovimentacao.ENTRADA) {
-            produto.setQuantidadeEmEstoque(produto.getQuantidadeEmEstoque() - movimentoEstoque.getQuantidadeMovimentada());
+            produtoOriginal.setQuantidadeEmEstoque(produtoOriginal.getQuantidadeEmEstoque() - movimentoEstoque.getQuantidadeMovimentada());
         } else if (movimentoEstoque.getTipoMovimentacao() == TipoMovimentacao.SAIDA) {
-            produto.setQuantidadeEmEstoque(produto.getQuantidadeEmEstoque() + movimentoEstoque.getQuantidadeMovimentada());
+            produtoOriginal.setQuantidadeEmEstoque(produtoOriginal.getQuantidadeEmEstoque() + movimentoEstoque.getQuantidadeMovimentada());
         }
         
         // Aplica o efeito do novo movimento no estoque
@@ -316,6 +333,7 @@ public class MovimentoEstoqueService {
      */
     @Transactional
     public void excluir(Long id) {
+        travarProdutos(id, null);
         MovimentoEstoque movimentoEstoque = movimentoEstoqueRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException(MOVIMENTO_ESTOQUE, "id", id));
         
@@ -333,6 +351,17 @@ public class MovimentoEstoqueService {
         
         // Exclui o movimento de estoque
         movimentoEstoqueRepository.delete(movimentoEstoque);
+    }
+
+    /**
+     * Trava o produto atual do movimento e o novo, se houver, antes de qualquer um ser carregado. Em ordem de id, para
+     * duas trocas cruzadas não se esperarem. O que não existe fica para as buscas de quem chama, que dão o erro.
+     */
+    private void travarProdutos(Long movimentoId, Long novoProdutoId) {
+        Stream.concat(movimentoEstoqueRepository.buscarProdutoId(movimentoId).stream(), Stream.ofNullable(novoProdutoId))
+                .distinct()
+                .sorted()
+                .forEach(produtoRepository::buscarParaAtualizar);
     }
 
     /**

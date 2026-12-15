@@ -30,6 +30,11 @@ public abstract class PostgresContainerSupport {
 
     @DynamicPropertySource
     static void vortexDatabase(DynamicPropertyRegistry registry) {
+        registrar(registry);
+    }
+
+    /** Para a classe de teste que já estende outra e não pode herdar desta. */
+    public static void registrar(DynamicPropertyRegistry registry) {
         registry.add("VORTEX_DB_URL", POSTGRES::getJdbcUrl);
         registry.add("VORTEX_DB_USERNAME", POSTGRES::getUsername);
         registry.add("VORTEX_DB_PASSWORD", POSTGRES::getPassword);

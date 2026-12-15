@@ -49,6 +49,7 @@ class MovimentoEstoqueServiceCoverageTest {
         broker = mock(MessageBrokerService.class);
         produto = produto(20);
         when(produtoRepository.findById(PRODUTO_ID)).thenReturn(Optional.of(produto));
+        when(produtoRepository.buscarParaAtualizar(PRODUTO_ID)).thenReturn(Optional.of(produto));
         when(movimentoRepository.save(any(MovimentoEstoque.class))).thenAnswer(call -> call.getArgument(0));
         service = new MovimentoEstoqueService(movimentoRepository, produtoRepository,
                 new StaticListableBeanFactory().getBeanProvider(SqsProducerService.class), broker, false);

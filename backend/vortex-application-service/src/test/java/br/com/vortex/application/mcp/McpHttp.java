@@ -22,18 +22,35 @@ public final class McpHttp {
     private McpHttp() {
     }
 
+    static BodyPublisher corpoDoInitialize() {
+        return BodyPublishers.ofString(INITIALIZE);
+    }
+
     /** Status de um {@code initialize}; token nulo manda a requisição sem credencial. */
     public static int initialize(int porta, String caminho, String token) {
-        return enviar(porta, caminho, token, "POST", BodyPublishers.ofString(INITIALIZE)).statusCode();
+        return enviar(porta, caminho, token, "POST", corpoDoInitialize()).statusCode();
+    }
+
+    /** Status de um {@code initialize} com a API key e, se houver, também o token. */
+    static int initializeComApiKey(int porta, String caminho, String token, String apiKey) {
+        return enviar(porta, caminho, token, apiKey, "POST", corpoDoInitialize()).statusCode();
     }
 
     static HttpResponse<Void> enviar(int porta, String caminho, String token, String metodo, BodyPublisher corpo) {
+        return enviar(porta, caminho, token, null, metodo, corpo);
+    }
+
+    static HttpResponse<Void> enviar(int porta, String caminho, String token, String apiKey, String metodo,
+                                     BodyPublisher corpo) {
         HttpRequest.Builder requisicao = HttpRequest.newBuilder(URI.create("http://localhost:" + porta + caminho))
                 .header("Content-Type", "application/json")
                 .header("Accept", "application/json, text/event-stream")
                 .method(metodo, corpo);
         if (token != null) {
             requisicao.header("Authorization", "Bearer " + token);
+        }
+        if (apiKey != null) {
+            requisicao.header("X-API-Key", apiKey);
         }
         try (HttpClient http = HttpClient.newHttpClient()) {
             return http.send(requisicao.build(), BodyHandlers.discarding());

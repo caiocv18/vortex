@@ -115,7 +115,7 @@ docker compose -f infra/docker/docker-compose.observabilidade.yml down
 ./start-vortex.sh --stop
 ```
 
-`down -v` drops the volume of `perf-db`, and with it the seeded database; nothing else lives there. The launcher's `--stop` leaves `perf-db`, `otel-lgtm` and `otelcol` alone, because none of their names contains "vortex".
+`down -v` drops the volume of `perf-db`, and with it the seeded database; nothing else lives there. Run it too after a pull that adds a migration: Flyway refuses a new `V<n>` below the `V1000` already applied. The launcher's `--stop` leaves `perf-db`, `otel-lgtm` and `otelcol` alone, because none of their names contains "vortex".
 
 ## Limits
 

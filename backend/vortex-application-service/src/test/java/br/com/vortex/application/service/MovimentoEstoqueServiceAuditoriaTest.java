@@ -40,6 +40,7 @@ class MovimentoEstoqueServiceAuditoriaTest {
         produtoRepository = mock(ProdutoRepository.class);
         broker = mock(MessageBrokerService.class);
         when(produtoRepository.findById(PRODUTO_ID)).thenReturn(Optional.of(produto()));
+        when(produtoRepository.buscarParaAtualizar(PRODUTO_ID)).thenReturn(Optional.of(produto()));
         when(movimentoRepository.save(any(MovimentoEstoque.class))).thenAnswer(call -> call.getArgument(0));
     }
 

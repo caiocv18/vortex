@@ -75,7 +75,7 @@ class SqsConsumerServiceCoverageTest {
     @Test
     void entradaAddsToStockAndSavesTheMovementWithoutSaleValue() {
         Produto produto = produto(20);
-        when(produtoRepository.findById(1L)).thenReturn(Optional.of(produto));
+        when(produtoRepository.buscarParaAtualizar(1L)).thenReturn(Optional.of(produto));
         MovimentoEstoqueMessageDTO message = message(TipoMovimentacao.ENTRADA, 5);
 
         service.processarMovimentoEstoque(message);
@@ -98,7 +98,7 @@ class SqsConsumerServiceCoverageTest {
     @Test
     void saidaKeepingTenOrMoreSubtractsAndPricesWithoutLowStockAlert() {
         Produto produto = produto(20);
-        when(produtoRepository.findById(1L)).thenReturn(Optional.of(produto));
+        when(produtoRepository.buscarParaAtualizar(1L)).thenReturn(Optional.of(produto));
 
         service.processarMovimentoEstoque(message(TipoMovimentacao.SAIDA, 10));
 
@@ -112,7 +112,7 @@ class SqsConsumerServiceCoverageTest {
     @Test
     void saidaLeavingLessThanTenSendsTheLowStockAlert() {
         Produto produto = produto(20);
-        when(produtoRepository.findById(1L)).thenReturn(Optional.of(produto));
+        when(produtoRepository.buscarParaAtualizar(1L)).thenReturn(Optional.of(produto));
 
         service.processarMovimentoEstoque(message(TipoMovimentacao.SAIDA, 11));
 
@@ -124,7 +124,7 @@ class SqsConsumerServiceCoverageTest {
     @Test
     void saidaOfTheWholeStockIsAccepted() {
         Produto produto = produto(4);
-        when(produtoRepository.findById(1L)).thenReturn(Optional.of(produto));
+        when(produtoRepository.buscarParaAtualizar(1L)).thenReturn(Optional.of(produto));
         MovimentoEstoqueMessageDTO message = message(TipoMovimentacao.SAIDA, 4);
 
         service.processarMovimentoEstoque(message);
@@ -138,7 +138,7 @@ class SqsConsumerServiceCoverageTest {
     @Test
     void saidaWithoutEnoughStockGoesToTheDlqAndSavesNothing() {
         Produto produto = produto(3);
-        when(produtoRepository.findById(1L)).thenReturn(Optional.of(produto));
+        when(produtoRepository.buscarParaAtualizar(1L)).thenReturn(Optional.of(produto));
         MovimentoEstoqueMessageDTO message = message(TipoMovimentacao.SAIDA, 4);
 
         assertDoesNotThrow(() -> service.processarMovimentoEstoque(message));
@@ -153,7 +153,7 @@ class SqsConsumerServiceCoverageTest {
 
     @Test
     void unknownProductGoesToTheDlq() {
-        when(produtoRepository.findById(1L)).thenReturn(Optional.empty());
+        when(produtoRepository.buscarParaAtualizar(1L)).thenReturn(Optional.empty());
         MovimentoEstoqueMessageDTO message = message(TipoMovimentacao.ENTRADA, 1);
 
         assertDoesNotThrow(() -> service.processarMovimentoEstoque(message));
@@ -166,7 +166,7 @@ class SqsConsumerServiceCoverageTest {
     @Test
     void movementWithoutTypeLeavesTheStockAsItIs() {
         Produto produto = produto(20);
-        when(produtoRepository.findById(1L)).thenReturn(Optional.of(produto));
+        when(produtoRepository.buscarParaAtualizar(1L)).thenReturn(Optional.of(produto));
 
         service.processarMovimentoEstoque(message(null, 5));
 
@@ -179,7 +179,7 @@ class SqsConsumerServiceCoverageTest {
 
     @Test
     void unexpectedFailureBeforeTheThirdAttemptIsRethrownForRetry() {
-        when(produtoRepository.findById(1L)).thenReturn(Optional.of(produto(20)));
+        when(produtoRepository.buscarParaAtualizar(1L)).thenReturn(Optional.of(produto(20)));
         IllegalStateException causa = new IllegalStateException("banco fora");
         when(produtoRepository.save(any())).thenThrow(causa);
         MovimentoEstoqueMessageDTO message = message(TipoMovimentacao.ENTRADA, 1);
@@ -196,7 +196,7 @@ class SqsConsumerServiceCoverageTest {
 
     @Test
     void unexpectedFailureOnTheThirdAttemptGoesToTheDlq() {
-        when(produtoRepository.findById(1L)).thenReturn(Optional.of(produto(20)));
+        when(produtoRepository.buscarParaAtualizar(1L)).thenReturn(Optional.of(produto(20)));
         when(produtoRepository.save(any())).thenThrow(new IllegalStateException("banco fora"));
         MovimentoEstoqueMessageDTO message = message(TipoMovimentacao.ENTRADA, 1);
         message.setTentativas(2);
