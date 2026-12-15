@@ -2,6 +2,7 @@ package br.com.vortex.application.config.security;
 
 import br.com.vortex.application.config.DeploymentProfiles;
 import jakarta.servlet.DispatcherType;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.env.Environment;
@@ -26,7 +27,8 @@ public class SecurityConfig {
                                            JwtAuthenticationFilter jwtAuthenticationFilter,
                                            JwtAuthenticationEntryPoint jwtAuthenticationEntryPoint,
                                            UrlBasedCorsConfigurationSource corsConfigurationSource,
-                                           Environment environment) {
+                                           Environment environment,
+                                           @Value("${vortex.mcp.api-key}") String mcpApiKey) {
         boolean cloud = DeploymentProfiles.isCloud(environment);
         Customizer<AuthorizeHttpRequestsConfigurer<HttpSecurity>.AuthorizationManagerRequestMatcherRegistry> rules =
                 cloud ? SecurityConfig::cloudRules : SecurityConfig::localRules;
@@ -45,6 +47,10 @@ public class SecurityConfig {
         http.addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
 
         if (!cloud) {
+            // Fora do cloud, que nega o /mcp a qualquer credencial. Criado aqui e não como bean: o Boot registraria
+            // um bean Filter também fora desta cadeia
+            http.addFilterBefore(new McpApiKeyFilter(mcpApiKey, jwtAuthenticationEntryPoint),
+                    JwtAuthenticationFilter.class);
             // O console do H2 abre em frames da mesma origem; no cloud fica o DENY padrão
             http.headers(headers -> headers.frameOptions(frame -> frame.sameOrigin()));
         }
@@ -71,10 +77,6 @@ public class SecurityConfig {
     private static void localRules(
             AuthorizeHttpRequestsConfigurer<HttpSecurity>.AuthorizationManagerRequestMatcherRegistry auth) {
         auth
-            // O /mcp responde por SSE, e o fim do stream volta num despacho ASYNC, em que o JwtAuthenticationFilter não
-            // roda: sem isto cada resposta termina em "response is already committed" no log. Não abre nada, porque o
-            // despacho só existe depois de o REQUEST passar pelas regras abaixo
-            .dispatcherTypeMatchers(DispatcherType.ASYNC).permitAll()
             // Public endpoints
             .requestMatchers("/health", "/actuator/health").permitAll()
             .requestMatchers("/swagger-ui/**", "/v3/api-docs/**", "/swagger-resources/**").permitAll()

@@ -4,21 +4,38 @@ import br.com.vortex.application.dto.LucroPorProdutoDTO;
 import br.com.vortex.application.dto.ProdutoPorTipoDTO;
 import br.com.vortex.application.model.Produto;
 import br.com.vortex.application.model.TipoProduto;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
+import java.util.Optional;
 
 /**
  * Repository para a entidade Produto.
  */
 @Repository
 public interface ProdutoRepository extends JpaRepository<Produto, Long> {
+
+    /**
+     * O produto com a linha travada até o fim da transação. Quem soma ou subtrai do saldo lê por aqui: com o
+     * {@code findById}, dois movimentos simultâneos partem do mesmo saldo e o último a gravar apaga o outro.
+     *
+     * <p>Tem de ser a primeira leitura do produto na transação: uma entidade que a sessão já carregou (o
+     * {@code produto} de um movimento, que é EAGER) volta com o saldo antigo, mesmo travada.
+     *
+     * @param id id do produto
+     * @return o produto, travado
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT p FROM Produto p WHERE p.id = :id")
+    Optional<Produto> buscarParaAtualizar(@Param("id") Long id);
 
     /**
      * O relatório de lucro inteiro numa consulta: cada produto com as unidades e o lucro das suas saídas.

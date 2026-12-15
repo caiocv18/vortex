@@ -26,7 +26,7 @@ flowchart LR
 
     user --> signin
     user --> inventory
-    agent -->|/mcp, Bearer JWT<br/>MCP, tools de leitura| app
+    agent -->|/mcp, Bearer JWT ou API key<br/>MCP, tools de leitura e reposição| app
     signin -->|cadastro, login, recuperação<br/>REST| auth
     signin -.->|redireciona com o refresh<br/>token no fragmento| inventory
     inventory -->|refresh, logout<br/>REST| auth
@@ -70,7 +70,7 @@ flowchart LR
 |---|---|---|
 | App de login | `frontend/vortex-authorization-service` | Passa a sessão ao app de estoque pelo fragmento da URL |
 | App de estoque | `frontend/vortex-application-service` | Cliente gerado de `docs/application/openapi-backend.json`; o nginx repassa `/api/` ao serviço de aplicação |
-| Serviço de aplicação | `backend/vortex-application-service` | `MessageBrokerService` tem uma implementação por broker; o banco sai da tabela de perfis do [README](../../README.pt-BR.md#arquitetura); agentes o leem por MCP em `/mcp`, ligado só no `dev` ([ADR 0015](../adr/0015-read-only-mcp-server-in-the-application-service.md)) |
+| Serviço de aplicação | `backend/vortex-application-service` | `MessageBrokerService` tem uma implementação por broker; o banco sai da tabela de perfis do [README](../../README.pt-BR.md#arquitetura); agentes o leem e repõem por MCP em `/mcp`, ligado só no `dev` ([ADR 0015](../adr/0015-read-only-mcp-server-in-the-application-service.md), [ADR 0016](../adr/0016-idempotent-replenishment-and-an-api-key-for-the-mcp-server.md)) |
 | Serviço de autorização | `backend/vortex-authorization-service` | Emite JWT assinado com RSA; publica `vortex-user-events` (Kafka) ou `vortex.user.events` (RabbitMQ) |
 | Serviço de alertas | `backend/vortex-alerting-service` | Kotlin. Consome os movimentos, aplica uma regra de estoque mínimo por produto e grava um alerta quando um movimento a atravessa; a `/api` dele aceita o JWT do serviço de autorização como o serviço de aplicação; imagem no GHCR; o launcher só o sobe com `-m kafka` ([ADR 0013](../adr/0013-stock-alerts-in-a-kotlin-service.md)) |
 | Pipeline de dados | `data/pipeline` | Lê exportações NDJSON dos eventos, pseudonimiza e grava um arquivo por tabela (execução local; o `bigquery_sandbox` carrega) ou, como job do Dataflow, acrescenta no BigQuery |

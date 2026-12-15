@@ -55,7 +55,7 @@ public class SqsConsumerService {
             message.setTentativas(message.getTentativas() + 1);
             
             // Busca o produto
-            Produto produto = produtoRepository.findById(message.getProdutoId())
+            Produto produto = produtoRepository.buscarParaAtualizar(message.getProdutoId())
                     .orElseThrow(() -> new ResourceNotFoundException("Produto", "id", message.getProdutoId()));
 
             // Cria o movimento de estoque

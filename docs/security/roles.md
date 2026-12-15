@@ -21,16 +21,18 @@ While the authorization service is unreachable, `AuthServiceClient` falls back t
 
 ## MCP tools
 
-The application service also publishes tools for agents at `/mcp` ([ADR 0015](../adr/0015-read-only-mcp-server-in-the-application-service.md)), with the same token and the same roles. The server is on in `dev` and off elsewhere unless `VORTEX_MCP_ENABLED=true` reaches the process (the Compose files do not pass it).
+The application service also publishes tools for agents at `/mcp` ([ADR 0015](../adr/0015-read-only-mcp-server-in-the-application-service.md), [ADR 0016](../adr/0016-idempotent-replenishment-and-an-api-key-for-the-mcp-server.md)), with the same token and the same roles, or with an API key. The server is on in `dev` and off elsewhere unless `VORTEX_MCP_ENABLED=true` reaches the process (the Compose files do not pass it).
 
 | Tool | VIEWER | USER | MANAGER | ADMIN |
 |---|:---:|:---:|:---:|:---:|
 | `consultar_saldo`, `listar_movimentos`, `relatorio_produtos_por_tipo`, `relatorio_lucro_por_produto`, `prever_demanda` | yes | yes | yes | yes |
+| `propor_reposicao` (writes a stock entry) | no | yes | yes | yes |
 | `status_filas` | no | no | no | yes |
 
-- No token, or a rejected one: `401`, before any MCP message is read. In `cloud` the chain denies `/mcp` with or without a token, even with the server on.
+- The API key (`X-API-Key`, from `VORTEX_MCP_API_KEY`) has the role `USER` and the user name `mcp:agente` (registration refuses the colon, so no person can take it), and is valid on `/mcp` only. A wrong key is `401` even next to a valid token; without the variable every key is refused.
+- No credential, or a rejected one: `401`, before any MCP message is read. In `cloud` the chain denies `/mcp` with or without a token or API key, even with the server on.
 - A role that may not use a tool gets HTTP `200` with `isError: true` and "Access Denied" in the result, because the refusal happens inside the MCP call. Every authenticated user, even with no role, can list the tools.
-- The annotations sit on `VortexMcpTools`: `@CanRead` on the class and `@AdminOnly` on `status_filas`. The services it calls have none.
+- The annotations sit on `VortexMcpTools`: `@CanRead` on the class, `@CanWrite` on `propor_reposicao` and `@AdminOnly` on `status_filas`. The services it calls have none.
 - `EndpointAuthorizationCoverageTest` does not see `/mcp`. `VortexMcpServerIntegrationTest` holds this matrix and fails on a tool without a row or a role that passes or is refused against it; `McpFechadoNoCloudIntegrationTest` proves `cloud` with the server forced on.
 
 ## Alerting service

@@ -2,12 +2,15 @@ package br.com.vortex.application.mcp;
 
 import br.com.vortex.application.config.security.AdminOnly;
 import br.com.vortex.application.config.security.CanRead;
+import br.com.vortex.application.config.security.CanWrite;
 import br.com.vortex.application.dto.ConfiguracaoMensageriaDTO;
 import br.com.vortex.application.dto.LucroPorProdutoDTO;
 import br.com.vortex.application.dto.MovimentoEstoqueDTO;
 import br.com.vortex.application.dto.PrevisaoDemandaDTO;
 import br.com.vortex.application.dto.ProdutoPorTipoDTO;
+import br.com.vortex.application.dto.ReposicaoDTO;
 import br.com.vortex.application.dto.SaldoProdutoDTO;
+import br.com.vortex.application.exception.ReposicaoRecusadaException;
 import br.com.vortex.application.exception.ResourceNotFoundException;
 import br.com.vortex.application.model.enums.TipoMovimentacao;
 import br.com.vortex.application.service.ConfiguracaoMensageriaService;
@@ -15,6 +18,7 @@ import br.com.vortex.application.service.MovimentoEstoqueService;
 import br.com.vortex.application.service.PrevisaoDemandaService;
 import br.com.vortex.application.service.ProdutoService;
 import br.com.vortex.application.service.RelatorioService;
+import br.com.vortex.application.service.ReposicaoService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.mcp.annotation.McpTool;
@@ -22,6 +26,7 @@ import org.springframework.ai.mcp.annotation.McpToolParam;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
@@ -29,10 +34,11 @@ import java.util.UUID;
 import java.util.function.Supplier;
 
 /**
- * As tools de leitura que o servidor MCP publica em {@code /mcp} (ADR 0015).
+ * As tools que o servidor MCP publica em {@code /mcp}: seis de leitura (ADR 0015) e a que repõe estoque (ADR 0016).
  *
  * <p>Os services não têm {@code @PreAuthorize}, então a autorização mora aqui: {@link CanRead} na classe vale para
- * toda tool nova, e {@link AdminOnly} restringe a que a REST também restringe. A matriz está em
+ * toda tool nova, {@link AdminOnly} restringe a que a REST também restringe, e a que grava leva {@link CanWrite}: sem
+ * anotação própria, ela abriria para VIEWER. A matriz está em
  * docs/security/roles.md e o {@code VortexMcpServerIntegrationTest} a confere. A classe não pode ser final nem ter
  * tool não pública: a anotação só vale pelo proxy.
  */
@@ -50,6 +56,7 @@ public class VortexMcpTools {
     private final RelatorioService relatorioService;
     private final PrevisaoDemandaService previsaoDemandaService;
     private final ConfiguracaoMensageriaService configuracaoMensageriaService;
+    private final ReposicaoService reposicaoService;
 
     @McpTool(name = "consultar_saldo", title = "Consultar saldo",
             description = "Saldo atual de um produto, em unidades, lido do banco na hora. "
@@ -128,15 +135,36 @@ public class VortexMcpTools {
         return executar("status_filas", configuracaoMensageriaService::ler);
     }
 
+    @CanWrite
+    @McpTool(name = "propor_reposicao", title = "Propor reposição",
+            description = "Registra na hora uma ENTRADA de estoque: o saldo do produto sobe assim que a tool responde, "
+                    + "sem aprovação do lado de cá. Use uma chaveIdempotencia nova para cada reposição e repita a "
+                    + "mesma chave quando não souber se a chamada anterior chegou: a repetição devolve o mesmo "
+                    + "movimento, com 'repetida' verdadeiro, e não soma de novo. A mesma chave com outro produto ou "
+                    + "outra quantidade é recusada. 'quantidade' é a da reposição e 'saldoAtual' o de agora, em "
+                    + "unidades. Há um teto de unidades por chamada (1000 por padrão).",
+            annotations = @McpTool.McpAnnotations(readOnlyHint = false, destructiveHint = true, idempotentHint = true,
+                    openWorldHint = false))
+    public ReposicaoDTO proporReposicao(
+            @McpToolParam(description = "Id do produto") Long produtoId,
+            @McpToolParam(description = "Unidades a repor, de 1 até o teto") Integer quantidade,
+            @McpToolParam(description = "Por que repor, em até 500 caracteres; fica gravada") String justificativa,
+            @McpToolParam(description = "Identificador único desta reposição, até 100 caracteres, como um UUID")
+            String chaveIdempotencia) {
+        String usuario = SecurityContextHolder.getContext().getAuthentication().getName();
+        return executar("propor_reposicao",
+                () -> reposicaoService.repor(produtoId, quantidade, justificativa, chaveIdempotencia, usuario));
+    }
+
     /**
      * O Spring AI manda ao cliente a mensagem da exceção e a da causa raiz, sem passar pelo
-     * {@code GlobalExceptionHandler}. Só a de recurso não encontrado é escrita para o cliente; das outras vai um id,
-     * e o detalhe fica no log.
+     * {@code GlobalExceptionHandler}. Só a de recurso não encontrado e a de reposição recusada são escritas para
+     * o cliente; das outras vai um id, e o detalhe fica no log.
      */
-    private static <T> T executar(String tool, Supplier<T> leitura) {
+    private static <T> T executar(String tool, Supplier<T> acao) {
         try {
-            return leitura.get();
-        } catch (ResourceNotFoundException e) {
+            return acao.get();
+        } catch (ResourceNotFoundException | ReposicaoRecusadaException e) {
             throw e;
         } catch (RuntimeException e) {
             String erroId = UUID.randomUUID().toString();

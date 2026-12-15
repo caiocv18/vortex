@@ -14,7 +14,7 @@ flowchart TB
     mail[SMTP server<br/>password recovery e-mail]
 
     user -->|signs in, records movements,<br/>reads stock and reports| vortex
-    agent -->|reads stock and reports<br/>through MCP| vortex
+    agent -->|reads stock and reports,<br/>replenishes through MCP| vortex
     vortex -->|sends reset links| mail
     vortex -->|events as NDJSON,<br/>loaded in batches| gcp
     analyst -->|queries views| gcp

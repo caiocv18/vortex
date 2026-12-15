@@ -16,6 +16,7 @@ import org.springframework.stereotype.Repository;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * Repository para a entidade MovimentoEstoque.
@@ -69,6 +70,20 @@ public interface MovimentoEstoqueRepository extends JpaRepository<MovimentoEstoq
      * @return true se existirem movimentos associados, false caso contrário
      */
     boolean existsByProduto(Produto produto);
+
+    /**
+     * Trava a linha do movimento até o fim da transação e devolve o id do produto dele, sem carregar nenhum dos dois: é
+     * com ele que se trava o produto antes de ler o movimento (ver {@link ProdutoRepository#buscarParaAtualizar}).
+     *
+     * <p>Sem a trava, uma troca de produto simultânea deixaria este id velho, e quem chama mexeria no saldo de um
+     * produto que não travou. Nativa porque um {@code @Lock} na entidade carregaria o produto, que é EAGER, antes da
+     * trava dele.
+     *
+     * @param id id do movimento
+     * @return id do produto; vazio se o movimento não existe
+     */
+    @Query(value = "SELECT produto_id FROM movimento_estoque WHERE id = :id FOR UPDATE", nativeQuery = true)
+    Optional<Long> travarEBuscarProdutoId(@Param("id") Long id);
 
     /**
      * As saídas de um produto a partir de uma data, somadas e contadas no banco.

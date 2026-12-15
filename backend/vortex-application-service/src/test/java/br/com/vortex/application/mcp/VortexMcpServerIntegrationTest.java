@@ -4,9 +4,11 @@ import br.com.vortex.application.config.BusinessTime;
 import br.com.vortex.application.dto.MovimentoEstoqueDTO;
 import br.com.vortex.application.model.MovimentoEstoque;
 import br.com.vortex.application.model.Produto;
+import br.com.vortex.application.model.Reposicao;
 import br.com.vortex.application.model.enums.TipoMovimentacao;
 import br.com.vortex.application.repository.MovimentoEstoqueRepository;
 import br.com.vortex.application.repository.ProdutoRepository;
+import br.com.vortex.application.repository.ReposicaoRepository;
 import br.com.vortex.application.service.AuthServiceClient;
 import br.com.vortex.application.service.MovimentoEstoqueService;
 import br.com.vortex.application.service.ProdutoService;
@@ -24,7 +26,6 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.springframework.ai.mcp.server.webmvc.transport.WebMvcStreamableServerTransportProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -36,9 +37,10 @@ import org.springframework.cache.annotation.EnableCaching;
 import org.springframework.cache.concurrent.ConcurrentMapCacheManager;
 import org.springframework.context.annotation.Bean;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
-import org.springframework.test.util.ReflectionTestUtils;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -55,6 +57,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.stream.Collectors;
 
@@ -89,11 +92,15 @@ class VortexMcpServerIntegrationTest {
             "relatorio_produtos_por_tipo", PAPEIS,
             "relatorio_lucro_por_produto", PAPEIS,
             "prever_demanda", PAPEIS,
-            "status_filas", List.of("ADMIN"));
+            "status_filas", List.of("ADMIN"),
+            "propor_reposicao", List.of("USER", "MANAGER", "ADMIN"));
+    private static final String API_KEY = UUID.randomUUID().toString();
     private static final Map<String, Map<String, Object>> ARGUMENTOS = Map.of(
             "consultar_saldo", Map.of("produtoId", 1),
             "relatorio_produtos_por_tipo", Map.of("tipoProdutoId", 1),
-            "prever_demanda", Map.of("produtoId", 1));
+            "prever_demanda", Map.of("produtoId", 1),
+            "propor_reposicao", Map.of("produtoId", 18, "quantidade", 1, "justificativa", "teste da matriz",
+                    "chaveIdempotencia", "matriz"));
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
     @LocalServerPort
@@ -107,13 +114,18 @@ class VortexMcpServerIntegrationTest {
     @Autowired
     private MovimentoEstoqueRepository movimentoEstoqueRepository;
     @Autowired
-    private EntityManagerFactory entityManagerFactory;
+    private ReposicaoRepository reposicaoRepository;
     @Autowired
-    private WebMvcStreamableServerTransportProvider transporte;
+    private EntityManagerFactory entityManagerFactory;
     @MockitoBean
     private AuthServiceClient authServiceClient;
     @MockitoSpyBean
     private RelatorioService relatorioService;
+
+    @DynamicPropertySource
+    static void apiKey(DynamicPropertyRegistry registry) {
+        registry.add("vortex.mcp.api-key", () -> API_KEY);
+    }
 
     @TestConfiguration
     @EnableCaching
@@ -135,19 +147,20 @@ class VortexMcpServerIntegrationTest {
     }
 
     @Test
-    void publicaExatamenteAsSeisToolsSomenteLeitura() {
+    void publicaSeisToolsDeLeituraEUmaDeEscrita() {
         try (McpSyncClient cliente = conectar("VIEWER")) {
             assertThat(cliente.getServerInfo().name()).isEqualTo("vortex");
             assertThat(cliente.getServerInfo().version()).matches("\\d+\\.\\d+\\.\\d+");
-            assertThat(cliente.getServerInstructions()).contains("relatórios, previsão de demanda");
+            assertThat(cliente.getServerInstructions()).contains("relatórios, previsão de demanda", "propor_reposicao");
 
             List<McpSchema.Tool> tools = cliente.listTools().tools();
             assertThat(tools).extracting(McpSchema.Tool::name)
                     .containsExactlyInAnyOrderElementsOf(PAPEIS_POR_TOOL.keySet());
             assertThat(tools).allSatisfy(tool -> {
                 assertThat(tool.description()).isNotBlank();
-                assertThat(tool.annotations().readOnlyHint()).isTrue();
-                assertThat(tool.annotations().destructiveHint()).isFalse();
+                boolean escreve = tool.name().equals("propor_reposicao");
+                assertThat(tool.annotations().readOnlyHint()).as(tool.name()).isEqualTo(!escreve);
+                assertThat(tool.annotations().destructiveHint()).as(tool.name()).isEqualTo(escreve);
                 assertThat(tool.annotations().idempotentHint()).isTrue();
                 assertThat(tool.annotations().openWorldHint()).isFalse();
             });
@@ -162,7 +175,8 @@ class VortexMcpServerIntegrationTest {
                 "relatorio_produtos_por_tipo", Set.of("tipoProdutoId"),
                 "relatorio_lucro_por_produto", Set.of(),
                 "prever_demanda", Set.of("produtoId"),
-                "status_filas", Set.of());
+                "status_filas", Set.of(),
+                "propor_reposicao", Set.of("produtoId", "quantidade", "justificativa", "chaveIdempotencia"));
         try (McpSyncClient cliente = conectar("VIEWER")) {
             for (McpSchema.Tool tool : cliente.listTools().tools()) {
                 JsonNode schema = JSON.valueToTree(tool.inputSchema());
@@ -205,9 +219,9 @@ class VortexMcpServerIntegrationTest {
         assertThat(McpHttp.initialize(porta, caminho, null)).isEqualTo(401);
     }
 
-    /** Controle do teste acima: a mesma requisição, com token, abre a sessão. */
+    /** Controle do teste acima: a mesma requisição, com token, é aceita. */
     @Test
-    void comTokenAbreASessao() {
+    void comTokenEhAceito() {
         assertThat(McpHttp.initialize(porta, "/mcp", "VIEWER")).isEqualTo(200);
     }
 
@@ -352,9 +366,9 @@ class VortexMcpServerIntegrationTest {
         assertThat(erro).doesNotContain("br.com.vortex", "tools.jackson", "Exception");
     }
 
-    /** O fim do stream passa por um despacho ASYNC, em que o JwtAuthenticationFilter não roda. */
+    /** Uma resposta assíncrona terminaria num despacho ASYNC, em que os filtros de autenticação não rodam. */
     @Test
-    void oFimDoStreamNaoDeixaErroNoLog(CapturedOutput saida) {
+    void asRespostasNaoDeixamErroNoLog(CapturedOutput saida) {
         try (McpSyncClient cliente = conectar("ADMIN")) {
             PAPEIS_POR_TOOL.keySet().forEach(tool -> chamar(cliente, tool, ARGUMENTOS.getOrDefault(tool, Map.of())));
         }
@@ -364,20 +378,81 @@ class VortexMcpServerIntegrationTest {
                         || linha.contains("AuthorizationDeniedException"))).isEmpty());
     }
 
+    /** Sem sessão não há teto para um usuário ocupar: ninguém recebe um id que o servidor tenha de guardar. */
     @Test
-    void asSessoesTemPrazoETeto() {
-        assertThat(ReflectionTestUtils.getField(transporte, "sessionIdleTimeout")).isEqualTo(Duration.ofMinutes(30));
-        assertThat(ReflectionTestUtils.getField(transporte, "maxSessions")).isEqualTo(100L);
+    void oInitializeNaoAbreSessao() {
+        HttpResponse<Void> resposta = McpHttp.enviar(porta, "/mcp", "VIEWER", "POST", McpHttp.corpoDoInitialize());
+
+        assertThat(resposta.statusCode()).isEqualTo(200);
+        assertThat(resposta.headers().firstValue("Mcp-Session-Id")).isEmpty();
     }
 
-    /** O stream de escuta prenderia a conexão de quem caiu e atrasaria o desligamento em 30 s. */
-    @Test
-    void oStreamDeEscutaEhRecusado() {
-        HttpResponse<Void> resposta = McpHttp.enviar(porta, "/mcp", "VIEWER", "GET", BodyPublishers.noBody());
+    @ParameterizedTest
+    @ValueSource(strings = {"GET", "DELETE"})
+    void soOPostTemUso(String metodo) {
+        HttpResponse<Void> resposta = McpHttp.enviar(porta, "/mcp", "VIEWER", metodo, BodyPublishers.noBody());
 
         assertThat(resposta.statusCode()).isEqualTo(405);
-        assertThat(resposta.headers().firstValue("Allow").orElseThrow().split(",\\s*"))
-                .containsExactlyInAnyOrder("POST", "DELETE");
+        assertThat(resposta.headers().firstValue("Allow")).contains("POST");
+    }
+
+    @Test
+    void aApiKeyEntraSemJwtEDecideQuandoVemJunto() {
+        assertThat(McpHttp.initializeComApiKey(porta, "/mcp", null, API_KEY)).isEqualTo(200);
+        assertThat(McpHttp.initializeComApiKey(porta, "/mcp", null, API_KEY + "x")).isEqualTo(401);
+        assertThat(McpHttp.initializeComApiKey(porta, "/mcp", "ADMIN", "errada")).isEqualTo(401);
+        assertThat(McpHttp.initializeComApiKey(porta, "/mcp", null, "")).isEqualTo(401);
+    }
+
+    @Test
+    void aApiKeySoValeNoMcp() {
+        assertThat(McpHttp.enviar(porta, "/api/produtos", null, API_KEY, "GET", BodyPublishers.noBody()).statusCode())
+                .isEqualTo(401);
+    }
+
+    @Test
+    void aApiKeyTemOPapelUser() {
+        try (McpSyncClient cliente = conectar("X-API-Key", API_KEY)) {
+            PAPEIS_POR_TOOL.forEach((tool, papeis) -> {
+                McpSchema.CallToolResult resultado = chamar(cliente, tool, ARGUMENTOS.getOrDefault(tool, Map.of()));
+                if (papeis.contains("USER")) {
+                    assertThat(resultado.isError()).as(tool).isNotEqualTo(true);
+                } else {
+                    assertRecusado(resultado, tool);
+                }
+            });
+        }
+    }
+
+    @Test
+    void aReposicaoRepetidaSomaUmaVezEGuardaQuemPediu() {
+        int antes = produtoRepository.findById(17L).orElseThrow().getQuantidadeEmEstoque();
+        Map<String, Object> argumentos = Map.of("produtoId", 17, "quantidade", 6, "justificativa", " saldo baixo ",
+                "chaveIdempotencia", "mcp-" + UUID.randomUUID());
+        try (McpSyncClient cliente = conectar("X-API-Key", API_KEY)) {
+            JsonNode primeira = sucesso(chamar(cliente, "propor_reposicao", argumentos));
+            JsonNode segunda = sucesso(chamar(cliente, "propor_reposicao", argumentos));
+
+            assertThat(primeira.path("repetida").asBoolean()).isFalse();
+            assertThat(segunda.path("repetida").asBoolean()).isTrue();
+            assertThat(segunda.path("movimentoId").asLong()).isEqualTo(primeira.path("movimentoId").asLong());
+            assertThat(segunda.path("saldoAtual").asInt()).isEqualTo(antes + 6);
+        }
+        Reposicao gravada = reposicaoRepository.findByChaveIdempotencia((String) argumentos.get("chaveIdempotencia"))
+                .orElseThrow();
+        assertThat(gravada.getUsuario()).isEqualTo("mcp:agente");
+        assertThat(gravada.getJustificativa()).isEqualTo("saldo baixo");
+    }
+
+    @Test
+    void aReposicaoRecusadaExplicaOMotivo() {
+        try (McpSyncClient cliente = conectar("USER")) {
+            McpSchema.CallToolResult resultado = chamar(cliente, "propor_reposicao", Map.of("produtoId", 17,
+                    "quantidade", 1001, "justificativa", "teste", "chaveIdempotencia", "acima-do-teto"));
+
+            assertThat(resultado.isError()).isTrue();
+            assertThat(texto(resultado)).contains("entre 1 e 1000 unidades", "1001");
+        }
     }
 
     @Test
@@ -401,9 +476,13 @@ class VortexMcpServerIntegrationTest {
     }
 
     private McpSyncClient conectar(String token) {
+        return conectar("Authorization", "Bearer " + token);
+    }
+
+    private McpSyncClient conectar(String header, String valor) {
         McpSyncClient cliente = McpClient.sync(HttpClientStreamableHttpTransport.builder("http://localhost:" + porta)
                 .endpoint("/mcp")
-                .requestBuilder(HttpRequest.newBuilder().header("Authorization", "Bearer " + token))
+                .requestBuilder(HttpRequest.newBuilder().header(header, valor))
                 .build()).build();
         cliente.initialize();
         return cliente;

@@ -3,6 +3,7 @@ package br.com.vortex.application.config;
 import br.com.vortex.application.dto.MovimentoEstoqueDTO;
 import br.com.vortex.application.model.enums.TipoMovimentacao;
 import br.com.vortex.application.service.MovimentoEstoqueService;
+import br.com.vortex.application.service.ReposicaoService;
 import br.com.vortex.application.service.SqsConsumerService;
 import br.com.vortex.application.service.SqsProducerService;
 import io.awspring.cloud.sqs.listener.AbstractMessageListenerContainer;
@@ -22,6 +23,7 @@ import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.times;
@@ -48,6 +50,9 @@ class SqsIntegrationWiringTest {
 
     @Autowired
     private MovimentoEstoqueService movimentoEstoqueService;
+
+    @Autowired
+    private ReposicaoService reposicaoService;
 
     @MockitoBean
     private SqsOperations sqsOperations;
@@ -79,5 +84,11 @@ class SqsIntegrationWiringTest {
         // Assíncrono: ainda sem ID, o movimento é gravado pelo consumidor da fila
         assertNull(resposta.getId());
         verify(sqsOperations, times(2)).send(any());
+    }
+
+    /** A reposição precisa do id do movimento, que a fila não devolve: grava na hora mesmo com a fila ligada. */
+    @Test
+    void aReplenishmentIsWrittenAtOnceEvenWithTheQueueOn() {
+        assertNotNull(reposicaoService.repor(1L, 3, "motivo", "sqs-ligado", "user-1").movimentoId());
     }
 }
