@@ -7,6 +7,7 @@ landing/
 pipeline/.venv/
 kill-switch/.venv/
 spark/.venv/
+common/.venv/
 __pycache__/
 .pytest_cache/
 .ruff_cache/

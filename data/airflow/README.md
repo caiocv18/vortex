@@ -44,7 +44,7 @@ Loads Online Retail II (UCI dataset 502, CC BY 4.0) into the DuckDB warehouse wi
 | `soda_scan` | Soda Core contract `data/soda/checks.yml` on `ouro.vendas_semanais`, read-only, from `/opt/soda-venv`; a failed check fails the task | `duckdb_writer` |
 | `dbt_docs` | `dbt docs generate --static`, copied to `data/artifacts/dbt-docs/index.html` (opens from the file, lineage bronze to ouro included), then emits the Asset `retail_ouro` | `duckdb_writer` |
 
-DuckDB takes one writer per file and refuses a reader while a writer holds it, so every task that opens the warehouse runs in `duckdb_writer`, whose single slot airflow-init creates. The containers see only `data/raw`, `data/warehouse`, `data/artifacts`, `data/dbt` and `data/soda` (read-only), as bind mounts: `data/.env` holds the pipeline's HMAC key. Create the three git-ignored folders before the first `up`, or Docker creates them as root:
+DuckDB takes one writer per file and refuses a reader while a writer holds it, so every task that opens the warehouse runs in `duckdb_writer`, whose single slot airflow-init creates. The containers see only `data/raw`, `data/warehouse`, `data/artifacts`, `data/dbt`, `data/soda` (read-only) and `data/common/src` (read-only), as bind mounts: `data/.env` holds the pipeline's HMAC key. Create the three git-ignored folders before the first `up`, or Docker creates them as root:
 
 ```bash
 mkdir -p ../raw ../warehouse ../artifacts
@@ -53,9 +53,35 @@ curl -s -X POST localhost:8090/api/v2/dags/retail_ingest/dagRuns -H 'Content-Typ
 
 Measured on 2026-12-07: the first green run with bronze and prata took about 1 minute (download 21 s, `dbt build` 37 s with 32 nodes) and peaked at 768 MiB in the scheduler container; the full DAG, with the zip already in `data/raw`, took 48 s (`dbt build` 29 s with 63 nodes, Soda 2 s with 12 checks, docs 5 s) and peaked at 939 MiB. Hence the scheduler limit went from 768 MB to 1536 MB. An existing `.env` keeps its own `AIRFLOW_SCHEDULER_MEM`: raise it there.
 
+## retail_carga
+
+Sends a slice of the gold layer through the Vortex API, as a client would, and proves one event per movement in `vortex.movimento.estoque`. The slice is the 200 best-selling products of the last 8 weeks of the dataset: per product and week, one `SAIDA` with the units sold and one `ENTRADA` with the units returned, plus a synthetic `ENTRADA` at the start of the week that keeps the stock at 11 or more (at 10 the application raises an alert on every movement). The code is [data/common](../common), mounted read-only.
+
+| Task | What it does | Pool |
+|---|---|---|
+| `carregar` | Opens or resumes the load, creates the types and products, posts the movements and compares ids, quantities and stock with the API; from `/opt/dbt-venv`, which has DuckDB | `duckdb_writer` |
+| `conferir_eventos` | Reads the topic from `kafka:19092` without joining a group and fails on a missing, repeated or different event; from Airflow's own Python, which has `confluent-kafka` | `default_pool` |
+
+It needs the Vortex up with `-m kafka`, the warehouse of `retail_ingest` and a user of its own, which a script signs up once, writing its random password to `.env`:
+
+```bash
+../scripts/create-retail-loader.sh && docker compose up -d airflow-scheduler
+curl -s -X POST localhost:8090/api/v2/dags/retail_carga/dagRuns -H 'Content-Type: application/json' -d '{"logical_date":null}'
+```
+
+The params are `vortex_base_url`, `vortex_auth_url`, `n_produtos` and `n_semanas`. How it stays idempotent, since the API has no idempotency key:
+
+- The schema `carga` of the warehouse freezes the whole plan when a load opens. Each movement is committed as `PENDENTE` before its POST and as `ENVIADO` with the id of the 201, so a second run posts nothing.
+- A run that died, or a POST that lost its answer, leaves one `PENDENTE`. The next run looks for it in the API by product, type and quantity, and only sends it when it is not there 90 s after the POST (without a broker the API holds the movement for 60 s before recording it); two candidates fail the run.
+- The light mode recreates its H2 on every start: when no product of the load is in the API, the run opens a new load. When only some are there, or the API has a load that the warehouse does not know, it fails.
+
+No task retries on its own (five failed logins in 15 minutes block the user): trigger the DAG again. Two limits: a single load may run at a time, and the API stamps each movement with the current time, so the 8 weeks order the load but do not show up in the reports by period.
+
+Measured on 2026-12-15: 200 products and 3463 movements (1572 sales, 319 returns and 1572 replenishments), 3463 events and 172 s for a new load, 8 s for a second run with no POST. A load killed between a 201 and its ledger write resumed without a duplicate.
+
 ## Tests
 
-The DAG integrity tests (`tests/`: every DAG imports with no error and only uses known pools, the shape of `retail_ingest`, the download's checksum and extraction) run inside the image, with no metadata database:
+The DAG integrity tests (`tests/`: every DAG imports with no error and only uses known pools, the shape of `retail_ingest` and `retail_carga`, the download's checksum and extraction) run inside the image, with no metadata database:
 
 ```bash
 docker compose run --rm --no-deps --entrypoint "" airflow-scheduler python -m pytest /opt/airflow/tests -q -p no:cacheprovider

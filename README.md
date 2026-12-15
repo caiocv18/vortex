@@ -127,6 +127,8 @@ VORTEX_OTEL_ENABLED=true ./start-vortex.sh --modo leve -e dev -m none --no-inter
 
 Use the app for a moment, then open Grafana at http://localhost:3030: Explore → Tempo shows the traces, and a log line in Loki opens its trace through `trace_id`. The stack runs [grafana/otel-lgtm](https://github.com/grafana/docker-otel-lgtm) in one container behind an OpenTelemetry Collector, which holds ports 4317 and 4318 and can also send everything to Grafana Cloud ([ADR 0012](docs/adr/0012-opentelemetry-collector-in-front-with-grafana-cloud-on-demand.md)); it needs about 1.5 GB on top of the light mode. `VORTEX_OTEL_ENDPOINT` points the OTLP export (HTTP) somewhere else. How to check the collector and turn the cloud on: [docs/observability](docs/observability/README.md). Actuator exposes only `/actuator/health`, and the `cloud` profile closes `/actuator` entirely.
 
+The traces and a k6 load test put a number on an N+1 in the reports: from 4,011 queries to 1 on a seed of 2,000 products. The measurements are in [docs/performance/n-plus-one.md](docs/performance/n-plus-one.md), and the story is in the article [The N+1 that was in my capstone project](https://medium.com/@caiocv18/the-n-1-that-was-in-my-capstone-project-0231287a85c2).
+
 ## Container images
 
 Pushes to `master` publish the three backends to the GitHub Container Registry, for `linux/amd64` and `linux/arm64` ([ADR 0004](docs/adr/0004-multi-arch-images-on-ghcr.md)):

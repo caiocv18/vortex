@@ -38,6 +38,8 @@ x-airflow-common: &airflow-common
     - ../artifacts:/opt/airflow/data/artifacts
     - ../dbt:/opt/airflow/data/dbt
     - ../soda:/opt/airflow/data/soda:ro
+    # vortex_common, the code of the DAG retail_carga
+    - ../common/src:/opt/airflow/data/common/src:ro
   user: "${AIRFLOW_UID:-50000}:0"
   extra_hosts:
     - host.docker.internal:host-gateway
@@ -91,6 +93,12 @@ services:
     command: scheduler
     # The LocalExecutor runs every task here; dbt build of retail_ingest peaks at about 600 MB on top
     mem_limit: ${AIRFLOW_SCHEDULER_MEM:-1536m}
+    environment:
+      <<: *airflow-common-env
+      # The user of retail_carga, written to .env by data/scripts/create-retail-loader.sh. Only here: the
+      # tasks run in this container, and without them only that DAG fails
+      RETAIL_LOADER_USER: ${RETAIL_LOADER_USER:-}
+      RETAIL_LOADER_PASSWORD: ${RETAIL_LOADER_PASSWORD:-}
     healthcheck:
       test: ["CMD", "curl", "--fail", "http://localhost:8974/health"]
       interval: 30s

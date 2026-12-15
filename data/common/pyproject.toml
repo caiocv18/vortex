@@ -1,0 +1,48 @@
+[project]
+name = "vortex-common"
+version = "0.1.1"
+description = "Client of the Vortex API and the idempotent Online Retail II load that the Airflow DAG retail_carga runs"
+license = "Apache-2.0"
+# The venvs of the Airflow image run Python 3.12
+requires-python = ">=3.12,<3.13"
+# The DAG runs this code inside the Airflow image, which never installs this project: these pins only feed
+# the local tests and must match what the image holds
+dependencies = [
+    # carga.py runs in /opt/dbt-venv: same versions as data/dbt/requirements.txt (tests/test_pins.py)
+    "duckdb==1.5.6",
+    "requests==2.34.2",
+    # eventos.py runs in Airflow's own Python: the version Airflow 3.4.0's constraints give the image
+    "confluent-kafka==2.16.1",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "pytest-cov>=7.1.0",
+    "ruff>=0.17.6",
+]
+
+[build-system]
+requires = ["uv_build>=0.13.8,<0.14"]
+build-backend = "uv_build"
+
+[tool.ruff]
+line-length = 110
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "I", "B", "UP", "S", "SIM", "PT", "RUF"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "S105", "S106"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+# CI runs the tests from the sources, as the DAG does, without installing the project
+pythonpath = ["src"]
+# coverage.xml (ignored by data/.gitignore) is the report SonarCloud imports (sonar-project.properties)
+addopts = ["--strict-markers", "--cov=vortex_common", "--cov-branch", "--cov-report=term-missing", "--cov-report=xml"]
+
+[tool.coverage.report]
+# Every line and branch from the first commit; a new line ships with its test, never lower it
+fail_under = 100

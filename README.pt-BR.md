@@ -125,6 +125,8 @@ VORTEX_OTEL_ENABLED=true ./start-vortex.sh --modo leve -e dev -m none --no-inter
 
 Use o app por um instante e abra o Grafana em http://localhost:3030: Explore → Tempo mostra os traces, e uma linha de log no Loki abre o trace dela pelo `trace_id`. A pilha roda o [grafana/otel-lgtm](https://github.com/grafana/docker-otel-lgtm) num contêiner só, atrás de um OpenTelemetry Collector, que fica com as portas 4317 e 4318 e também pode mandar tudo ao Grafana Cloud ([ADR 0012](docs/adr/0012-opentelemetry-collector-in-front-with-grafana-cloud-on-demand.md)); ela pede cerca de 1,5 GB além do modo leve. `VORTEX_OTEL_ENDPOINT` aponta o export OTLP (HTTP) para outro destino. Como conferir o collector e ligar a nuvem: [docs/observability](docs/observability/README.pt-BR.md). O Actuator expõe só o `/actuator/health`, e o perfil `cloud` fecha o `/actuator` inteiro.
 
+Os traces e um teste de carga com k6 deram número a um N+1 dos relatórios: de 4.011 consultas para 1, numa massa de 2.000 produtos. As medições estão em [docs/performance/n-plus-one.md](docs/performance/n-plus-one.md), e a história, no artigo [O N+1 que estava no meu TCC](https://medium.com/@caiocv18/o-n-1-que-estava-no-meu-tcc-d0dfff26e1b8).
+
 ## Imagens de contêiner
 
 Os pushes no `master` publicam os três backends no GitHub Container Registry, para `linux/amd64` e `linux/arm64` ([ADR 0004](docs/adr/0004-multi-arch-images-on-ghcr.md)):
