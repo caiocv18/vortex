@@ -71,6 +71,10 @@ public class SecurityConfig {
     private static void localRules(
             AuthorizeHttpRequestsConfigurer<HttpSecurity>.AuthorizationManagerRequestMatcherRegistry auth) {
         auth
+            // O /mcp responde por SSE, e o fim do stream volta num despacho ASYNC, em que o JwtAuthenticationFilter não
+            // roda: sem isto cada resposta termina em "response is already committed" no log. Não abre nada, porque o
+            // despacho só existe depois de o REQUEST passar pelas regras abaixo
+            .dispatcherTypeMatchers(DispatcherType.ASYNC).permitAll()
             // Public endpoints
             .requestMatchers("/health", "/actuator/health").permitAll()
             .requestMatchers("/swagger-ui/**", "/v3/api-docs/**", "/swagger-resources/**").permitAll()
@@ -79,6 +83,9 @@ public class SecurityConfig {
             .requestMatchers("/api/test/**").permitAll()
             // API endpoints that require authentication
             .requestMatchers("/api/**").authenticated()
+            // Servidor MCP: fora de /api/**, cairia no permitAll abaixo, que vale também para prd. O papel de cada
+            // tool é do VortexMcpTools
+            .requestMatchers("/mcp", "/mcp/**").authenticated()
             .anyRequest().permitAll();
     }
 }

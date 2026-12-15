@@ -6,6 +6,7 @@
 flowchart TB
     user([Usuário do estoque<br/>operador, gerente ou admin])
     analyst([Analista<br/>lê visões pseudonimizadas])
+    agent[Agente de IA<br/>cliente MCP]
     vortex[Vortex<br/>controle de estoque com<br/>login, movimentos,<br/>alertas e relatórios]
     github[GitHub<br/>Actions, imagens no GHCR,<br/>code scanning]
     aws[AWS<br/>SPAs no CloudFront, instância<br/>de demo sob demanda, SQS, Route 53]
@@ -13,6 +14,7 @@ flowchart TB
     mail[Servidor SMTP<br/>e-mail de recuperação de senha]
 
     user -->|faz login, registra movimentos,<br/>consulta estoque e relatórios| vortex
+    agent -->|consulta estoque e relatórios<br/>por MCP| vortex
     vortex -->|envia links de redefinição| mail
     vortex -->|eventos em NDJSON,<br/>carregados em lote| gcp
     analyst -->|consulta as visões| gcp
@@ -24,7 +26,7 @@ flowchart TB
     classDef external fill:#999,color:#fff,stroke:#6b6b6b
     class user,analyst person
     class vortex system
-    class github,aws,gcp,mail external
+    class github,aws,gcp,mail,agent external
 ```
 
 | Legenda | |

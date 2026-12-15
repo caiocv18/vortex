@@ -18,5 +18,6 @@ Each record states one decision, the context that forced it, the alternatives th
 | [0012](0012-opentelemetry-collector-in-front-with-grafana-cloud-on-demand.md) | An OpenTelemetry Collector in front of the local backend, with Grafana Cloud as an opt-in second destination | Accepted | 2026-12-07 |
 | [0013](0013-stock-alerts-in-a-kotlin-service.md) | Stock alerts in a separate Kotlin service | Accepted | 2026-12-08 |
 | [0014](0014-slo-and-burn-rate-alerts-as-code.md) | Dashboards, a seven-day SLO and burn rate alerts as code | Accepted | 2026-12-10 |
+| [0015](0015-read-only-mcp-server-in-the-application-service.md) | A read-only MCP server inside the application service | Accepted | 2026-12-15 |
 
 A new record takes the next number and the sections Status, Date, Context, Decision, Alternatives considered, Consequences and References.

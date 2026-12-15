@@ -5,6 +5,7 @@
 ```mermaid
 flowchart LR
     user([Usuário do estoque])
+    agent[Agente<br/>cliente MCP]
     subgraph vortex [Vortex]
         signin[App de login<br/>React 19, nginx<br/>:3001]
         inventory[App de estoque<br/>Vue 3 + Vuetify, nginx<br/>:5173]
@@ -25,6 +26,7 @@ flowchart LR
 
     user --> signin
     user --> inventory
+    agent -->|/mcp, Bearer JWT<br/>MCP, tools de leitura| app
     signin -->|cadastro, login, recuperação<br/>REST| auth
     signin -.->|redireciona com o refresh<br/>token no fragmento| inventory
     inventory -->|refresh, logout<br/>REST| auth
@@ -53,7 +55,7 @@ flowchart LR
     class user person
     class signin,inventory,app,auth,alerting,broker,pipeline,spark container
     class appdb,authdb,alertdb store
-    class otelcol,otel,bq,mail external
+    class otelcol,otel,bq,mail,agent external
 ```
 
 | Legenda | |
@@ -68,7 +70,7 @@ flowchart LR
 |---|---|---|
 | App de login | `frontend/vortex-authorization-service` | Passa a sessão ao app de estoque pelo fragmento da URL |
 | App de estoque | `frontend/vortex-application-service` | Cliente gerado de `docs/application/openapi-backend.json`; o nginx repassa `/api/` ao serviço de aplicação |
-| Serviço de aplicação | `backend/vortex-application-service` | `MessageBrokerService` tem uma implementação por broker; o banco sai da tabela de perfis do [README](../../README.pt-BR.md#arquitetura) |
+| Serviço de aplicação | `backend/vortex-application-service` | `MessageBrokerService` tem uma implementação por broker; o banco sai da tabela de perfis do [README](../../README.pt-BR.md#arquitetura); agentes o leem por MCP em `/mcp`, ligado só no `dev` ([ADR 0015](../adr/0015-read-only-mcp-server-in-the-application-service.md)) |
 | Serviço de autorização | `backend/vortex-authorization-service` | Emite JWT assinado com RSA; publica `vortex-user-events` (Kafka) ou `vortex.user.events` (RabbitMQ) |
 | Serviço de alertas | `backend/vortex-alerting-service` | Kotlin. Consome os movimentos, aplica uma regra de estoque mínimo por produto e grava um alerta quando um movimento a atravessa; a `/api` dele aceita o JWT do serviço de autorização como o serviço de aplicação; imagem no GHCR; o launcher só o sobe com `-m kafka` ([ADR 0013](../adr/0013-stock-alerts-in-a-kotlin-service.md)) |
 | Pipeline de dados | `data/pipeline` | Lê exportações NDJSON dos eventos, pseudonimiza e grava um arquivo por tabela (execução local; o `bigquery_sandbox` carrega) ou, como job do Dataflow, acrescenta no BigQuery |

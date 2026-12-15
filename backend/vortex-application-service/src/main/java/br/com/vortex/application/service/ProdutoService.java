@@ -1,6 +1,7 @@
 package br.com.vortex.application.service;
 
 import br.com.vortex.application.dto.ProdutoDTO;
+import br.com.vortex.application.dto.SaldoProdutoDTO;
 import br.com.vortex.application.exception.ResourceNotFoundException;
 import br.com.vortex.application.model.Produto;
 import br.com.vortex.application.model.TipoProduto;
@@ -103,6 +104,22 @@ public class ProdutoService {
                 .orElseThrow(() -> new ResourceNotFoundException(PRODUTO, "id", id));
         
         return mapToDTO(produto);
+    }
+
+    /**
+     * Lê o saldo de um produto direto do banco. Não passa pelo cache {@code produtos} de {@link #buscarPorId}:
+     * nenhum movimento o invalida, então com o Redis ligado o saldo dali pode estar velho até o TTL.
+     *
+     * @param id ID do produto
+     * @return saldo atual
+     * @throws ResourceNotFoundException se o produto não for encontrado
+     */
+    @Transactional(readOnly = true)
+    public SaldoProdutoDTO consultarSaldo(Long id) {
+        Produto produto = produtoRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException(PRODUTO, "id", id));
+
+        return new SaldoProdutoDTO(produto.getId(), produto.getDescricao(), produto.getQuantidadeEmEstoque());
     }
 
     /**
