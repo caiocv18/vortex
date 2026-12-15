@@ -9,6 +9,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.resttestclient.TestRestTemplate;
 import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureTestRestTemplate;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
@@ -46,6 +47,9 @@ class DevProfileOpenEndpointsIntegrationTest {
     @Autowired
     private TestRestTemplate restTemplate;
 
+    @LocalServerPort
+    private int port;
+
     @MockitoBean
     private AuthServiceClient authServiceClient;
 
@@ -82,8 +86,8 @@ class DevProfileOpenEndpointsIntegrationTest {
         when(authServiceClient.validateToken("VIEWER")).thenReturn(CompletableFuture.completedFuture(
                 Map.of("valid", true, "username", "dev-test", "roles", List.of("VIEWER"))));
 
-        assertEquals(HttpStatus.UNAUTHORIZED, McpHttp.initialize(restTemplate, "/mcp", null).getStatusCode());
-        assertEquals(HttpStatus.OK, McpHttp.initialize(restTemplate, "/mcp", "VIEWER").getStatusCode());
+        assertEquals(401, McpHttp.initialize(port, "/mcp", null));
+        assertEquals(200, McpHttp.initialize(port, "/mcp", "VIEWER"));
     }
 
     /** A lista de origens do cloud não vaza para o dev: o frontend local continua passando no preflight. */

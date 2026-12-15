@@ -6,10 +6,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.ai.mcp.server.webmvc.transport.WebMvcStreamableServerTransportProvider;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.resttestclient.TestRestTemplate;
-import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureTestRestTemplate;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.http.HttpStatus;
+import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -32,12 +30,11 @@ import static org.mockito.Mockito.when;
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = "spring.ai.mcp.server.enabled=true")
 @ActiveProfiles({"cloud", "postgres"})
-@AutoConfigureTestRestTemplate
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 class McpFechadoNoCloudIntegrationTest extends PostgresContainerSupport {
 
-    @Autowired
-    private TestRestTemplate rest;
+    @LocalServerPort
+    private int porta;
 
     @Autowired
     private ObjectProvider<WebMvcStreamableServerTransportProvider> transporte;
@@ -59,7 +56,7 @@ class McpFechadoNoCloudIntegrationTest extends PostgresContainerSupport {
                 Map.of("valid", true, "username", "cloud-test", "roles", List.of("ADMIN"))));
 
         assertThat(transporte.getIfAvailable()).as("o servidor tem de estar no ar").isNotNull();
-        assertThat(McpHttp.initialize(rest, "/mcp", null).getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
-        assertThat(McpHttp.initialize(rest, "/mcp", "ADMIN").getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(McpHttp.initialize(porta, "/mcp", null)).isEqualTo(401);
+        assertThat(McpHttp.initialize(porta, "/mcp", "ADMIN")).isEqualTo(403);
     }
 }

@@ -26,8 +26,6 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.ai.mcp.server.webmvc.transport.WebMvcStreamableServerTransportProvider;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.resttestclient.TestRestTemplate;
-import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureTestRestTemplate;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.system.CapturedOutput;
@@ -37,10 +35,6 @@ import org.springframework.cache.CacheManager;
 import org.springframework.cache.annotation.EnableCaching;
 import org.springframework.cache.concurrent.ConcurrentMapCacheManager;
 import org.springframework.context.annotation.Bean;
-import org.springframework.http.HttpEntity;
-import org.springframework.http.HttpMethod;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
@@ -50,9 +44,9 @@ import tools.jackson.databind.json.JsonMapper;
 
 import java.io.ByteArrayInputStream;
 import java.math.BigInteger;
-import java.net.URI;
-import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
+import java.net.http.HttpRequest.BodyPublisher;
+import java.net.http.HttpRequest.BodyPublishers;
 import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.time.LocalDateTime;
@@ -84,7 +78,6 @@ import static org.mockito.Mockito.when;
         "spring.ai.mcp.server.enabled=true",
         "spring.jpa.properties.hibernate.generate_statistics=true"})
 @ActiveProfiles("test")
-@AutoConfigureTestRestTemplate
 @ExtendWith(OutputCaptureExtension.class)
 class VortexMcpServerIntegrationTest {
 
@@ -105,8 +98,6 @@ class VortexMcpServerIntegrationTest {
 
     @LocalServerPort
     private int porta;
-    @Autowired
-    private TestRestTemplate rest;
     @Autowired
     private ProdutoService produtoService;
     @Autowired
@@ -211,13 +202,13 @@ class VortexMcpServerIntegrationTest {
     @ParameterizedTest
     @ValueSource(strings = {"/mcp", "/mcp/", "/mcp/outra"})
     void semTokenEhRecusado(String caminho) {
-        assertThat(McpHttp.initialize(rest, caminho, null).getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+        assertThat(McpHttp.initialize(porta, caminho, null)).isEqualTo(401);
     }
 
     /** Controle do teste acima: a mesma requisição, com token, abre a sessão. */
     @Test
     void comTokenAbreASessao() {
-        assertThat(McpHttp.initialize(rest, "/mcp", "VIEWER").getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(McpHttp.initialize(porta, "/mcp", "VIEWER")).isEqualTo(200);
     }
 
     @Test
@@ -343,7 +334,7 @@ class VortexMcpServerIntegrationTest {
 
         assertThat(erro).contains("Erro interno ao executar a tool. ID do erro: ")
                 .doesNotContain("SELECT", "ORA-00942");
-        String id = erro.lines().findFirst().orElseThrow().replaceAll(".*ID do erro: ", "");
+        String id = erro.lines().findFirst().orElseThrow().substring("Erro interno ao executar a tool. ID do erro: ".length());
         assertThat(saida).contains(id).contains("SELECT segredo FROM produto");
     }
 
@@ -382,26 +373,21 @@ class VortexMcpServerIntegrationTest {
     /** O stream de escuta prenderia a conexão de quem caiu e atrasaria o desligamento em 30 s. */
     @Test
     void oStreamDeEscutaEhRecusado() {
-        ResponseEntity<String> resposta = rest.exchange("/mcp", HttpMethod.GET,
-                new HttpEntity<>(McpHttp.cabecalhos("VIEWER")), String.class);
+        HttpResponse<Void> resposta = McpHttp.enviar(porta, "/mcp", "VIEWER", "GET", BodyPublishers.noBody());
 
-        assertThat(resposta.getStatusCode()).isEqualTo(HttpStatus.METHOD_NOT_ALLOWED);
-        assertThat(resposta.getHeaders().getAllow()).containsExactlyInAnyOrder(HttpMethod.POST, HttpMethod.DELETE);
+        assertThat(resposta.statusCode()).isEqualTo(405);
+        assertThat(resposta.headers().firstValue("Allow").orElseThrow().split(",\\s*"))
+                .containsExactlyInAnyOrder("POST", "DELETE");
     }
 
     @Test
-    void corpoGrandeOuSemTamanhoEhRecusado() throws Exception {
-        assertThat(rest.exchange("/mcp", HttpMethod.POST, new HttpEntity<>(" ".repeat(64 * 1024 + 1),
-                McpHttp.cabecalhos("VIEWER")), String.class).getStatusCode()).isEqualTo(HttpStatus.CONTENT_TOO_LARGE);
-
+    void corpoGrandeOuSemTamanhoEhRecusado() {
+        BodyPublisher grande = BodyPublishers.ofString(" ".repeat(64 * 1024 + 1));
         // Sem tamanho conhecido o HttpClient do JDK manda em chunks, sem Content-Length
-        HttpRequest emChunks = HttpRequest.newBuilder(URI.create("http://localhost:" + porta + "/mcp"))
-                .header("Authorization", "Bearer VIEWER").header("Content-Type", "application/json")
-                .POST(HttpRequest.BodyPublishers.ofInputStream(() -> new ByteArrayInputStream(new byte[] {'{', '}'})))
-                .build();
-        try (HttpClient http = HttpClient.newHttpClient()) {
-            assertThat(http.send(emChunks, HttpResponse.BodyHandlers.discarding()).statusCode()).isEqualTo(411);
-        }
+        BodyPublisher emChunks = BodyPublishers.ofInputStream(() -> new ByteArrayInputStream(new byte[] {'{', '}'}));
+
+        assertThat(McpHttp.enviar(porta, "/mcp", "VIEWER", "POST", grande).statusCode()).isEqualTo(413);
+        assertThat(McpHttp.enviar(porta, "/mcp", "VIEWER", "POST", emChunks).statusCode()).isEqualTo(411);
     }
 
     @Test

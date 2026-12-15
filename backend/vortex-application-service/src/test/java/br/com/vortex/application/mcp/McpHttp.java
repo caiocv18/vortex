@@ -1,17 +1,17 @@
 package br.com.vortex.application.mcp;
 
-import org.springframework.boot.resttestclient.TestRestTemplate;
-import org.springframework.http.HttpEntity;
-import org.springframework.http.HttpHeaders;
-import org.springframework.http.HttpMethod;
-import org.springframework.http.MediaType;
-import org.springframework.http.ResponseEntity;
-
-import java.util.List;
+import java.io.IOException;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpRequest.BodyPublisher;
+import java.net.http.HttpRequest.BodyPublishers;
+import java.net.http.HttpResponse;
+import java.net.http.HttpResponse.BodyHandlers;
 
 /**
- * Um {@code initialize} válido por HTTP puro, para os testes que olham o status. Sem os dois Accept o transporte
- * responde 400 antes de tudo, e o teste não distinguiria aberto de fechado.
+ * O {@code /mcp} por HTTP puro, para os testes que olham o status. O {@code initialize} é válido e leva os dois
+ * Accept: sem eles o transporte responde 400 antes de tudo, e o teste não distinguiria aberto de fechado.
  */
 public final class McpHttp {
 
@@ -22,17 +22,26 @@ public final class McpHttp {
     private McpHttp() {
     }
 
-    public static ResponseEntity<String> initialize(TestRestTemplate rest, String caminho, String token) {
-        return rest.exchange(caminho, HttpMethod.POST, new HttpEntity<>(INITIALIZE, cabecalhos(token)), String.class);
+    /** Status de um {@code initialize}; token nulo manda a requisição sem credencial. */
+    public static int initialize(int porta, String caminho, String token) {
+        return enviar(porta, caminho, token, "POST", BodyPublishers.ofString(INITIALIZE)).statusCode();
     }
 
-    static HttpHeaders cabecalhos(String token) {
-        HttpHeaders headers = new HttpHeaders();
-        headers.setContentType(MediaType.APPLICATION_JSON);
-        headers.setAccept(List.of(MediaType.APPLICATION_JSON, MediaType.TEXT_EVENT_STREAM));
+    static HttpResponse<Void> enviar(int porta, String caminho, String token, String metodo, BodyPublisher corpo) {
+        HttpRequest.Builder requisicao = HttpRequest.newBuilder(URI.create("http://localhost:" + porta + caminho))
+                .header("Content-Type", "application/json")
+                .header("Accept", "application/json, text/event-stream")
+                .method(metodo, corpo);
         if (token != null) {
-            headers.setBearerAuth(token);
+            requisicao.header("Authorization", "Bearer " + token);
         }
-        return headers;
+        try (HttpClient http = HttpClient.newHttpClient()) {
+            return http.send(requisicao.build(), BodyHandlers.discarding());
+        } catch (IOException e) {
+            throw new IllegalStateException(e);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(e);
+        }
     }
 }
