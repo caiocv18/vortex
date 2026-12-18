@@ -7,7 +7,7 @@ license = "Apache-2.0"
 requires-python = ">=3.13,<3.14"
 dependencies = [
     # The runtime brings its own Spark; this pin is for the local tests and moves with --version in dataproc.sh
-    "pyspark==4.2.0",
+    "pyspark==4.3.0",
 ]
 
 [dependency-groups]
