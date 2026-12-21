@@ -20,7 +20,7 @@ import java.util.function.Predicate;
  *   <li>{@code kafka.enabled=true}: Kafka</li>
  *   <li>{@code rabbitmq.enabled=true}: RabbitMQ</li>
  *   <li>{@code spring.cache.type=redis}: Redis (Spring Data Redis)</li>
- *   <li>{@code sqs.enabled=true}: AWS (SQS é a única integração AWS da aplicação)</li>
+ *   <li>{@code sqs.enabled=true} ou {@code sns.enabled=true}: AWS (SQS e SNS)</li>
  * </ul>
  *
  * <p>Ao contrário de {@code spring.autoconfigure.exclude}, que é uma lista única e é sobrescrita
@@ -34,7 +34,8 @@ public class OptionalIntegrationsAutoConfigurationFilter implements AutoConfigur
             new Gate("org.springframework.boot.rabbitmq.autoconfigure.", env -> isTrue(env, "rabbitmq.enabled")),
             new Gate("org.springframework.boot.data.redis.autoconfigure.",
                     env -> "redis".equalsIgnoreCase(env.getProperty("spring.cache.type", ""))),
-            new Gate("io.awspring.cloud.autoconfigure.", env -> isTrue(env, "sqs.enabled")));
+            new Gate("io.awspring.cloud.autoconfigure.",
+                    env -> isTrue(env, "sqs.enabled") || isTrue(env, "sns.enabled")));
 
     private Environment environment;
 

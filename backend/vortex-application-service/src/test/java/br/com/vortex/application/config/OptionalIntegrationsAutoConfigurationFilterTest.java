@@ -34,6 +34,13 @@ class OptionalIntegrationsAutoConfigurationFilterTest {
     }
 
     @Test
+    void snsAloneAlsoKeepsTheAwsAutoConfigurations() {
+        MockEnvironment environment = new MockEnvironment().withProperty("sns.enabled", "true");
+
+        assertArrayEquals(new boolean[] {false, false, false, true, true}, match(environment));
+    }
+
+    @Test
     void flagsAreIndependent() {
         MockEnvironment environment = new MockEnvironment().withProperty("kafka.enabled", "true");
 

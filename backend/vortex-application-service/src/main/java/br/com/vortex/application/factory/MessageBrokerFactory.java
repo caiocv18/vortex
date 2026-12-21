@@ -3,6 +3,7 @@ package br.com.vortex.application.factory;
 import br.com.vortex.application.service.KafkaProducerService;
 import br.com.vortex.application.service.MessageBrokerService;
 import br.com.vortex.application.service.RabbitMQProducerService;
+import br.com.vortex.application.service.SnsProducerService;
 import br.com.vortex.application.model.MovimentoEstoque;
 import br.com.vortex.application.model.Produto;
 import br.com.vortex.application.dto.ProdutoDTO;
@@ -38,15 +39,18 @@ public class MessageBrokerFactory {
     private final KafkaProducerService kafkaProducerService;
 
     private final RabbitMQProducerService rabbitMQProducerService;
+    private final SnsProducerService snsProducerService;
 
     /**
      * Os producers são opcionais ({@code @ConditionalOnProperty}): sem o bean, o campo fica nulo e a escolha cai
      * no NoOp.
      */
     public MessageBrokerFactory(ObjectProvider<KafkaProducerService> kafkaProducerService,
-                                ObjectProvider<RabbitMQProducerService> rabbitMQProducerService) {
+                                ObjectProvider<RabbitMQProducerService> rabbitMQProducerService,
+                                ObjectProvider<SnsProducerService> snsProducerService) {
         this.kafkaProducerService = kafkaProducerService.getIfAvailable();
         this.rabbitMQProducerService = rabbitMQProducerService.getIfAvailable();
+        this.snsProducerService = snsProducerService.getIfAvailable();
     }
 
     /**
@@ -63,6 +67,8 @@ public class MessageBrokerFactory {
                 return createKafkaService();
             case "rabbitmq":
                 return createRabbitMQService();
+            case "sns":
+                return createSnsService();
             case "none":
                 return createNoOpService();
             default:
@@ -102,6 +108,15 @@ public class MessageBrokerFactory {
     /**
      * Cria serviço NoOp para quando nenhum message broker está disponível.
      */
+    private MessageBrokerService createSnsService() {
+        if (snsProducerService != null) {
+            log.info("Usando Amazon SNS como message broker");
+            return snsProducerService;
+        }
+        log.warn("SNS não está disponível (sns.enabled desligado). Usando serviço NoOp.");
+        return createNoOpService();
+    }
+
     private MessageBrokerService createNoOpService() {
         log.info("Nenhum message broker configurado. Usando serviço NoOp.");
         return new NoOpMessageBrokerService();
