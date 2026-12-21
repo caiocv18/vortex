@@ -6,7 +6,7 @@
 flowchart TB
     user([Usuário do estoque<br/>operador, gerente ou admin])
     analyst([Analista<br/>lê visões pseudonimizadas])
-    agent[Agente de IA<br/>cliente MCP]
+    agent[Agente de IA, como o Turnward<br/>cliente MCP, webhook de alertas]
     vortex[Vortex<br/>controle de estoque com<br/>login, movimentos,<br/>alertas e relatórios]
     github[GitHub<br/>Actions, imagens no GHCR,<br/>code scanning]
     aws[AWS<br/>SPAs no CloudFront, instância<br/>de demo sob demanda, SQS, Route 53]
@@ -15,6 +15,7 @@ flowchart TB
 
     user -->|faz login, registra movimentos,<br/>consulta estoque e relatórios| vortex
     agent -->|consulta estoque e relatórios,<br/>repõe por MCP| vortex
+    vortex -->|alertas de estoque e saídas<br/>anômalas, opcional| agent
     vortex -->|envia links de redefinição| mail
     vortex -->|eventos em NDJSON,<br/>carregados em lote| gcp
     analyst -->|consulta as visões| gcp

@@ -38,13 +38,17 @@ class MovimentoEstoqueListener(
         } else {
             when (val resultado = alertaService.processar(movimento)) {
                 is ResultadoProcessamento.Criado -> {
-                    log.info(
-                        "Alerta {} do produto {}: estoque {} abaixo do mínimo {}",
-                        resultado.alerta.nivel,
-                        movimento.produtoId,
-                        movimento.estoqueAtual,
-                        resultado.alerta.quantidadeMinima,
-                    )
+                    resultado.alertas.forEach {
+                        log.info(
+                            "Alerta {} do produto {}: estoque {}, mínimo {}, saída {}, notificação {}",
+                            it.nivel,
+                            it.produtoId,
+                            it.estoqueAtual,
+                            it.quantidadeMinima,
+                            movimento.quantidadeSaida,
+                            it.notificacao,
+                        )
+                    }
                 }
 
                 ResultadoProcessamento.SemAlerta -> {
@@ -84,7 +88,10 @@ internal fun MovimentoEstoqueEvento.paraMovimento(): Movimento? {
         produtoDescricao = produtoDescricao,
         estoqueAnterior = estoqueAnterior ?: return null,
         estoqueAtual = estoqueAtual ?: return null,
+        // Optional: without it the stock rule still applies and only the withdrawal rule is skipped
+        quantidadeSaida = quantidadeMovimentada.takeIf { tipoMovimentacao == TIPO_SAIDA },
     )
 }
 
 private const val TIPO_MOVIMENTO = "MOVIMENTO_ESTOQUE"
+private const val TIPO_SAIDA = "SAIDA"
