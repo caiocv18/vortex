@@ -6,6 +6,7 @@ import br.com.vortex.application.model.Produto;
 import br.com.vortex.application.service.KafkaProducerService;
 import br.com.vortex.application.service.MessageBrokerService;
 import br.com.vortex.application.service.RabbitMQProducerService;
+import br.com.vortex.application.service.SnsProducerService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -29,7 +30,8 @@ class MessageBrokerFactoryCoverageTest {
         beans.addBean("rabbitMQProducerService", rabbit);
         MessageBrokerFactory factory = new MessageBrokerFactory(
                 beans.getBeanProvider(KafkaProducerService.class),
-                beans.getBeanProvider(RabbitMQProducerService.class));
+                beans.getBeanProvider(RabbitMQProducerService.class),
+                beans.getBeanProvider(SnsProducerService.class));
         ReflectionTestUtils.setField(factory, "brokerType", "none");
         MessageBrokerService service = factory.messageBrokerService();
         Produto produto = mock(Produto.class);

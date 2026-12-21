@@ -27,3 +27,18 @@ output "availability_zone" {
   description = "Name of the availability zone the subnet and the data volume live in."
   value       = aws_subnet.public.availability_zone
 }
+
+output "sns_topico_eventos_arn" {
+  description = "ARN of the events topic, for VORTEX_SNS_TOPICO_EVENTOS of the application service."
+  value       = aws_sns_topic.eventos.arn
+}
+
+output "alerting_fila_url" {
+  description = "URL of the alerting service's movements queue (ALERTING_SQS_FILA takes its name)."
+  value       = aws_sqs_queue.alerting.url
+}
+
+output "alerting_dlq_url" {
+  description = "URL of the alerting queue's dead letter queue, where invalid messages end up."
+  value       = aws_sqs_queue.alerting_dlq.url
+}

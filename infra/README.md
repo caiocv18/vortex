@@ -39,7 +39,7 @@ infra/
 │   ├── README-KAFKA.md               # Documentação do Kafka
 │   ├── README-RABBITMQ.md            # Documentação do RabbitMQ
 │   ├── README-ORACLE.md              # Documentação do Oracle
-│   └── README-SQS.md                 # Documentação do SQS
+│   └── README-SQS.md                 # SNS e SQS na nuvem (ADR 0018)
 └── scripts/               # Scripts de gerenciamento
     ├── start-kafka.sh                # Iniciar apenas Kafka
     ├── start-rabbitmq.sh             # Iniciar apenas RabbitMQ

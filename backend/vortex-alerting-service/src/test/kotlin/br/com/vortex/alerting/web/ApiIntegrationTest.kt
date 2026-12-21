@@ -5,6 +5,7 @@ import br.com.vortex.alerting.domain.AlertaEstoqueRepository
 import br.com.vortex.alerting.domain.NivelAlerta
 import br.com.vortex.alerting.domain.RegraEstoqueMinimoRepository
 import br.com.vortex.alerting.evento.MovimentoEstoqueListener
+import br.com.vortex.alerting.evento.MovimentoSqsListener
 import br.com.vortex.alerting.notificacao.NotificadorTurnward
 import br.com.vortex.alerting.seguranca.TokensDeTeste
 import org.junit.jupiter.api.BeforeEach
@@ -57,9 +58,10 @@ class ApiIntegrationTest
         }
 
         @Test
-        fun `sem kafka o listener não existe, e sem url o envio ao webhook também não`() {
+        fun `sem kafka o listener não existe, sem sqs a fila também não, e sem url o envio ao webhook também não`() {
             assertTrue((context as ApplicationContext).getBeanNamesForType(MovimentoEstoqueListener::class.java).isEmpty())
             assertTrue((context as ApplicationContext).getBeanNamesForType(NotificadorTurnward::class.java).isEmpty())
+            assertTrue((context as ApplicationContext).getBeanNamesForType(MovimentoSqsListener::class.java).isEmpty())
         }
 
         @Test

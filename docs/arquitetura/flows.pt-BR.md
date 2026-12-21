@@ -56,7 +56,8 @@ sequenceDiagram
 ```
 
 O broker é opcional: sem nenhum disponível, o `MovimentoEstoqueService` grava o movimento e pula os
-eventos. Com RabbitMQ ou SQS, os mesmos eventos passam pela implementação daquele broker.
+eventos. Com RabbitMQ, os mesmos eventos passam por aquele broker; com o perfil `sqs`, vão para um tópico SNS só,
+e cada consumidor os lê da própria fila SQS ([ADR 0018](../adr/0018-events-through-sns-and-sqs-in-the-cloud.md)).
 
 ## Uma saída anômala chega ao Turnward
 

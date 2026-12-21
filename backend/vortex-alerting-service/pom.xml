@@ -30,6 +30,8 @@
 		<url/>
 	</scm>
 	<properties>
+		<!-- Same Spring Cloud AWS as the application service, which proves it on Boot 4.2 -->
+		<spring-cloud-aws.version>4.2.1</spring-cloud-aws.version>
 		<!-- Runtime is Temurin 27, like the other services; see kotlin.compiler.jvmTarget below -->
 		<java.version>27</java.version>
 		<!--
@@ -59,6 +61,13 @@
 	<dependencyManagement>
 		<dependencies>
 			<dependency>
+				<groupId>io.awspring.cloud</groupId>
+				<artifactId>spring-cloud-aws-dependencies</artifactId>
+				<version>${spring-cloud-aws.version}</version>
+				<type>pom</type>
+				<scope>import</scope>
+			</dependency>
+			<dependency>
 				<groupId>org.xerial.snappy</groupId>
 				<artifactId>snappy-java</artifactId>
 				<version>${snappy-java.version}</version>
@@ -86,6 +95,11 @@
 		<dependency>
 			<groupId>org.springframework.boot</groupId>
 			<artifactId>spring-boot-starter-kafka</artifactId>
+		</dependency>
+		<!-- The cloud reads the same movements from an SQS queue subscribed to the SNS topic (ADR 0018) -->
+		<dependency>
+			<groupId>io.awspring.cloud</groupId>
+			<artifactId>spring-cloud-aws-starter-sqs</artifactId>
 		</dependency>
 		<!-- The API takes the auth service's access token, as the app does: validate-token first, and the RS256
 		     public key (Nimbus, from spring-security-oauth2-jose) while the auth service is down -->
