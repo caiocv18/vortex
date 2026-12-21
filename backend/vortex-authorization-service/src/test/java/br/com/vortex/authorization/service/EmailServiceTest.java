@@ -44,7 +44,7 @@ class EmailServiceTest {
         service.sendPasswordResetEmail("alice@example.com", "tok-123").await().indefinitely();
 
         Mail mail = sentMail();
-        String link = FRONTEND + "/reset-password?token=tok-123";
+        String link = FRONTEND + "/reset-password/tok-123";
         assertEquals("Vortex - Redefinição de Senha", mail.getSubject());
         assertEquals("alice@example.com", mail.getTo().getFirst());
         assertTrue(mail.getHtml().contains("<a href=\"" + link + "\""));
