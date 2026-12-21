@@ -20,5 +20,6 @@ Each record states one decision, the context that forced it, the alternatives th
 | [0014](0014-slo-and-burn-rate-alerts-as-code.md) | Dashboards, a seven-day SLO and burn rate alerts as code | Accepted | 2026-12-10 |
 | [0015](0015-read-only-mcp-server-in-the-application-service.md) | A read-only MCP server inside the application service | Accepted; sessions replaced by 0016 | 2026-12-15 |
 | [0016](0016-idempotent-replenishment-and-an-api-key-for-the-mcp-server.md) | An idempotent replenishment tool and an API key for the MCP server | Accepted | 2026-12-15 |
+| [0017](0017-unusual-withdrawals-and-alert-delivery-from-the-database.md) | Unusual withdrawals, and alerts delivered to a webhook from the database | Accepted | 2026-12-21 |
 
 A new record takes the next number and the sections Status, Date, Context, Decision, Alternatives considered, Consequences and References.

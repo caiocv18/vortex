@@ -2,6 +2,7 @@ package br.com.vortex.alerting.web
 
 import br.com.vortex.alerting.domain.AlertaEstoque
 import br.com.vortex.alerting.domain.NivelAlerta
+import br.com.vortex.alerting.domain.Notificacao
 import br.com.vortex.alerting.domain.RegraEstoqueMinimo
 import br.com.vortex.alerting.domain.StatusAlerta
 import jakarta.validation.constraints.Max
@@ -32,6 +33,10 @@ data class AlertaResponse(
     val status: StatusAlerta,
     val criadoEm: Instant,
     val reconhecidoEm: Instant?,
+    val quantidadeSaida: Int?,
+    val limiteSaida: Int?,
+    val notificacao: Notificacao,
+    val notificadoEm: Instant?,
 )
 
 fun RegraEstoqueMinimo.paraResponse() = RegraResponse(produtoId, quantidadeMinima, atualizadaEm)
@@ -49,6 +54,10 @@ fun AlertaEstoque.paraResponse() =
         status = status,
         criadoEm = criadoEm,
         reconhecidoEm = reconhecidoEm,
+        quantidadeSaida = quantidadeSaida,
+        limiteSaida = limiteSaida,
+        notificacao = notificacao,
+        notificadoEm = notificadoEm,
     )
 
 private const val QUANTIDADE_MAXIMA = 1_000_000L

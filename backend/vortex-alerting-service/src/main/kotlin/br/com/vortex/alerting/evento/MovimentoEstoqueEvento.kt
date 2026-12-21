@@ -16,4 +16,6 @@ data class MovimentoEstoqueEvento(
     val produtoDescricao: String? = null,
     val estoqueAnterior: Int? = null,
     val estoqueAtual: Int? = null,
+    val tipoMovimentacao: String? = null,
+    val quantidadeMovimentada: Int? = null,
 )

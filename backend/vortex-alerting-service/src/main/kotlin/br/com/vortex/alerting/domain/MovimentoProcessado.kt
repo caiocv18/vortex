@@ -18,4 +18,9 @@ class MovimentoProcessado(
     val movimentoId: Long,
     @Column(name = "processado_em", nullable = false)
     val processadoEm: Instant,
+    @Column(name = "produto_id")
+    val produtoId: Long? = null,
+    /** Units withdrawn, or `null` on an inbound movement: the history [AvaliadorSaida] reads. */
+    @Column(name = "quantidade_saida")
+    val quantidadeSaida: Int? = null,
 )
