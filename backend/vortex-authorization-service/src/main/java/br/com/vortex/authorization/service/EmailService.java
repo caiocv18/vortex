@@ -26,7 +26,7 @@ public class EmailService {
 
     public Uni<Void> sendPasswordResetEmail(String toEmail, String resetToken) {
         try {
-            String resetUrl = authFrontendUrl + "/reset-password?token=" + resetToken;
+            String resetUrl = authFrontendUrl + "/reset-password/" + resetToken;
             
             String subject = "Vortex - Redefinição de Senha";
             String htmlBody = buildPasswordResetEmailHtml(resetUrl);
