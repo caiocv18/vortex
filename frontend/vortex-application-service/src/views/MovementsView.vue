@@ -2,7 +2,7 @@
 import { ref, computed, onBeforeUnmount, watch } from 'vue'
 import { useMovementStore } from '@/stores/movement'
 import { useProductStore } from '@/stores/product'
-import { gotNoAnswer, refusalMessage } from '@/utils/apiError'
+import { gotNoAnswer, noAnswerMessage, refusalMessage } from '@/utils/apiError'
 import { useForm } from 'vee-validate'
 import * as yup from 'yup'
 import type { MovimentoEstoque, ProdutoDTO } from '@/api'
@@ -113,6 +113,8 @@ const schema = yup.object({
   // Apagado, o campo numérico vira texto vazio: sem o typeError, o aviso é o do yup, em inglês
   quantidadeMovimentada: yup.number().typeError('Quantidade é obrigatória')
     .required('Quantidade é obrigatória').positive('Quantidade deve ser positiva').integer('Quantidade deve ser um número inteiro')
+    // O maior inteiro que a API lê: acima dele a recusa é a de corpo ilegível, que não diz qual é o campo
+    .max(2147483647, 'Quantidade deve ser no máximo 2.147.483.647')
 })
 
 const { handleSubmit, resetForm, defineField, errors } = useForm({
@@ -220,9 +222,10 @@ const onSubmit = handleSubmit(async (values) => {
   } catch (error) {
     console.error('Erro ao salvar movimento:', error)
     if (gotNoAnswer(error)) {
-      // Dizer que não salvou levaria a pessoa a gravar de novo o que talvez já esteja no saldo: quem diz é a lista
-      saveError.value = 'O servidor não respondeu. A movimentação pode ter sido gravada: confira a lista antes de tentar de novo.'
-      void movementStore.fetchMovements()
+      // Dizer que não salvou levaria a pessoa a gravar de novo o que talvez já esteja no saldo. "Procure", e não
+      // "confira a lista": ela continua na página, na pesquisa e no filtro em que estava
+      await movementStore.fetchMovements()
+      saveError.value = noAnswerMessage('A movimentação pode ter sido gravada', 'procure por ela', movementStore.error)
     } else {
       saveError.value = refusalMessage(error, 'Não foi possível salvar a movimentação.')
     }
@@ -241,7 +244,12 @@ const deleteMovement = async () => {
       selectedMovement.value = null
     } catch (error) {
       console.error('Erro ao excluir movimento:', error)
-      deleteError.value = refusalMessage(error, 'Não foi possível concluir a exclusão.')
+      if (gotNoAnswer(error)) {
+        await movementStore.fetchMovements()
+        deleteError.value = noAnswerMessage('A movimentação pode ter sido excluída', 'confira a lista', movementStore.error)
+      } else {
+        deleteError.value = refusalMessage(error, 'Não foi possível concluir a exclusão.')
+      }
     } finally {
       sending.value = false
     }
@@ -419,13 +427,14 @@ const formatDate = (date: string | undefined) => {
               required
             ></v-text-field>
 
+            <!-- Sem o produto (a busca dele falhou) não há saldo a mostrar: um zero aqui seria falso -->
             <v-alert
-              v-if="tipoMovimentacao === 'SAIDA' && produtoId"
+              v-if="tipoMovimentacao === 'SAIDA' && chosenProduct"
               type="info"
               variant="tonal"
               class="mt-3"
             >
-              <div>Estoque atual: {{ chosenProduct?.quantidadeEmEstoque || 0 }} unidades</div>
+              <div>Estoque atual: {{ chosenProduct.quantidadeEmEstoque || 0 }} unidades</div>
               <div v-if="chosenProductSalePrice !== undefined">
                 Valor de venda será: {{ formatCurrency(chosenProductSalePrice) }}
               </div>
@@ -438,11 +447,13 @@ const formatDate = (date: string | undefined) => {
         <v-card-actions>
           <v-spacer></v-spacer>
           <v-btn variant="text" :disabled="sending" @click="closeDialog">Cancelar</v-btn>
+          <!-- tabindex: em carregamento o v-btn sai da ordem do Tab mesmo focado, e o foco iria para fora do diálogo -->
           <v-btn
             color="primary"
             variant="elevated"
             @click="onSubmit"
             :loading="sending"
+            tabindex="0"
           >
             {{ editMode ? 'Salvar' : 'Criar' }}
           </v-btn>
@@ -471,6 +482,7 @@ const formatDate = (date: string | undefined) => {
             variant="elevated"
             @click="deleteMovement"
             :loading="sending"
+            tabindex="0"
           >
             Excluir
           </v-btn>

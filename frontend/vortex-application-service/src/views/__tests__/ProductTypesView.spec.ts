@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { mount, flushPromises, type VueWrapper } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { createVuetify } from 'vuetify'
-import type { AxiosResponse } from 'axios'
+import { AxiosError, type AxiosResponse } from 'axios'
 import { tiposProdutoApi, type TipoProdutoDTO } from '@/api'
 import ProductTypesView from '@/views/ProductTypesView.vue'
 import { httpError, okResponse, pendingRequest } from '@/__tests__/pagedResponses'
@@ -53,6 +53,7 @@ const dialogButton = (label: string) =>
   Array.from(activeDialog()!.querySelectorAll<HTMLButtonElement>('button')).find(b => b.textContent?.trim() === label)!
 const dialogInput = () => activeDialog()!.querySelector<HTMLInputElement>('input')!
 const dialogAlert = () => activeDialog()!.querySelector('.v-alert')!.textContent!.trim()
+const lostAnswer = () => new AxiosError('Network Error', AxiosError.ERR_NETWORK)
 const DELETE_RULE =
   'Esta ação não pode ser desfeita. Um tipo com produtos associados não pode ser excluído.'
 
@@ -253,6 +254,36 @@ describe('ProductTypesView', () => {
     expect(activeDialog()!.querySelector('.v-alert')).toBeNull()
   })
 
+  // Dizer que não salvou faria a pessoa gravar de novo: o servidor pode ter gravado e a resposta se perdido
+  it('does not deny a save that got no answer, and only takes another after reloading the list', async () => {
+    const reload = pendingRequest<ReturnType<typeof listResponse>>()
+    api.createTipoProduto.mockRejectedValue(lostAnswer())
+    await mountView()
+    await wrapper!.findAll('.v-card-title button').find(b => b.text().includes('Novo'))!.trigger('click')
+    await flushPromises()
+    await typeName('Livros')
+    api.findAllTiposProduto.mockReturnValue(reload.promise)
+
+    await click(dialogButton('Criar'))
+    await click(dialogButton('Criar'))
+    expect(api.createTipoProduto).toHaveBeenCalledOnce()
+
+    reload.resolve(listResponse([...types(), { id: 3, nome: 'Livros' }]))
+    await flushPromises()
+    expect(rows()).toHaveLength(3)
+    expect(dialogAlert()).toBe(
+      'O servidor não respondeu. O tipo de produto pode ter sido gravado: procure por ele antes de tentar de novo.',
+    )
+
+    // A mesma queda costuma derrubar a recarga, e aí a lista atrás do diálogo não prova nada
+    api.findAllTiposProduto.mockRejectedValue(lostAnswer())
+    await click(dialogButton('Criar'))
+    expect(dialogAlert()).toBe(
+      'O servidor não respondeu, e a lista está desatualizada. '
+        + 'O tipo de produto pode ter sido gravado: recarregue a página e procure por ele antes de tentar de novo.',
+    )
+  })
+
   // Enter repetido no campo manda o formulário duas vezes, e o botão em carregamento só bloqueia o mouse
   it('sends one save and does not close until its answer arrives', async () => {
     const request = pendingRequest<ReturnType<typeof okResponse<TipoProdutoDTO>>>()
@@ -270,6 +301,8 @@ describe('ProductTypesView', () => {
 
     expect(api.updateTipoProduto).toHaveBeenCalledOnce()
     expect(activeDialog()!.textContent).toContain('Editar Tipo de Produto')
+    // Focado e fora da ordem do Tab, o botão deixaria o próximo Tab levar o foco para fora do diálogo
+    expect(dialogButton('Salvar').tabIndex).toBe(0)
 
     request.resolve(okResponse({ id: 1, nome: 'Eletrônicos' }))
     await flushPromises()
@@ -411,6 +444,27 @@ describe('ProductTypesView', () => {
     expect(dialogAlert()).toBe(DELETE_RULE)
   })
 
+  it('does not deny a delete that got no answer, and reloads the list behind it', async () => {
+    api.deleteTipoProduto.mockRejectedValue(lostAnswer())
+    await mountView()
+    await rowButtons(0)[1]!.trigger('click')
+    await flushPromises()
+    api.findAllTiposProduto.mockResolvedValue(listResponse([{ id: 2, nome: 'Móveis' }]))
+
+    await click(dialogButton('Excluir'))
+    expect(rows()).toHaveLength(1)
+    expect(dialogAlert()).toBe(
+      'O servidor não respondeu. O tipo de produto pode ter sido excluído: confira a lista antes de tentar de novo.',
+    )
+
+    api.findAllTiposProduto.mockRejectedValue(lostAnswer())
+    await click(dialogButton('Excluir'))
+    expect(dialogAlert()).toBe(
+      'O servidor não respondeu, e a lista está desatualizada. '
+        + 'O tipo de produto pode ter sido excluído: recarregue a página e confira a lista antes de tentar de novo.',
+    )
+  })
+
   // O botão em carregamento só bloqueia o mouse: o Enter repetido chega ao clique, como o click() daqui
   it('sends one delete and does not close until its answer arrives', async () => {
     const request = pendingRequest<ReturnType<typeof okResponse<void>>>()
@@ -426,6 +480,7 @@ describe('ProductTypesView', () => {
 
     expect(api.deleteTipoProduto).toHaveBeenCalledExactlyOnceWith(1)
     expect(activeDialog()!.textContent).toContain('"Eletrônicos"')
+    expect(dialogButton('Excluir').tabIndex).toBe(0)
 
     request.resolve(okResponse(undefined, 204))
     await flushPromises()

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { AxiosError } from 'axios'
-import { gotNoAnswer, refusalMessage } from '@/utils/apiError'
+import { gotNoAnswer, noAnswerMessage, refusalMessage } from '@/utils/apiError'
 import { httpError } from '@/__tests__/pagedResponses'
 
 const GENERIC = 'Texto genérico da tela'
@@ -34,10 +34,27 @@ describe('gotNoAnswer', () => {
   it.each([
     ['a timeout', new AxiosError('timeout of 30000ms exceeded', AxiosError.ECONNABORTED), true],
     ['a lost connection', new AxiosError('Network Error', AxiosError.ERR_NETWORK), true],
+    ['a proxy that lost the server', httpError(502, undefined), true],
+    ['a proxy tired of waiting', httpError(504, undefined), true],
     ['a refusal', httpError(400, {}), false],
     ['a failure of the server', httpError(500, {}), false],
     ['an error that is not from axios', new Error('quebrou'), false],
   ])('for %s', (_, error, expected) => {
     expect(gotNoAnswer(error)).toBe(expected)
+  })
+})
+
+describe('noAnswerMessage', () => {
+  it('says what may have happened and how to find out', () => {
+    expect(noAnswerMessage('Pode ter gravado', 'procure', null)).toBe(
+      'O servidor não respondeu. Pode ter gravado: procure antes de tentar de novo.',
+    )
+  })
+
+  it('warns that the list is old when it could not be reloaded either', () => {
+    expect(noAnswerMessage('Pode ter gravado', 'procure', 'Network Error')).toBe(
+      'O servidor não respondeu, e a lista está desatualizada. '
+        + 'Pode ter gravado: recarregue a página e procure antes de tentar de novo.',
+    )
   })
 })

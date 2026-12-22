@@ -4,7 +4,7 @@ import { useProductTypeStore } from '@/stores/productType'
 import { useForm } from 'vee-validate'
 import * as yup from 'yup'
 import type { TipoProdutoDTO } from '@/api'
-import { refusalMessage } from '@/utils/apiError'
+import { gotNoAnswer, noAnswerMessage, refusalMessage } from '@/utils/apiError'
 
 const productTypeStore = useProductTypeStore()
 
@@ -94,7 +94,13 @@ const onSubmit = handleSubmit(async (values) => {
     closeDialog()
   } catch (error) {
     console.error('Erro ao salvar tipo de produto:', error)
-    saveError.value = refusalMessage(error, 'Não foi possível salvar o tipo de produto.')
+    if (gotNoAnswer(error)) {
+      // Pode ter gravado: quem diz é a lista. O diálogo espera por ela, que uma resposta atrasada trocaria inteira
+      await productTypeStore.fetchProductTypes()
+      saveError.value = noAnswerMessage('O tipo de produto pode ter sido gravado', 'procure por ele', productTypeStore.error)
+    } else {
+      saveError.value = refusalMessage(error, 'Não foi possível salvar o tipo de produto.')
+    }
   } finally {
     sending.value = false
   }
@@ -110,7 +116,12 @@ const deleteProductType = async () => {
       selectedProductType.value = null
     } catch (error) {
       console.error('Erro ao excluir tipo de produto:', error)
-      deleteError.value = refusalMessage(error, 'Não foi possível concluir a exclusão.')
+      if (gotNoAnswer(error)) {
+        await productTypeStore.fetchProductTypes()
+        deleteError.value = noAnswerMessage('O tipo de produto pode ter sido excluído', 'confira a lista', productTypeStore.error)
+      } else {
+        deleteError.value = refusalMessage(error, 'Não foi possível concluir a exclusão.')
+      }
     } finally {
       sending.value = false
     }
@@ -210,11 +221,13 @@ const deleteProductType = async () => {
         <v-card-actions>
           <v-spacer></v-spacer>
           <v-btn variant="text" :disabled="sending" @click="closeDialog">Cancelar</v-btn>
+          <!-- tabindex: em carregamento o v-btn sai da ordem do Tab mesmo focado, e o foco iria para fora do diálogo -->
           <v-btn
             color="primary"
             variant="elevated"
             @click="onSubmit"
             :loading="sending"
+            tabindex="0"
           >
             {{ editMode ? 'Salvar' : 'Criar' }}
           </v-btn>
@@ -243,6 +256,7 @@ const deleteProductType = async () => {
             variant="elevated"
             @click="deleteProductType"
             :loading="sending"
+            tabindex="0"
           >
             Excluir
           </v-btn>

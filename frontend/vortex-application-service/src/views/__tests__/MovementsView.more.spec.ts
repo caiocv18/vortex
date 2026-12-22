@@ -60,6 +60,7 @@ const brinde = { id: 9, descricao: 'Brinde', tipoProdutoId: 1 } as ProdutoDTO
 const SHORTAGE = 'Estoque insuficiente para o produto ID 7. Disponível: 3, Solicitado: 10'
 const ALREADY_USED = 'Esta entrada já foi usada. Quantidade da entrada: 2, em estoque: 0'
 const DELETE_RULE = 'Esta ação não pode ser desfeita e o estoque será ajustado.'
+const lostAnswer = () => new AxiosError('timeout of 30000ms exceeded', AxiosError.ECONNABORTED)
 const stockRefusal = (message: string) => httpError(400, { message, errorCode: 'ESTOQUE_INSUFICIENTE' })
 
 let wrapper: VueWrapper | undefined
@@ -310,6 +311,10 @@ describe('MovementsView rows, filters and dialogs', () => {
     expect(activeDialog().querySelector<HTMLInputElement>('.v-autocomplete input[type="hidden"]')!.value).toBe('7')
     expect(quantityInput().element.value).toBe('2')
     expect(productsApi.findAllProdutos).toHaveBeenCalledWith(undefined, 0, 20)
+
+    // Sem o produto não se sabe o saldo, e um zero ali seria falso
+    await click(radio('SAIDA'))
+    expect(activeDialog().textContent).not.toContain('Estoque atual')
   })
 
   it.each([
@@ -389,18 +394,31 @@ describe('MovementsView rows, filters and dialogs', () => {
   })
 
   // Dizer que não salvou faria a pessoa gravar de novo: o servidor pode ter gravado e a resposta se perdido
-  it('does not deny a save that got no answer, and reloads the list behind the dialog', async () => {
-    api.createMovimento.mockRejectedValue(new AxiosError('timeout of 30000ms exceeded', AxiosError.ECONNABORTED))
+  it('does not deny a save that got no answer, and only takes another after reloading the list', async () => {
+    const reload = pendingRequest<ReturnType<typeof pagedResponse<MovimentoEstoque>>>()
+    api.createMovimento.mockRejectedValue(lostAnswer())
     await mountView()
     await fillNewEntry()
-    expect(api.findAllMovimentos).toHaveBeenCalledTimes(1)
+    api.findAllMovimentos.mockReturnValue(reload.promise)
 
     await click(dialogButton('Criar'))
+    await click(dialogButton('Criar'))
+    expect(api.createMovimento).toHaveBeenCalledOnce()
 
+    reload.resolve(pagedResponse([entrada]))
+    await settle()
+    expect(rows()).toHaveLength(1)
     expect(dialogAlerts()).toEqual([
-      'O servidor não respondeu. A movimentação pode ter sido gravada: confira a lista antes de tentar de novo.',
+      'O servidor não respondeu. A movimentação pode ter sido gravada: procure por ela antes de tentar de novo.',
     ])
-    expect(api.findAllMovimentos).toHaveBeenCalledTimes(2)
+
+    // A mesma queda costuma derrubar a recarga, e aí a lista atrás do diálogo não prova nada
+    api.findAllMovimentos.mockRejectedValue(lostAnswer())
+    await click(dialogButton('Criar'))
+    expect(dialogAlerts()).toEqual([
+      'O servidor não respondeu, e a lista está desatualizada. '
+        + 'A movimentação pode ter sido gravada: recarregue a página e procure por ela antes de tentar de novo.',
+    ])
   })
 
   // O botão em carregamento só bloqueia o mouse: o Enter repetido chega ao clique, como o click() daqui
@@ -418,6 +436,8 @@ describe('MovementsView rows, filters and dialogs', () => {
 
     expect(api.createMovimento).toHaveBeenCalledExactlyOnceWith({ produtoId: 7, tipoMovimentacao: 'ENTRADA', quantidadeMovimentada: 5 })
     expect(activeDialog().textContent).toContain('Nova Movimentação')
+    // Focado e fora da ordem do Tab, o botão deixaria o próximo Tab levar o foco para fora do diálogo
+    expect(dialogButton('Criar').tabIndex).toBe(0)
 
     request.resolve(okResponse(entrada, 201))
     await settle()
@@ -466,6 +486,7 @@ describe('MovementsView rows, filters and dialogs', () => {
     ['', 'Quantidade é obrigatória'],
     ['0', 'Quantidade deve ser positiva'],
     ['1.5', 'Quantidade deve ser um número inteiro'],
+    ['2147483648', 'Quantidade deve ser no máximo 2.147.483.647'],
   ])('refuses %j as a quantity', async (quantity, reason) => {
     await mountView()
     await click(rowButton(0, 0).element as HTMLElement)
@@ -475,6 +496,17 @@ describe('MovementsView rows, filters and dialogs', () => {
 
     expect(activeDialog().textContent).toContain(reason)
     expect(api.updateMovimento).not.toHaveBeenCalled()
+  })
+
+  it('takes the largest quantity the API reads', async () => {
+    api.updateMovimento.mockResolvedValue(okResponse(entrada))
+    await mountView()
+    await click(rowButton(0, 0).element as HTMLElement)
+
+    await quantityInput().setValue('2147483647')
+    await click(dialogButton('Salvar'))
+
+    expect(api.updateMovimento).toHaveBeenCalledExactlyOnceWith(1, expect.objectContaining({ quantidadeMovimentada: 2147483647 }))
   })
 
   it('closes the dialog on Cancelar without searching products again', async () => {
@@ -609,6 +641,26 @@ describe('MovementsView rows, filters and dialogs', () => {
     expect(dialogAlerts()).toEqual([DELETE_RULE])
   })
 
+  it('does not deny a delete that got no answer, and reloads the list behind it', async () => {
+    api.deleteMovimento.mockRejectedValue(lostAnswer())
+    await mountView()
+    await click(rowButton(0, 1).element as HTMLElement)
+    api.findAllMovimentos.mockResolvedValue(pagedResponse([saida]))
+
+    await click(dialogButton('Excluir'))
+    expect(rows()).toHaveLength(1)
+    expect(dialogAlerts()).toEqual([
+      'O servidor não respondeu. A movimentação pode ter sido excluída: confira a lista antes de tentar de novo.',
+    ])
+
+    api.findAllMovimentos.mockRejectedValue(lostAnswer())
+    await click(dialogButton('Excluir'))
+    expect(dialogAlerts()).toEqual([
+      'O servidor não respondeu, e a lista está desatualizada. '
+        + 'A movimentação pode ter sido excluída: recarregue a página e confira a lista antes de tentar de novo.',
+    ])
+  })
+
   it('sends one delete and does not close until its answer arrives', async () => {
     const request = pendingRequest<ReturnType<typeof okResponse<void>>>()
     api.deleteMovimento.mockReturnValue(request.promise)
@@ -623,6 +675,7 @@ describe('MovementsView rows, filters and dialogs', () => {
 
     expect(api.deleteMovimento).toHaveBeenCalledExactlyOnceWith(1)
     expect(activeDialog().textContent).toContain('Confirmar Exclusão')
+    expect(dialogButton('Excluir').tabIndex).toBe(0)
 
     request.resolve(okResponse(undefined, 204))
     await settle()

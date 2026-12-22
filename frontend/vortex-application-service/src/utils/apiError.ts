@@ -17,7 +17,20 @@ export function refusalMessage(error: unknown, generic: string): string {
   return generic
 }
 
-/** The request left and no answer came (timeout, connection lost): nobody knows if the change was saved. */
+/**
+ * The request left and nobody knows if the server carried it out: no answer came (timeout, connection lost), or a proxy
+ * answered in its place after losing the server halfway (502, 504).
+ */
 export function gotNoAnswer(error: unknown): boolean {
-  return isAxiosError(error) && !error.response
+  return isAxiosError(error) && (!error.response || [502, 504].includes(error.response.status))
+}
+
+/**
+ * What to say when a write got no answer. Only the list knows what happened, so the screen reloads it first and passes
+ * its error here: an old list would send the user to the wrong conclusion.
+ */
+export function noAnswerMessage(outcome: string, check: string, listError: string | null): string {
+  return listError
+    ? `O servidor não respondeu, e a lista está desatualizada. ${outcome}: recarregue a página e ${check} antes de tentar de novo.`
+    : `O servidor não respondeu. ${outcome}: ${check} antes de tentar de novo.`
 }

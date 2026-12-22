@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { mount, flushPromises, DOMWrapper, type VueWrapper } from '@vue/test-utils'
+import { AxiosError } from 'axios'
 import { createPinia } from 'pinia'
 import { createVuetify } from 'vuetify'
 import { VDataTableServer, VSelect, VTextField } from 'vuetify/components'
@@ -72,6 +73,7 @@ const dialogButton = (label: string) =>
 const dialogAlert = () => openDialog().querySelector('.v-alert')!.textContent!.trim()
 const dialogAlerts = () =>
   [...openDialog().querySelectorAll('.v-alert')].map(alert => alert.textContent!.trim())
+const lostAnswer = () => new AxiosError('timeout of 30000ms exceeded', AxiosError.ECONNABORTED)
 const DELETE_RULE =
   'Esta ação não pode ser desfeita. Um produto com movimentos de estoque não pode ser excluído.'
 const dialogInput = (label: string) => {
@@ -84,6 +86,15 @@ async function click(el: HTMLElement) {
   el.click()
   await vi.advanceTimersByTimeAsync(50)
   await flushPromises()
+}
+
+// Formulário novo pronto para enviar
+async function fillNewProduct() {
+  await click(wrapper!.findAll('.v-card-title button').find(b => b.text() === 'Novo Produto')!.element as HTMLElement)
+  await dialogInput('Descrição').setValue('Monitor')
+  await dialogInput('Valor').setValue('899.9')
+  // O footer da tabela também tem um v-select (itens por página): o do formulário é o do rótulo
+  await wrapper!.findAllComponents(VSelect).find(s => s.props('label') === 'Tipo de Produto')!.setValue(1)
 }
 
 describe('ProductsView rows and dialogs', () => {
@@ -222,6 +233,34 @@ describe('ProductsView rows and dialogs', () => {
     expect(dialogAlerts()).toEqual(['Estoque atual: 4 unidades'])
   })
 
+  // Dizer que não salvou faria a pessoa gravar de novo: o servidor pode ter gravado e a resposta se perdido
+  it('does not deny a save that got no answer, and only takes another after reloading the list', async () => {
+    const reload = pendingRequest<ReturnType<typeof pagedResponse<ProdutoDTO>>>()
+    api.createProduto.mockRejectedValue(lostAnswer())
+    await mountView()
+    await fillNewProduct()
+    api.findAllProdutos.mockReturnValue(reload.promise)
+
+    await click(dialogButton('Criar'))
+    await click(dialogButton('Criar'))
+    expect(api.createProduto).toHaveBeenCalledOnce()
+
+    reload.resolve(pagedResponse([completo]))
+    await flushPromises()
+    expect(rows()).toHaveLength(1)
+    expect(dialogAlerts()).toEqual([
+      'O servidor não respondeu. O produto pode ter sido gravado: procure por ele antes de tentar de novo.',
+    ])
+
+    // A mesma queda costuma derrubar a recarga, e aí a lista atrás do diálogo não prova nada
+    api.findAllProdutos.mockRejectedValue(lostAnswer())
+    await click(dialogButton('Criar'))
+    expect(dialogAlerts()).toEqual([
+      'O servidor não respondeu, e a lista está desatualizada. '
+        + 'O produto pode ter sido gravado: recarregue a página e procure por ele antes de tentar de novo.',
+    ])
+  })
+
   // O botão em carregamento só bloqueia o mouse: o Enter repetido chega ao clique, como o click() daqui
   it('sends one save and does not close until its answer arrives', async () => {
     const request = pendingRequest<ReturnType<typeof okResponse<ProdutoDTO>>>()
@@ -237,6 +276,8 @@ describe('ProductsView rows and dialogs', () => {
 
     expect(api.updateProduto).toHaveBeenCalledOnce()
     expect(openDialog().textContent).toContain('Editar Produto')
+    // Focado e fora da ordem do Tab, o botão deixaria o próximo Tab levar o foco para fora do diálogo
+    expect(dialogButton('Salvar').tabIndex).toBe(0)
 
     request.resolve(okResponse(completo))
     await flushPromises()
@@ -378,6 +419,26 @@ describe('ProductsView rows and dialogs', () => {
     expect(dialogAlert()).toBe(DELETE_RULE)
   })
 
+  it('does not deny a delete that got no answer, and reloads the list behind it', async () => {
+    api.deleteProduto.mockRejectedValue(lostAnswer())
+    await mountView()
+    await click(rowButton(0, 1).element as HTMLElement)
+    api.findAllProdutos.mockResolvedValue(pagedResponse([vazio]))
+
+    await click(dialogButton('Excluir'))
+    expect(rows()).toHaveLength(1)
+    expect(dialogAlert()).toBe(
+      'O servidor não respondeu. O produto pode ter sido excluído: confira a lista antes de tentar de novo.',
+    )
+
+    api.findAllProdutos.mockRejectedValue(lostAnswer())
+    await click(dialogButton('Excluir'))
+    expect(dialogAlert()).toBe(
+      'O servidor não respondeu, e a lista está desatualizada. '
+        + 'O produto pode ter sido excluído: recarregue a página e confira a lista antes de tentar de novo.',
+    )
+  })
+
   // O botão em carregamento só bloqueia o mouse: o Enter repetido chega ao clique, como o click() daqui
   it('sends one delete and does not close until its answer arrives', async () => {
     const request = pendingRequest<ReturnType<typeof okResponse<void>>>()
@@ -393,6 +454,7 @@ describe('ProductsView rows and dialogs', () => {
 
     expect(api.deleteProduto).toHaveBeenCalledExactlyOnceWith(1)
     expect(openDialog().textContent).toContain('"Notebook"')
+    expect(dialogButton('Excluir').tabIndex).toBe(0)
 
     request.resolve(okResponse(undefined, 204))
     await flushPromises()
