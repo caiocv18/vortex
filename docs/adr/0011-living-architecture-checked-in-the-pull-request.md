@@ -72,6 +72,7 @@ The version bumps this record had in mind stay outside the key paths, but the mo
 
 - The only image whose version `docs/arquitetura` names is PostgreSQL, and its majors are held in `ignore`.
 - Whoever adds a commit to one of those pull requests takes the label off if the commit changes the architecture.
+- The workflow lost its `concurrency` block. Dependabot opens the pull request and sets its labels within the same second, so 4 to 7 runs start together and `cancel-in-progress` picks the survivor. GitHub reads the required check from the newest run: whenever the newest was the cancelled one, the pull request stayed blocked with every check green (#139 and #147, against 12 others where the newest run survived).
 
 ## References
 

@@ -9,10 +9,9 @@ on:
 
 permissions: {}
 
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
-
+# No concurrency on purpose. Dependabot sets its labels in the same second it opens the pull request, so 4 to 7 runs
+# start together. GitHub reads a required check from the newest run, and with cancel-in-progress the newest was sometimes
+# the cancelled one: every check green and the pull request blocked (#139, #147). A run takes seconds and has no checkout
 jobs:
   changes:
     name: changes
