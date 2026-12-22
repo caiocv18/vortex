@@ -30,8 +30,8 @@ export type AuthPage = 'login' | 'register'
 
 /**
  * URL de uma tela do app de login levando `returnUrl` na query (`?returnUrl=`, codificado uma vez).
- * O app de login volta para `returnUrl` quando ela é da origem desta aplicação; sem o parâmetro,
- * ou com URL de outra origem, volta para a URL padrão dele (a raiz desta aplicação).
+ * O app de login volta para `returnUrl` quando ela é de uma origem que ele aceita (authRedirect.ts,
+ * no módulo dele); sem o parâmetro, ou com outra origem, volta para a URL padrão dele.
  * A volta traz a sessão no fragmento (`#authData=...`), que handleAuthCallback
  * (utils/authCallback.ts) consome antes de o router ler a URL: do fragmento só sai o refresh
  * token, trocado no serviço; o localStorage recebe a resposta do serviço.

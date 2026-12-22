@@ -3,6 +3,10 @@ import type { User } from '@/types/auth';
 // Aplicação principal (Vue) quando o build não define VITE_MAIN_APP_URL
 export const DEFAULT_MAIN_APP_URL = 'http://localhost:5173';
 
+// Onde a aplicação Vue atende numa máquina local: modo leve e Vite (5173), vite preview (4173) e container (3000).
+// São as origens aceitas como retorno quando o build não define VITE_MAIN_APP_URL
+const LOCAL_APP_ORIGINS = [DEFAULT_MAIN_APP_URL, 'http://localhost:4173', 'http://localhost:3000'];
+
 // Parâmetro de query com que a aplicação Vue diz para onde voltar: ela abre
 // <este app>/login?returnUrl=<página atual> (buildAuthPageUrl em
 // frontend/vortex-application-service/src/api/authService.ts)
@@ -40,9 +44,9 @@ function parseHttpUrl(value: string): URL | null {
   }
 }
 
-// URL da aplicação principal: destino padrão do hand-off e única origem aceita como retorno.
-// VITE_MAIN_APP_URL (variável de build) troca o padrão, por exemplo http://localhost:3000 no
-// Docker ou http://localhost:4173 no vite preview; valor que não é URL http(s) é ignorado.
+// URL da aplicação principal: destino do hand-off quando ninguém diz de onde a pessoa veio.
+// VITE_MAIN_APP_URL (variável de build) troca o padrão e passa a ser a única origem aceita como
+// retorno: é o caso da nuvem. Valor que não é URL http(s) é ignorado.
 export function getMainAppUrl(): string {
   const configured = import.meta.env.VITE_MAIN_APP_URL?.trim();
   if (!configured) {
@@ -57,8 +61,13 @@ export function getMainAppUrl(): string {
   return withoutTrailingSlash(configured);
 }
 
-// URL de retorno aceita, ou null. Só passa URL absoluta http(s) com a mesma origem (esquema, host
-// e porta) da aplicação principal: este app entrega os tokens para quem estiver nessa URL, então
+// Com VITE_MAIN_APP_URL, mesmo inválida, só a origem de getMainAppUrl; sem ela, as locais
+function allowedReturnOrigins(): string[] {
+  return import.meta.env.VITE_MAIN_APP_URL?.trim() ? [new URL(getMainAppUrl()).origin] : LOCAL_APP_ORIGINS;
+}
+
+// URL de retorno aceita, ou null. Só passa URL absoluta http(s) de uma das origens (esquema, host
+// e porta) de allowedReturnOrigins: este app entrega os tokens para quem estiver nessa URL, então
 // qualquer outro destino seria um open redirect com sessão de brinde. O fragmento sai, porque é
 // nele que o hand-off vai, e usuário e senha embutidos na URL também.
 export function toAllowedReturnUrl(candidate: string | null | undefined): string | null {
@@ -66,7 +75,7 @@ export function toAllowedReturnUrl(candidate: string | null | undefined): string
     return null;
   }
   const url = parseHttpUrl(candidate);
-  if (url?.origin !== new URL(getMainAppUrl()).origin) {
+  if (!url || !allowedReturnOrigins().includes(url.origin)) {
     return null;
   }
   url.hash = '';

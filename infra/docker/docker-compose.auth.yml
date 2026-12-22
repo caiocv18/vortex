@@ -79,7 +79,9 @@ services:
       # Padrão 0.0.0.0/32 = nenhum proxy confiável, igual ao application.properties: o cliente do
       # host chega pelo gateway da bridge (172.x), então confiar em 172.16.0.0/12 deixaria qualquer
       # um trocar o próprio IP pelo cabeçalho. Defina TRUSTED_PROXIES só com um proxy real na frente.
-      CORS_ALLOWED_ORIGINS: "http://localhost:3001,http://localhost:5173,http://localhost:4173"
+      # As origens são as do application.properties: o login (3001) e o app principal no modo leve e no Vite (5173), no
+      # vite preview (4173) e no docker-compose.full*.yml (3000).
+      CORS_ALLOWED_ORIGINS: "http://localhost:3001,http://localhost:5173,http://localhost:4173,http://localhost:3000"
       TRUSTED_PROXIES: ${TRUSTED_PROXIES:-0.0.0.0/32}
 
       # Application Configuration
@@ -120,7 +122,9 @@ services:
       - vortex-auth-network
       - vortex-simple
 
-  # React Auth Frontend (VITE_API_URL é de build: vem do .env* do módulo, não daqui)
+  # React Auth Frontend (VITE_API_URL é de build: vem do .env* do módulo, não daqui). Ele devolve a sessão ao app principal
+  # na 5173, na 4173 ou na 3000, de onde a pessoa saiu. Aberto direto, vai para a 5173; para ir para a 3000, ponha
+  # VITE_MAIN_APP_URL=http://localhost:3000 no .env do módulo antes do build, e ele passa a aceitar só ela
   auth-frontend:
     build:
       context: ../../frontend/vortex-authorization-service
