@@ -11,7 +11,7 @@ Apache Airflow 3.4 em Docker para o módulo de dados ([ADR 0008](../../docs/adr/
 | `airflow-triggerer` | Tasks deferrable | 256 MB |
 | `airflow-init` | Migra o banco, passa `logs/`, `data/raw`, `data/warehouse` e `data/artifacts` para o `AIRFLOW_UID` e cria o pool `duckdb_writer` (1 slot), depois sai | nenhum |
 
-A imagem (`Dockerfile`, `airflow-local:3.4.0`, 3,6 GB) é a `apache/airflow:3.4.0-python3.12` mais os providers Amazon, Apache Kafka, Apache Beam 6.3.1 e Google 22.8.0, instalados com as constraints 3.4.0 do Airflow. Essas constraints foram fechadas para o `apache-beam==2.78.0rc1`, e o `data/pipeline` fixa `apache-beam[gcp]==2.78.0`; o `constraint-overrides.txt` troca essa linha e as quatro que quebram o Beam 2.78.0 pelas versões do `data/pipeline/uv.lock`, e o build termina em `pip check`. Além disso, a imagem traz o pytest (para `tests/`) e venvs próprios em `/opt/dbt-venv` (dbt-duckdb) e `/opt/soda-venv` (Soda Core 4), instalados do `data/dbt/requirements.txt` e do `data/soda/requirements.txt` travados por hash (os contextos de build `dbt` e `soda` do compose), mais a extensão `excel` do DuckDB em `/opt/duckdb-extensions`, para nenhum run baixá-la.
+A imagem (`Dockerfile`, `airflow-local:3.4.0`, 4,0 GB) é a `apache/airflow:3.4.0-python3.12`, que já traz os providers Amazon e Google 22.8.0, mais os providers Apache Kafka e Apache Beam 6.3.1, instalados do `requirements.txt` travado por hash ([Dependências](#dependências)) nas versões das constraints 3.4.0 do Airflow. Essas constraints foram fechadas para o `apache-beam==2.78.0rc1`, e o `data/pipeline` fixa `apache-beam[gcp]==2.78.0`; o `constraint-overrides.txt` troca essa linha e as quatro que quebram o Beam 2.78.0 pelas versões do `data/pipeline/uv.lock`, e o build termina em `pip check`. Além disso, a imagem traz o pytest (para `tests/`) e venvs próprios em `/opt/dbt-venv` (dbt-duckdb) e `/opt/soda-venv` (Soda Core 4), instalados do `data/dbt/requirements.txt` e do `data/soda/requirements.txt` travados por hash (os contextos de build `dbt` e `soda` do compose), mais a extensão `excel` do DuckDB em `/opt/duckdb-extensions`, para nenhum run baixá-la.
 
 ## Como rodar
 
@@ -113,3 +113,25 @@ O retrato é de memória ociosa, não de pico sob carga: cada task em execução
 ## Ajustes
 
 Tudo o que se ajusta fica no `.env` (copiado do `.env.example`, ignorado pelo git): `AIRFLOW_UID`, `AIRFLOW__API__WORKERS` (`[api] workers`), `AIRFLOW__CORE__PARALLELISM`, a senha do banco de metadados, o segredo JWT da execution API e um limite de memória por serviço.
+
+## Dependências
+
+O `requirements.in` guarda os pacotes de primeiro nível e o `requirements.txt` é compilado dele com hashes; a imagem o instala com `--require-hashes --only-binary :all:`. Depois de mudar o `requirements.in` ou o `constraint-overrides.txt`, compile de novo com o [uv](https://docs.astral.sh/uv/) 0.13 e reconstrua a imagem:
+
+```bash
+../scripts/lock-airflow.sh && docker compose up -d --build
+```
+
+O script lê as constraints da versão do Airflow fixada no `requirements.in`. Alguns pacotes não têm constraint lá (o `google-cloud-sql`, por exemplo): ficam na versão travada até o script rodar com `--upgrade-package <nome>`. O workflow `data` também roda o script, e falha quando o lock não corresponde ao `requirements.in` e ao `constraint-overrides.txt`.
+
+Para mudar de Airflow:
+
+1. Troque a imagem base no `Dockerfile`, a tag da imagem no `docker-compose.yaml` e, no `requirements.in`, a versão do Airflow e as dos dois providers fixados, pelas que estão nas constraints da versão nova.
+2. Rode o script. Se ele parar com "No solution found", uma constraint da versão nova quebra o Beam: ponha o pacote que a mensagem aponta no `constraint-overrides.txt`, na versão do `data/pipeline/uv.lock`, e rode de novo.
+3. Se o lock mudou o `confluent-kafka`, mude também o pin dele no `data/common/pyproject.toml` e rode `uv lock` lá.
+
+O build para quando o lock é de outra versão que não a da imagem base.
+
+- **O que os hashes cobrem:** todo arquivo que o pip baixa. Em 22/12/2026 eram 35 dos 316 pacotes; a imagem base já tem os outros 281 na versão travada, e o pip os mantém sem conferir hash.
+- **O único pacote construído do código-fonte:** o `google-apitools`, com o setuptools da imagem. Num build isolado, o padrão do pip, o setuptools mais novo viria do PyPI sem conferência de hash.
+- **Arquiteturas:** o lock serve para amd64 e arm64. Ele lista os hashes de todos os arquivos de cada versão, e compilar para `aarch64-manylinux_2_28` dá o mesmo arquivo. Só a imagem amd64 foi construída.

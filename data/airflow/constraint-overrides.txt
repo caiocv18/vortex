@@ -2,7 +2,8 @@
 # data/pipeline pins apache-beam[gcp]==2.78.0, and the constraint file was cut for 2.78.0rc1, so the first
 # line is the final release and every other one is a package where the constraint breaks a requirement of
 # apache-beam 2.78.0. The versions are the ones data/pipeline/uv.lock resolves. Move them together with the
-# apache-beam pin.
+# apache-beam pin, then run data/scripts/lock-airflow.sh: the image installs requirements.txt and never reads
+# this file.
 apache-beam==2.78.0
 cachetools==6.2.6
 google-auth-httplib2==0.2.1

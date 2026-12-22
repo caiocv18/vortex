@@ -5,38 +5,29 @@
 # Python 3.12 matches data/pipeline (requires-python >=3.12,<3.13).
 FROM apache/airflow:3.4.0-python3.12
 
-ARG AIRFLOW_VERSION=3.4.0
-ARG PYTHON_VERSION=3.12
-
 # The base image runs as airflow, and pip must install as that user; stated here so it never drifts to root
 USER airflow
 
-ADD --chown=airflow:root \
-    "https://raw.githubusercontent.com/apache/airflow/constraints-${AIRFLOW_VERSION}/constraints-${PYTHON_VERSION}.txt" \
-    /tmp/constraints.txt
-COPY --chown=airflow:root constraint-overrides.txt /tmp/constraint-overrides.txt
+COPY --chown=airflow:root requirements.txt /tmp/airflow-requirements.txt
 
-# Each override replaces its package's line in the official constraints (and fails the build if the
-# package is not there), so everything else stays at the versions Airflow 3.4.0 was tested with.
+# The packages of requirements.in (the providers, Beam, and pytest for the DAG integrity tests in tests/),
+# hash-locked in requirements.txt: data/scripts/lock-airflow.sh resolves them to the versions in Airflow
+# 3.4.0's constraints, except for the ones in constraint-overrides.txt and the few that those constraints do
+# not list (README.md, "Dependencies"). pip checks the hash of every file it downloads, and keeps what the
+# base image already has at the locked version. The first command stops the build when the lock is for
+# another Airflow than the base image, which sets AIRFLOW_VERSION.
 # Wheels only, so no package runs a setup script at build time, with one named exception:
-# google-apitools 0.5.31 (pinned by apache-beam 2.78.0) ships a Python 2 wheel only, and its sdist is
-# pure Python. pytest is there for the DAG integrity tests in tests/ (README.md, "Tests").
-RUN grep -E '^[^#].*==' /tmp/constraint-overrides.txt | while IFS='=' read -r name _ version; do \
-           grep -qiE "^${name}==" /tmp/constraints.txt \
-           && sed -i -E "s/^${name}==.*/${name}==${version}/I" /tmp/constraints.txt \
-           && grep -qx "${name}==${version}" /tmp/constraints.txt; \
-       done \
-    && pip install --no-cache-dir --only-binary :all: --no-binary google-apitools \
-        "apache-airflow==${AIRFLOW_VERSION}" \
-        apache-airflow-providers-amazon \
-        apache-airflow-providers-apache-kafka \
-        "apache-airflow-providers-apache-beam[google]==6.3.1" \
-        "apache-airflow-providers-google==22.8.0" \
-        "apache-beam[gcp]" \
-        pytest==9.2.0 \
-        --constraint /tmp/constraints.txt \
+# google-apitools 0.5.31 (pinned by apache-beam 2.78.0) ships a Python 2 wheel only, and its sdist, whose
+# hash is in the lock, is pure Python. --no-build-isolation builds it with the setuptools of the image; by
+# default pip would download the newest setuptools for that, with no hash to check it against.
+RUN if ! grep -q "^apache-airflow==${AIRFLOW_VERSION} " /tmp/airflow-requirements.txt; then \
+        echo "requirements.txt is not locked for Airflow ${AIRFLOW_VERSION} (data/scripts/lock-airflow.sh)" >&2; \
+        exit 1; \
+    fi \
+    && pip install --no-cache-dir --require-hashes --only-binary :all: --no-binary google-apitools \
+        --no-build-isolation -r /tmp/airflow-requirements.txt \
     && pip check \
-    && rm /tmp/constraints.txt /tmp/constraint-overrides.txt
+    && rm /tmp/airflow-requirements.txt
 
 # dbt-duckdb in its own venv, from the hash-locked data/dbt/requirements.txt (the "dbt" build context in
 # docker-compose.yaml). The excel extension of DuckDB, which reads the Online Retail II workbook, is

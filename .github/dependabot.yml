@@ -122,6 +122,16 @@ updates:
       - dependency-name: requests
       - dependency-name: confluent-kafka
 
+  # The hash-locked packages of the Airflow image (data/airflow/requirements.txt). Their versions come from
+  # Airflow's constraints and only data/scripts/lock-airflow.sh moves them, so Dependabot opens no pull request
+  # here, not even for a security update. The dependency graph still reads the file, so the alerts show up
+  - package-ecosystem: pip
+    directory: /data/airflow
+    schedule:
+      interval: monthly
+    ignore:
+      - dependency-name: '*'
+
   # Updates the SHA pins of .github/workflows and the version comment next to each one
   - package-ecosystem: github-actions
     directory: /
@@ -160,7 +170,7 @@ updates:
       # nginx stays on the stable branch, which gets the security fixes; an odd minor is mainline
       - dependency-name: nginxinc/nginx-unprivileged
         versions: ['>= 1.31, < 1.32']
-      # The version is also in ARG AIRFLOW_VERSION and in the constraints: it moves by hand
+      # The version is also in data/airflow/requirements.in and in its lock: it moves by hand
       - dependency-name: apache/airflow
 
   # Images referenced by the Compose files, which the docker ecosystem does not read

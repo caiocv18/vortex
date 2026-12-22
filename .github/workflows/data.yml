@@ -131,3 +131,10 @@ jobs:
       - name: Common tests
         working-directory: data/common
         run: uv run --no-sync pytest
+      # The packages of the Airflow image (data/airflow). No CI job builds that image, and its Dockerfile checks
+      # only the Airflow release of the lock
+      - name: Airflow lock matches its inputs
+        # Fails when requirements.in or constraint-overrides.txt changed and the script did not run. A wrong hash
+        # passes here, because the script copies the hashes it finds: pip catches it when it downloads the package
+        working-directory: .
+        run: data/scripts/lock-airflow.sh && git diff --exit-code -- data/airflow/requirements.txt
