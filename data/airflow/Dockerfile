@@ -19,7 +19,7 @@ COPY --chown=airflow:root constraint-overrides.txt /tmp/constraint-overrides.txt
 # Each override replaces its package's line in the official constraints (and fails the build if the
 # package is not there), so everything else stays at the versions Airflow 3.4.0 was tested with.
 # Wheels only, so no package runs a setup script at build time, with one named exception:
-# google-apitools 0.5.31 (pinned by apache-beam 2.77.0) ships a Python 2 wheel only, and its sdist is
+# google-apitools 0.5.31 (pinned by apache-beam 2.78.0) ships a Python 2 wheel only, and its sdist is
 # pure Python. pytest is there for the DAG integrity tests in tests/ (README.md, "Tests").
 RUN grep -E '^[^#].*==' /tmp/constraint-overrides.txt | while IFS='=' read -r name _ version; do \
            grep -qiE "^${name}==" /tmp/constraints.txt \
