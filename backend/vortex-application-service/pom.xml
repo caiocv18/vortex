@@ -75,7 +75,7 @@
 			<dependency>
 				<groupId>io.swagger.core.v3</groupId>
 				<artifactId>swagger-annotations-jakarta</artifactId>
-				<version>2.2.55</version>
+				<version>2.2.56</version>
 			</dependency>
 			<!--
 				Compressores que o kafka-clients 4.4.0 (Boot 4.2.0) traz em versões com CVE HIGH (lz4-java 1.11.2,
@@ -90,7 +90,7 @@
 			<dependency>
 				<groupId>at.yawk.lz4</groupId>
 				<artifactId>lz4-java</artifactId>
-				<version>1.15.0</version>
+				<version>1.16.0</version>
 			</dependency>
 		</dependencies>
 	</dependencyManagement>
