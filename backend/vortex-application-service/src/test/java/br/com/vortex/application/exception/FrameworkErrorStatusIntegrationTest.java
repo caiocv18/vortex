@@ -6,18 +6,16 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.resttestclient.TestRestTemplate;
-import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureTestRestTemplate;
+import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureRestTestClient;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.core.ParameterizedTypeReference;
-import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
-import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
-import org.springframework.http.ResponseEntity;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.client.EntityExchangeResult;
+import org.springframework.test.web.servlet.client.RestTestClient;
 
 import java.util.List;
 import java.util.Map;
@@ -33,14 +31,14 @@ import static org.mockito.Mockito.when;
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("test")
-@AutoConfigureTestRestTemplate
+@AutoConfigureRestTestClient
 class FrameworkErrorStatusIntegrationTest {
 
     private static final ParameterizedTypeReference<Map<String, Object>> JSON_OBJECT = new ParameterizedTypeReference<>() {
     };
 
     @Autowired
-    private TestRestTemplate restTemplate;
+    private RestTestClient client;
 
     @MockitoBean
     private AuthServiceClient authServiceClient;
@@ -54,28 +52,28 @@ class FrameworkErrorStatusIntegrationTest {
     @ParameterizedTest
     @ValueSource(strings = {"/api/nao-existe", "/api/produtos/1/nao-existe", "/nao-existe"})
     void pathWithoutHandlerIsNotFound(String path) {
-        ResponseEntity<Map<String, Object>> response = get(path);
+        EntityExchangeResult<Map<String, Object>> response = get(path);
 
-        assertEquals(HttpStatus.NOT_FOUND, response.getStatusCode(), path);
-        assertEquals("NOT_FOUND", response.getBody().get("errorCode"));
-        assertEquals("Recurso não encontrado", response.getBody().get("message"));
+        assertEquals(HttpStatus.NOT_FOUND, response.getStatus(), path);
+        assertEquals("NOT_FOUND", response.getResponseBody().get("errorCode"));
+        assertEquals("Recurso não encontrado", response.getResponseBody().get("message"));
     }
 
     @Test
     void nonNumericIdIsBadRequest() {
-        ResponseEntity<Map<String, Object>> response = get("/api/produtos/abc");
+        EntityExchangeResult<Map<String, Object>> response = get("/api/produtos/abc");
 
-        assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
-        assertEquals("INVALID_PARAMETER", response.getBody().get("errorCode"));
+        assertEquals(HttpStatus.BAD_REQUEST, response.getStatus());
+        assertEquals("INVALID_PARAMETER", response.getResponseBody().get("errorCode"));
     }
 
     @Test
     void unsupportedMethodIsMethodNotAllowed() {
-        ResponseEntity<Map<String, Object>> response = restTemplate.exchange("/api/relatorios/produtos-por-tipo",
-                HttpMethod.DELETE, new HttpEntity<>(authorized()), JSON_OBJECT);
+        EntityExchangeResult<Map<String, Object>> response = client.delete().uri("/api/relatorios/produtos-por-tipo")
+                .headers(h -> h.addAll(authorized())).exchange().returnResult(JSON_OBJECT);
 
-        assertEquals(HttpStatus.METHOD_NOT_ALLOWED, response.getStatusCode());
-        assertEquals("METHOD_NOT_ALLOWED", response.getBody().get("errorCode"));
+        assertEquals(HttpStatus.METHOD_NOT_ALLOWED, response.getStatus());
+        assertEquals("METHOD_NOT_ALLOWED", response.getResponseBody().get("errorCode"));
     }
 
     @Test
@@ -83,15 +81,15 @@ class FrameworkErrorStatusIntegrationTest {
         HttpHeaders headers = authorized();
         headers.setContentType(MediaType.APPLICATION_JSON);
 
-        ResponseEntity<Map<String, Object>> response = restTemplate.exchange("/api/tipos-produto", HttpMethod.POST,
-                new HttpEntity<>("{\"descricao\": ", headers), JSON_OBJECT);
+        EntityExchangeResult<Map<String, Object>> response = client.post().uri("/api/tipos-produto")
+                .headers(h -> h.addAll(headers)).body("{\"descricao\": ").exchange().returnResult(JSON_OBJECT);
 
-        assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
-        assertEquals("MALFORMED_REQUEST", response.getBody().get("errorCode"));
+        assertEquals(HttpStatus.BAD_REQUEST, response.getStatus());
+        assertEquals("MALFORMED_REQUEST", response.getResponseBody().get("errorCode"));
     }
 
-    private ResponseEntity<Map<String, Object>> get(String path) {
-        return restTemplate.exchange(path, HttpMethod.GET, new HttpEntity<>(authorized()), JSON_OBJECT);
+    private EntityExchangeResult<Map<String, Object>> get(String path) {
+        return client.get().uri(path).headers(h -> h.addAll(authorized())).exchange().returnResult(JSON_OBJECT);
     }
 
     private static HttpHeaders authorized() {

@@ -8,17 +8,16 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.resttestclient.TestRestTemplate;
-import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureTestRestTemplate;
+import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureRestTestClient;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.core.ParameterizedTypeReference;
-import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.client.EntityExchangeResult;
+import org.springframework.test.web.servlet.client.RestTestClient;
 
 import java.util.HashMap;
 import java.util.List;
@@ -45,7 +44,7 @@ import static org.mockito.Mockito.when;
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("test")
-@AutoConfigureTestRestTemplate
+@AutoConfigureRestTestClient
 class RoleAuthorizationIntegrationTest {
 
     private static final List<String> ROLES = List.of("VIEWER", "USER", "MANAGER", "ADMIN");
@@ -60,7 +59,7 @@ class RoleAuthorizationIntegrationTest {
     };
 
     @Autowired
-    private TestRestTemplate restTemplate;
+    private RestTestClient client;
 
     @MockitoBean
     private AuthServiceClient authServiceClient;
@@ -121,30 +120,30 @@ class RoleAuthorizationIntegrationTest {
 
     @Test
     void requestWithoutTokenIsUnauthorized() {
-        ResponseEntity<String> response = restTemplate.getForEntity("/api/produtos", String.class);
+        EntityExchangeResult<String> response = client.get().uri("/api/produtos").exchange().returnResult(String.class);
 
-        assertEquals(HttpStatus.UNAUTHORIZED, response.getStatusCode());
+        assertEquals(HttpStatus.UNAUTHORIZED, response.getStatus());
         verify(authServiceClient, never()).validateToken(anyString());
     }
 
     @ParameterizedTest(name = "{0} lê {1}")
     @MethodSource("everyRoleTimesEveryRead")
     void everyRoleReads(String role, ApiCall call) {
-        assertEquals(HttpStatus.OK, send(call, role).getStatusCode());
+        assertEquals(HttpStatus.OK, send(call, role).getStatus());
     }
 
     @ParameterizedTest(name = "VIEWER não escreve: {0}")
     @MethodSource("writes")
     void viewerCannotWrite(ApiCall call) {
-        assertEquals(HttpStatus.FORBIDDEN, send(call, "VIEWER").getStatusCode());
+        assertEquals(HttpStatus.FORBIDDEN, send(call, "VIEWER").getStatus());
     }
 
     @Test
     void deniedDeleteLeavesTheProductInPlace() {
         assertEquals(HttpStatus.FORBIDDEN,
-                send(new ApiCall(HttpMethod.DELETE, PRODUCT_WITHOUT_MOVEMENTS, null), "VIEWER").getStatusCode());
+                send(new ApiCall(HttpMethod.DELETE, PRODUCT_WITHOUT_MOVEMENTS, null), "VIEWER").getStatus());
 
-        assertEquals(HttpStatus.OK, send(ApiCall.get(PRODUCT_WITHOUT_MOVEMENTS), "VIEWER").getStatusCode());
+        assertEquals(HttpStatus.OK, send(ApiCall.get(PRODUCT_WITHOUT_MOVEMENTS), "VIEWER").getStatus());
     }
 
     @ParameterizedTest(name = "{0} cria, altera e apaga tipo de produto")
@@ -180,43 +179,46 @@ class RoleAuthorizationIntegrationTest {
     @ParameterizedTest(name = "token sem papel não acessa {0}")
     @MethodSource("everyCall")
     void tokenWithoutRolesIsForbidden(ApiCall call) {
-        assertEquals(HttpStatus.FORBIDDEN, send(call, NO_ROLES_TOKEN).getStatusCode(), "sem a chave roles");
-        assertEquals(HttpStatus.FORBIDDEN, send(call, EMPTY_ROLES_TOKEN).getStatusCode(), "roles vazio");
+        assertEquals(HttpStatus.FORBIDDEN, send(call, NO_ROLES_TOKEN).getStatus(), "sem a chave roles");
+        assertEquals(HttpStatus.FORBIDDEN, send(call, EMPTY_ROLES_TOKEN).getStatus(), "roles vazio");
     }
 
     @ParameterizedTest(name = "{0} não alcança as filas")
     @ValueSource(strings = {"VIEWER", "USER", "MANAGER"})
     void onlyAdminReachesQueues(String role) {
         queues().forEach(call ->
-                assertEquals(HttpStatus.FORBIDDEN, send(call, role).getStatusCode(), call + " como " + role));
+                assertEquals(HttpStatus.FORBIDDEN, send(call, role).getStatus(), call + " como " + role));
     }
 
     @ParameterizedTest(name = "ADMIN alcança {0}")
     @MethodSource("queues")
     void adminReachesEveryQueueCall(ApiCall call) {
-        assertEquals(HttpStatus.OK, send(call, "ADMIN").getStatusCode());
+        assertEquals(HttpStatus.OK, send(call, "ADMIN").getStatus());
     }
 
     /** POST que precisa dar 201; devolve o id criado. */
     private String create(String role, String path, Map<String, Object> body) {
-        ResponseEntity<Map<String, Object>> created = restTemplate.exchange(
-                path, HttpMethod.POST, new HttpEntity<>(body, bearer(role)), JSON_OBJECT);
-        assertEquals(HttpStatus.CREATED, created.getStatusCode(), "POST " + path + " como " + role);
-        assertNotNull(created.getBody());
-        assertNotNull(created.getBody().get("id"));
-        return String.valueOf(created.getBody().get("id"));
+        EntityExchangeResult<Map<String, Object>> created = client.post().uri(path)
+                .headers(h -> h.addAll(bearer(role))).body(body).exchange().returnResult(JSON_OBJECT);
+        assertEquals(HttpStatus.CREATED, created.getStatus(), "POST " + path + " como " + role);
+        assertNotNull(created.getResponseBody());
+        assertNotNull(created.getResponseBody().get("id"));
+        return String.valueOf(created.getResponseBody().get("id"));
     }
 
     private HttpStatus put(String role, String path, Map<String, Object> body) {
-        return HttpStatus.valueOf(send(new ApiCall(HttpMethod.PUT, path, body), role).getStatusCode().value());
+        return HttpStatus.valueOf(send(new ApiCall(HttpMethod.PUT, path, body), role).getStatus().value());
     }
 
     private HttpStatus delete(String role, String path) {
-        return HttpStatus.valueOf(send(new ApiCall(HttpMethod.DELETE, path, null), role).getStatusCode().value());
+        return HttpStatus.valueOf(send(new ApiCall(HttpMethod.DELETE, path, null), role).getStatus().value());
     }
 
-    private ResponseEntity<String> send(ApiCall call, String token) {
-        return restTemplate.exchange(call.path(), call.method(), new HttpEntity<>(call.body(), bearer(token)), String.class);
+    private EntityExchangeResult<String> send(ApiCall call, String token) {
+        RestTestClient.RequestBodySpec request = client.method(call.method()).uri(call.path())
+                .headers(h -> h.addAll(bearer(token)));
+        // O body(...) do RestTestClient não aceita null: sem corpo, a requisição sai sem chamá-lo
+        return (call.body() == null ? request : request.body(call.body())).exchange().returnResult(String.class);
     }
 
     private static HttpHeaders bearer(String token) {

@@ -3,13 +3,13 @@ package br.com.vortex.application.config;
 import br.com.vortex.application.service.AuthServiceClient;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.resttestclient.TestRestTemplate;
-import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureTestRestTemplate;
+import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureRestTestClient;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.client.EntityExchangeResult;
+import org.springframework.test.web.servlet.client.RestTestClient;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -37,7 +37,7 @@ import static org.junit.jupiter.api.Assertions.fail;
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("test")
-@AutoConfigureTestRestTemplate
+@AutoConfigureRestTestClient
 class OpenApiContractTest {
 
     static final String PROPRIEDADE_REGRAVAR = "openapi.snapshot.update";
@@ -46,17 +46,17 @@ class OpenApiContractTest {
     static final Path REAL = Path.of("target", "openapi-actual.json");
 
     @Autowired
-    private TestRestTemplate restTemplate;
+    private RestTestClient client;
 
     @MockitoBean
     private AuthServiceClient authServiceClient;
 
     @Test
     void openApiRealBateComOSnapshotDoDocs() throws IOException {
-        ResponseEntity<String> resposta = restTemplate.getForEntity("/v3/api-docs", String.class);
-        assertEquals(HttpStatus.OK, resposta.getStatusCode());
-        assertNotNull(resposta.getBody());
-        String real = OpenApiSnapshot.normalizar(resposta.getBody());
+        EntityExchangeResult<String> resposta = client.get().uri("/v3/api-docs").exchange().returnResult(String.class);
+        assertEquals(HttpStatus.OK, resposta.getStatus());
+        assertNotNull(resposta.getResponseBody());
+        String real = OpenApiSnapshot.normalizar(resposta.getResponseBody());
 
         if (Boolean.getBoolean(PROPRIEDADE_REGRAVAR)) {
             Files.writeString(SNAPSHOT, real, UTF_8);

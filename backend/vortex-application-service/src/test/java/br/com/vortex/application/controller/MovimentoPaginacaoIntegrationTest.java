@@ -11,17 +11,15 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.resttestclient.TestRestTemplate;
-import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureTestRestTemplate;
+import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureRestTestClient;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.core.ParameterizedTypeReference;
-import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
-import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.client.EntityExchangeResult;
+import org.springframework.test.web.servlet.client.RestTestClient;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -49,7 +47,7 @@ import static org.mockito.Mockito.when;
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("test")
-@AutoConfigureTestRestTemplate
+@AutoConfigureRestTestClient
 class MovimentoPaginacaoIntegrationTest {
 
     private static final ParameterizedTypeReference<Map<String, Object>> JSON_OBJECT = new ParameterizedTypeReference<>() {
@@ -60,7 +58,7 @@ class MovimentoPaginacaoIntegrationTest {
     private final List<Long> produtosCriados = new ArrayList<>();
 
     @Autowired
-    private TestRestTemplate restTemplate;
+    private RestTestClient client;
 
     @Autowired
     private MovimentoEstoqueRepository movimentoRepository;
@@ -173,14 +171,14 @@ class MovimentoPaginacaoIntegrationTest {
 
     @Test
     void tipoInexistenteE400ComOsValoresAceitos() {
-        ResponseEntity<Map<String, Object>> response = restTemplate.exchange("/api/movimentos?tipo={tipo}",
-                HttpMethod.GET, new HttpEntity<>(viewer()), JSON_OBJECT, "TROCA");
+        EntityExchangeResult<Map<String, Object>> response = client.get().uri("/api/movimentos?tipo={tipo}", "TROCA")
+                .headers(h -> h.addAll(viewer())).exchange().returnResult(JSON_OBJECT);
 
-        assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
-        assertNotNull(response.getBody());
-        assertEquals("INVALID_PARAMETER", response.getBody().get("errorCode"));
+        assertEquals(HttpStatus.BAD_REQUEST, response.getStatus());
+        assertNotNull(response.getResponseBody());
+        assertEquals("INVALID_PARAMETER", response.getResponseBody().get("errorCode"));
         assertEquals("Valor inválido para o parâmetro 'tipo'. Valores aceitos: ENTRADA, SAIDA",
-                response.getBody().get("message"));
+                response.getResponseBody().get("message"));
     }
 
     private Produto produto(String descricao) {
@@ -207,11 +205,11 @@ class MovimentoPaginacaoIntegrationTest {
     }
 
     private Map<String, Object> get(String url, Object... uriVariables) {
-        ResponseEntity<Map<String, Object>> response = restTemplate.exchange(url, HttpMethod.GET,
-                new HttpEntity<>(viewer()), JSON_OBJECT, uriVariables);
-        assertEquals(HttpStatus.OK, response.getStatusCode(), "GET " + url + ": " + response.getBody());
-        assertNotNull(response.getBody());
-        return response.getBody();
+        EntityExchangeResult<Map<String, Object>> response = client.get().uri(url, uriVariables)
+                .headers(h -> h.addAll(viewer())).exchange().returnResult(JSON_OBJECT);
+        assertEquals(HttpStatus.OK, response.getStatus(), "GET " + url + ": " + response.getResponseBody());
+        assertNotNull(response.getResponseBody());
+        return response.getResponseBody();
     }
 
     private static HttpHeaders viewer() {

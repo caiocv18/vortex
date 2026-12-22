@@ -5,16 +5,14 @@ import br.com.vortex.application.service.AuthServiceClient;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.resttestclient.TestRestTemplate;
-import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureTestRestTemplate;
+import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureRestTestClient;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
-import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.client.EntityExchangeResult;
+import org.springframework.test.web.servlet.client.RestTestClient;
 
 import java.util.List;
 import java.util.Map;
@@ -34,13 +32,13 @@ import static org.mockito.Mockito.when;
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("test")
-@AutoConfigureTestRestTemplate
+@AutoConfigureRestTestClient
 class TipoProdutoControllerIntegrationTest {
 
     private static final String TEST_TOKEN = "integration-test-token";
 
     @Autowired
-    private TestRestTemplate restTemplate;
+    private RestTestClient client;
 
     @MockitoBean
     private AuthServiceClient authServiceClient;
@@ -63,17 +61,18 @@ class TipoProdutoControllerIntegrationTest {
         tipoProdutoDTO.setNome("Teste Integração");
 
         // Act
-        ResponseEntity<TipoProdutoDTO> response = restTemplate.exchange(
-                "/api/tipos-produto",
-                HttpMethod.POST,
-                authenticated(tipoProdutoDTO),
-                TipoProdutoDTO.class);
+        EntityExchangeResult<TipoProdutoDTO> response = client.post()
+                .uri("/api/tipos-produto")
+                .headers(h -> h.addAll(authenticated()))
+                .body(tipoProdutoDTO)
+                .exchange()
+                .returnResult(TipoProdutoDTO.class);
 
         // Assert
-        assertEquals(HttpStatus.CREATED, response.getStatusCode());
-        assertNotNull(response.getBody());
-        assertNotNull(response.getBody().getId());
-        assertEquals("Teste Integração", response.getBody().getNome());
+        assertEquals(HttpStatus.CREATED, response.getStatus());
+        assertNotNull(response.getResponseBody());
+        assertNotNull(response.getResponseBody().getId());
+        assertEquals("Teste Integração", response.getResponseBody().getNome());
     }
 
     @Test
@@ -81,27 +80,28 @@ class TipoProdutoControllerIntegrationTest {
         // Arrange - First create a tipo produto
         TipoProdutoDTO tipoProdutoDTO = new TipoProdutoDTO();
         tipoProdutoDTO.setNome("Teste Get By ID");
-        ResponseEntity<TipoProdutoDTO> createResponse = restTemplate.exchange(
-                "/api/tipos-produto",
-                HttpMethod.POST,
-                authenticated(tipoProdutoDTO),
-                TipoProdutoDTO.class);
+        EntityExchangeResult<TipoProdutoDTO> createResponse = client.post()
+                .uri("/api/tipos-produto")
+                .headers(h -> h.addAll(authenticated()))
+                .body(tipoProdutoDTO)
+                .exchange()
+                .returnResult(TipoProdutoDTO.class);
 
-        assertNotNull(createResponse.getBody());
-        Long id = createResponse.getBody().getId();
+        assertNotNull(createResponse.getResponseBody());
+        Long id = createResponse.getResponseBody().getId();
 
         // Act
-        ResponseEntity<TipoProdutoDTO> response = restTemplate.exchange(
-                "/api/tipos-produto/" + id,
-                HttpMethod.GET,
-                authenticated(null),
-                TipoProdutoDTO.class);
+        EntityExchangeResult<TipoProdutoDTO> response = client.get()
+                .uri("/api/tipos-produto/{id}", id)
+                .headers(h -> h.addAll(authenticated()))
+                .exchange()
+                .returnResult(TipoProdutoDTO.class);
 
         // Assert
-        assertEquals(HttpStatus.OK, response.getStatusCode());
-        assertNotNull(response.getBody());
-        assertEquals(id, response.getBody().getId());
-        assertEquals("Teste Get By ID", response.getBody().getNome());
+        assertEquals(HttpStatus.OK, response.getStatus());
+        assertNotNull(response.getResponseBody());
+        assertEquals(id, response.getResponseBody().getId());
+        assertEquals("Teste Get By ID", response.getResponseBody().getNome());
     }
 
     @Test
@@ -109,12 +109,13 @@ class TipoProdutoControllerIntegrationTest {
         TipoProdutoDTO tipoProdutoDTO = new TipoProdutoDTO();
         tipoProdutoDTO.setNome("Teste Sem Token");
 
-        ResponseEntity<String> response = restTemplate.postForEntity(
-                "/api/tipos-produto",
-                tipoProdutoDTO,
-                String.class);
+        EntityExchangeResult<String> response = client.post()
+                .uri("/api/tipos-produto")
+                .body(tipoProdutoDTO)
+                .exchange()
+                .returnResult(String.class);
 
-        assertEquals(HttpStatus.UNAUTHORIZED, response.getStatusCode());
+        assertEquals(HttpStatus.UNAUTHORIZED, response.getStatus());
         verify(authServiceClient, never()).validateToken(anyString());
     }
 
@@ -125,18 +126,18 @@ class TipoProdutoControllerIntegrationTest {
         HttpHeaders headers = new HttpHeaders();
         headers.setBearerAuth("rejected-token");
 
-        ResponseEntity<String> response = restTemplate.exchange(
-                "/api/tipos-produto",
-                HttpMethod.GET,
-                new HttpEntity<>(headers),
-                String.class);
+        EntityExchangeResult<String> response = client.get()
+                .uri("/api/tipos-produto")
+                .headers(h -> h.addAll(headers))
+                .exchange()
+                .returnResult(String.class);
 
-        assertEquals(HttpStatus.UNAUTHORIZED, response.getStatusCode());
+        assertEquals(HttpStatus.UNAUTHORIZED, response.getStatus());
     }
 
-    private static HttpEntity<TipoProdutoDTO> authenticated(TipoProdutoDTO body) {
+    private static HttpHeaders authenticated() {
         HttpHeaders headers = new HttpHeaders();
         headers.setBearerAuth(TEST_TOKEN);
-        return new HttpEntity<>(body, headers);
+        return headers;
     }
 }

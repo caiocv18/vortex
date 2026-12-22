@@ -12,21 +12,20 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
-import org.springframework.boot.resttestclient.TestRestTemplate;
-import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureTestRestTemplate;
+import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureRestTestClient;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.core.ParameterizedTypeReference;
-import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.test.web.servlet.client.EntityExchangeResult;
+import org.springframework.test.web.servlet.client.RestTestClient;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 
 import java.security.SecureRandom;
@@ -58,7 +57,7 @@ import static org.mockito.Mockito.when;
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles({"cloud", "postgres"})
-@AutoConfigureTestRestTemplate
+@AutoConfigureRestTestClient
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 class CloudProfileSecurityIntegrationTest extends PostgresContainerSupport {
 
@@ -69,7 +68,7 @@ class CloudProfileSecurityIntegrationTest extends PostgresContainerSupport {
     };
 
     @Autowired
-    private TestRestTemplate restTemplate;
+    private RestTestClient client;
 
     @Autowired
     private ServletContext servletContext;
@@ -123,7 +122,7 @@ class CloudProfileSecurityIntegrationTest extends PostgresContainerSupport {
     @ParameterizedTest
     @MethodSource("closedPaths")
     void anonymousCallsAreRefused(String path) {
-        assertEquals(HttpStatus.UNAUTHORIZED, get(path, null).getStatusCode(), path);
+        assertEquals(HttpStatus.UNAUTHORIZED, get(path, null).getStatus(), path);
     }
 
     /**
@@ -144,7 +143,7 @@ class CloudProfileSecurityIntegrationTest extends PostgresContainerSupport {
     @ParameterizedTest
     @MethodSource("closedPathsWithAToken")
     void aValidTokenDoesNotOpenThemEither(String path, HttpStatus expected) {
-        assertEquals(expected, get(path, "VIEWER").getStatusCode(), path);
+        assertEquals(expected, get(path, "VIEWER").getStatus(), path);
     }
 
     /**
@@ -155,35 +154,36 @@ class CloudProfileSecurityIntegrationTest extends PostgresContainerSupport {
     @ValueSource(strings = {"/actuator", "/actuator/health", "/actuator/env", "/actuator/metrics",
             "/actuator/heapdump"})
     void actuatorEndpointsStayClosedEvenForAnAdmin(String path) {
-        assertFalse(get(path, null).getStatusCode().is2xxSuccessful(), path);
-        assertFalse(get(path, "ADMIN").getStatusCode().is2xxSuccessful(), path);
+        assertFalse(get(path, null).getStatus().is2xxSuccessful(), path);
+        assertFalse(get(path, "ADMIN").getStatus().is2xxSuccessful(), path);
     }
 
     @Test
     void healthStaysPublic() {
-        assertEquals(HttpStatus.OK, get("/health", null).getStatusCode());
+        assertEquals(HttpStatus.OK, get("/health", null).getStatus());
     }
 
     /** Sem o permitAll do despacho de erro, o 403 do {@code @PreAuthorize} chegaria ao cliente como 401. */
     @Test
     void viewerReadsTheApiAndAWriteIsForbiddenNotUnauthorized() {
-        assertEquals(HttpStatus.OK, get("/api/tipos-produto", "VIEWER").getStatusCode());
+        assertEquals(HttpStatus.OK, get("/api/tipos-produto", "VIEWER").getStatus());
 
-        ResponseEntity<String> write = restTemplate.exchange("/api/tipos-produto", HttpMethod.POST,
-                new HttpEntity<>(Map.of("nome", "Tipo que um VIEWER não cria"), bearer("VIEWER")), String.class);
+        EntityExchangeResult<String> write = client.post().uri("/api/tipos-produto")
+                .headers(h -> h.addAll(bearer("VIEWER"))).body(Map.of("nome", "Tipo que um VIEWER não cria"))
+                .exchange().returnResult(String.class);
 
-        assertEquals(HttpStatus.FORBIDDEN, write.getStatusCode());
+        assertEquals(HttpStatus.FORBIDDEN, write.getStatus());
     }
 
     @Test
     void anUnexpectedErrorComesBackGenericWithItsId() {
         doThrow(new IllegalStateException(INTERNAL_DETAIL)).when(tipoProdutoService).buscarPorId(FAILING_ID);
 
-        ResponseEntity<Map<String, Object>> response = restTemplate.exchange("/api/tipos-produto/" + FAILING_ID,
-                HttpMethod.GET, new HttpEntity<>(bearer("VIEWER")), JSON_OBJECT);
+        EntityExchangeResult<Map<String, Object>> response = client.get().uri("/api/tipos-produto/{id}", FAILING_ID)
+                .headers(h -> h.addAll(bearer("VIEWER"))).exchange().returnResult(JSON_OBJECT);
 
-        assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getStatusCode());
-        Map<String, Object> body = response.getBody();
+        assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getStatus());
+        Map<String, Object> body = response.getResponseBody();
         assertNotNull(body);
         assertNotNull(body.get("errorId"));
         assertEquals("Ocorreu um erro interno no servidor. ID do erro: " + body.get("errorId"), body.get("message"));
@@ -193,13 +193,13 @@ class CloudProfileSecurityIntegrationTest extends PostgresContainerSupport {
 
     @Test
     void corsAnswersOnlyTheConfiguredOrigin() {
-        ResponseEntity<String> configured = preflight(DEMO_ORIGIN);
-        ResponseEntity<String> localFrontend = preflight("http://localhost:5173");
+        EntityExchangeResult<String> configured = preflight(DEMO_ORIGIN);
+        EntityExchangeResult<String> localFrontend = preflight("http://localhost:5173");
 
-        assertEquals(HttpStatus.OK, configured.getStatusCode());
-        assertEquals(DEMO_ORIGIN, configured.getHeaders().getAccessControlAllowOrigin());
-        assertEquals(HttpStatus.FORBIDDEN, localFrontend.getStatusCode());
-        assertNull(localFrontend.getHeaders().getAccessControlAllowOrigin());
+        assertEquals(HttpStatus.OK, configured.getStatus());
+        assertEquals(DEMO_ORIGIN, configured.getResponseHeaders().getAccessControlAllowOrigin());
+        assertEquals(HttpStatus.FORBIDDEN, localFrontend.getStatus());
+        assertNull(localFrontend.getResponseHeaders().getAccessControlAllowOrigin());
     }
 
     @Test
@@ -208,22 +208,23 @@ class CloudProfileSecurityIntegrationTest extends PostgresContainerSupport {
         // sozinho, o CSRF desligado no SecurityConfig não tem superfície. Sem Access-Control-Allow-Credentials,
         // nenhuma origem lê a resposta de uma requisição com credenciais; isso é defesa extra, não a proteção
         // contra CSRF.
-        ResponseEntity<String> configured = preflight(DEMO_ORIGIN);
+        EntityExchangeResult<String> configured = preflight(DEMO_ORIGIN);
 
-        assertEquals(HttpStatus.OK, configured.getStatusCode());
-        assertFalse(configured.getHeaders().getAccessControlAllowCredentials());
+        assertEquals(HttpStatus.OK, configured.getStatus());
+        assertFalse(configured.getResponseHeaders().getAccessControlAllowCredentials());
     }
 
-    private ResponseEntity<String> get(String path, String token) {
+    private EntityExchangeResult<String> get(String path, String token) {
         HttpHeaders headers = token == null ? new HttpHeaders() : bearer(token);
-        return restTemplate.exchange(path, HttpMethod.GET, new HttpEntity<>(headers), String.class);
+        return client.get().uri(path).headers(h -> h.addAll(headers)).exchange().returnResult(String.class);
     }
 
-    private ResponseEntity<String> preflight(String origin) {
+    private EntityExchangeResult<String> preflight(String origin) {
         HttpHeaders headers = new HttpHeaders();
         headers.setOrigin(origin);
         headers.setAccessControlRequestMethod(HttpMethod.GET);
-        return restTemplate.exchange("/api/tipos-produto", HttpMethod.OPTIONS, new HttpEntity<>(headers), String.class);
+        return client.options().uri("/api/tipos-produto").headers(h -> h.addAll(headers)).exchange()
+                .returnResult(String.class);
     }
 
     private static HttpHeaders bearer(String token) {
