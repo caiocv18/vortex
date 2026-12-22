@@ -6,6 +6,7 @@ import { createRouter, createMemoryHistory, type Router } from 'vue-router'
 import { createVuetify } from 'vuetify'
 import App from '@/App.vue'
 import { createMemoryStorage } from '@/__tests__/memoryStorage'
+import { setViewportWidth } from '@/__tests__/viewport'
 
 // Drawer de navegação do App.vue nos breakpoints padrão do Vuetify 4 (mobile abaixo de 1145px):
 // fixo no desktop; temporário, fechado e fechando ao navegar no mobile.
@@ -14,11 +15,9 @@ const Page = defineComponent({ render: () => h('div', 'página') })
 
 let wrapper: VueWrapper | undefined
 let router: Router
-const originalWidth = window.innerWidth
 
 async function mountApp(width: number) {
-  // O display do Vuetify lê window.innerWidth ao ser criado (o jsdom não tem matchMedia)
-  Object.defineProperty(window, 'innerWidth', { value: width, configurable: true, writable: true })
+  setViewportWidth(width)
 
   router = createRouter({
     history: createMemoryHistory(),
@@ -59,7 +58,6 @@ describe('App navigation drawer', () => {
   afterEach(() => {
     wrapper?.unmount()
     wrapper = undefined
-    Object.defineProperty(window, 'innerWidth', { value: originalWidth, configurable: true, writable: true })
     vi.unstubAllGlobals()
     vi.restoreAllMocks()
   })

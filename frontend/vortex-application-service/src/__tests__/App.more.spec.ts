@@ -6,6 +6,7 @@ import { createRouter, createMemoryHistory } from 'vue-router'
 import { createVuetify } from 'vuetify'
 import App from '@/App.vue'
 import { createMemoryStorage } from '@/__tests__/memoryStorage'
+import { setViewportWidth } from '@/__tests__/viewport'
 
 // Shell do App.vue: tema, menu do usuário, logout e a restauração da sessão no mount.
 // A store de auth é trocada por uma reativa controlada pelo teste (sem rede); a de tema é a real.
@@ -30,7 +31,6 @@ vi.mock('@/stores/auth', () => ({ useAuthStore: () => auth }))
 const Page = defineComponent({ render: () => h('div', 'página') })
 
 let wrapper: VueWrapper | undefined
-const originalWidth = window.innerWidth
 
 function signIn(user: FakeUser | null) {
   auth.isAuthenticated = true
@@ -38,7 +38,7 @@ function signIn(user: FakeUser | null) {
 }
 
 async function mountApp(width = 1366) {
-  Object.defineProperty(window, 'innerWidth', { value: width, configurable: true, writable: true })
+  setViewportWidth(width)
   const router = createRouter({
     history: createMemoryHistory(),
     routes: ['/', '/product-types', '/products', '/movements', '/reports'].map((path) => ({ path, component: Page })),
@@ -97,7 +97,6 @@ describe('App shell', () => {
     wrapper?.unmount()
     wrapper = undefined
     document.body.innerHTML = ''
-    Object.defineProperty(window, 'innerWidth', { value: originalWidth, configurable: true, writable: true })
     vi.unstubAllGlobals()
     vi.restoreAllMocks()
   })
