@@ -23,7 +23,7 @@
           "totalUnidadesVendidas": {
             "description": "Total de unidades vendidas",
             "example": 15,
-            "format": "int32",
+            "format": "int64",
             "type": "integer"
           }
         },

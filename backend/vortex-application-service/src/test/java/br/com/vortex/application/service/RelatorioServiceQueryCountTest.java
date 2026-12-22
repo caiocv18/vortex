@@ -112,7 +112,7 @@ class RelatorioServiceQueryCountTest extends PostgresContainerSupport {
                          WHERE m.produto_id = p.id AND m.tipo_movimentacao = 'SAIDA') AS lucro
                   FROM produto p ORDER BY p.id""",
                 (rs, i) -> new LucroPorProdutoDTO(rs.getLong("id"), rs.getString("descricao"),
-                        rs.getObject("unidades") == null ? 0 : rs.getInt("unidades"),
+                        rs.getLong("unidades"),
                         rs.getBigDecimal("lucro") == null ? BigDecimal.ZERO : rs.getBigDecimal("lucro")));
 
         assertEquals(2_000, esperado.size());
@@ -141,11 +141,27 @@ class RelatorioServiceQueryCountTest extends PostgresContainerSupport {
 
         LucroPorProdutoDTO lucro = relatorioService.gerarRelatorioLucroPorProduto().stream()
                 .filter(dto -> dto.getId() == 900001L).findFirst().orElseThrow();
-        assertEquals(new LucroPorProdutoDTO(900001L, "Never sold", 0, BigDecimal.ZERO), lucro);
+        assertEquals(new LucroPorProdutoDTO(900001L, "Never sold", 0L, BigDecimal.ZERO), lucro);
 
         ProdutoPorTipoDTO porTipo = relatorioService.gerarRelatorioProdutosPorTipo(4L).stream()
                 .filter(dto -> dto.getId() == 900001L).findFirst().orElseThrow();
         assertEquals(new ProdutoPorTipoDTO(900001L, "Never sold", 0, 7), porTipo);
+    }
+
+    /** Cada saída cabe num INTEGER, a soma delas não. Vale também no H2: ver o RelatorioControllerTest. */
+    @Test
+    void unitsSoldMayPassTheLargestInteger() {
+        jdbc.update("INSERT INTO produto (id, descricao, valor_fornecedor, quantidade_em_estoque, tipo_produto_id)"
+                + " VALUES (900002, 'Best seller', 10.00, 0, 4)");
+        for (long id = 900001; id <= 900002; id++) {
+            jdbc.update("INSERT INTO movimento_estoque (id, data_movimento, tipo_movimentacao, quantidade_movimentada,"
+                    + " valor_venda, produto_id) VALUES (?, CURRENT_TIMESTAMP, 'SAIDA', 2147483647, 13.50, 900002)", id);
+        }
+
+        LucroPorProdutoDTO lucro = relatorioService.gerarRelatorioLucroPorProduto().stream()
+                .filter(dto -> dto.getId() == 900002L).findFirst().orElseThrow();
+
+        assertEquals(new LucroPorProdutoDTO(900002L, "Best seller", 4294967294L, new BigDecimal("15032385529.00")), lucro);
     }
 
     private long statementsOf(Supplier<?> report) {
