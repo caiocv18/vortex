@@ -145,7 +145,11 @@ const headers = [
   { title: 'Ações', key: 'actions', sortable: false }
 ]
 
+// Cada diálogo aberto ganha um número. A edição busca o produto antes de abrir, com a lista ainda clicável: se outro
+// diálogo abriu nesse meio-tempo, a resposta atrasada não põe os dados de um movimento no formulário do outro.
+let latestOpening = 0
 const openDialog = async (movement?: MovimentoEstoque) => {
+  const opening = ++latestOpening
   saveError.value = ''
   chosenProduct.value = null
   productOptions.value = []
@@ -154,13 +158,15 @@ const openDialog = async (movement?: MovimentoEstoque) => {
     selectedMovement.value = movement
     // O produto atual entra como item inicial, para o autocomplete exibir o rótulo
     if (movement.produtoId) {
+      let product: ProdutoDTO | null = null
       try {
-        const product = await productStore.getProductById(movement.produtoId)
-        chosenProduct.value = product
-        productOptions.value = [product]
+        product = await productStore.getProductById(movement.produtoId)
       } catch (error) {
         console.error('Erro ao buscar o produto do movimento:', error)
       }
+      if (opening !== latestOpening) return
+      chosenProduct.value = product
+      productOptions.value = product ? [product] : []
     }
     produtoId.value = movement.produtoId || 0
     tipoMovimentacao.value = movement.tipoMovimentacao || 'ENTRADA'
@@ -183,6 +189,7 @@ const closeDialog = () => {
 }
 
 const openDeleteDialog = (movement: MovimentoEstoque) => {
+  latestOpening++
   selectedMovement.value = movement
   deleteError.value = ''
   deleteDialog.value = true

@@ -312,6 +312,42 @@ describe('MovementsView rows, filters and dialogs', () => {
     expect(productsApi.findAllProdutos).toHaveBeenCalledWith(undefined, 0, 20)
   })
 
+  it.each([
+    ['another movement', () => rowButton(1, 0).element as HTMLElement, 'Editar Movimentação'],
+    ['a new movement', () => toolbarButton('Nova Movimentação').element as HTMLElement, 'Nova Movimentação'],
+    ['the delete of another movement', () => rowButton(1, 1).element as HTMLElement, 'Confirmar Exclusão'],
+  ])('drops the edit whose product answers after %s was opened', async (_, next, title) => {
+    const late = pendingRequest<ReturnType<typeof okResponse<ProdutoDTO>>>()
+    productsApi.findProdutoById.mockReturnValueOnce(late.promise).mockResolvedValueOnce(okResponse(mouse))
+    await mountView()
+
+    // A edição só abre depois de buscar o produto; até lá, a lista continua clicável
+    await click(rowButton(0, 0).element as HTMLElement)
+    expect(noActiveDialog()).toBe(true)
+    await click(next())
+    const opened = activeDialog().textContent
+
+    late.resolve(okResponse(notebook))
+    await settle()
+    expect(activeDialog().textContent).toBe(opened)
+    expect(opened).toContain(title)
+    expect(document.body.querySelectorAll('.v-dialog.v-overlay--active')).toHaveLength(1)
+  })
+
+  it('also drops it when that product could not be loaded', async () => {
+    const late = pendingRequest<ReturnType<typeof okResponse<ProdutoDTO>>>()
+    productsApi.findProdutoById.mockReturnValueOnce(late.promise)
+    await mountView()
+
+    await click(rowButton(0, 0).element as HTMLElement)
+    await click(toolbarButton('Nova Movimentação').element as HTMLElement)
+    late.reject(httpError(404, {}))
+    await settle()
+
+    expect(activeDialog().textContent).toContain('Nova Movimentação')
+    expect(quantityInput().element.value).toBe('')
+  })
+
   it('creates instead of updating when the edited movement has no id', async () => {
     api.findAllMovimentos.mockResolvedValue(pagedResponse<MovimentoEstoque>([{ ...entrada, id: undefined }]))
     api.createMovimento.mockResolvedValue(okResponse({ ...entrada, id: 41 }, 201))
