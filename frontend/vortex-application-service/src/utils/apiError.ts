@@ -2,7 +2,7 @@ import { isAxiosError } from 'axios'
 
 // Refusals about the balance: it does not cover an exit or the undoing of an entry already used, or it would pass the
 // largest number the column holds. They are a 400, so only the code tells them from a malformed request
-const BALANCE_REFUSALS = ['ESTOQUE_INSUFICIENTE', 'SALDO_ACIMA_DO_MAXIMO']
+const BALANCE_REFUSALS = new Set(['ESTOQUE_INSUFICIENTE', 'SALDO_ACIMA_DO_MAXIMO'])
 
 /**
  * What to tell the user when a write fails. Only two kinds of refusal carry a reason written for them: a 409 (the record
@@ -12,7 +12,7 @@ const BALANCE_REFUSALS = ['ESTOQUE_INSUFICIENTE', 'SALDO_ACIMA_DO_MAXIMO']
 export function refusalMessage(error: unknown, generic: string): string {
   if (isAxiosError<{ message?: string; errorCode?: string } | undefined>(error) && error.response) {
     const { status, data } = error.response
-    if (data?.message && (status === 409 || BALANCE_REFUSALS.includes(data.errorCode ?? ''))) return data.message
+    if (data?.message && (status === 409 || BALANCE_REFUSALS.has(data.errorCode ?? ''))) return data.message
   }
   return generic
 }
