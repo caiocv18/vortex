@@ -66,6 +66,13 @@ Facts that shaped the decision, as of 2026-11-20:
 - Adding `architecture` to the required checks is a `PUT` of the whole ruleset (ADR 0005), done after this
   record's pull request is merged, so the check never blocks the pull request that creates it.
 
+## Amendment (2026-12-22): image updates by Dependabot are born with the label
+
+The version bumps this record had in mind stay outside the key paths, but the monthly updates of the `docker` and `docker-compose` ecosystems do not: 12 of the 14 failures of the check in 45 days were Dependabot changing an image tag. Those two ecosystems now set the label `arquitetura-sem-mudanca` in `.github/dependabot.yml`.
+
+- The only image whose version `docs/arquitetura` names is PostgreSQL, and its majors are held in `ignore`.
+- Whoever adds a commit to one of those pull requests takes the label off if the commit changes the architecture.
+
 ## References
 
 - `docs/arquitetura/README.md`, the editing steps for the overview

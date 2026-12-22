@@ -4,7 +4,9 @@
 # settings, skip the schedule and the cooldown, but only for what the dependency graph sees: the npm
 # lockfiles in full, and for Maven only the dependencies declared in the poms. The jars that the
 # Spring Boot parent and the Quarkus BOM bring in move with the monthly update of the parent or the
-# BOM, and Trivy reports their vulnerabilities (ADR 0005)
+# BOM, and Trivy reports their vulnerabilities (ADR 0005).
+# An open group pull request holds back everything else of its ecosystem, majors included, so a major
+# that cannot merge yet goes into `ignore` with a review date instead of staying red (ADR 0005, amendment)
 version: 2
 updates:
   - package-ecosystem: maven
@@ -23,6 +25,13 @@ updates:
     # parent manages: it moves by hand, together with the parent, never on its own (ADR 0009)
     ignore:
       - dependency-name: io.opentelemetry.instrumentation:opentelemetry-logback-appender-1.0
+      # springdoc 3.2.1 moves to swagger 3.0, which renames swagger-annotations-jakarta, while spring-ai still
+      # brings the old one: alone it leaves the same classes in two jars. Review on 2027-03-01
+      - dependency-name: 'org.springdoc:*'
+        versions: ['>= 3.2.1']
+      # Quarkus 4 is a migration. Review on 2027-03-01
+      - dependency-name: 'io.quarkus*'
+        update-types: [version-update:semver-major]
 
   - package-ecosystem: npm
     directories: ['/frontend/*']
@@ -36,9 +45,14 @@ updates:
     groups:
       npm-minor-and-patch:
         update-types: [minor, patch]
+    # typescript-eslint 8 and vue-tsc 3 need the TypeScript 6 API. Review on 2027-03-01
+    ignore:
+      - dependency-name: typescript
+        update-types: [version-update:semver-major]
 
   # The data pipeline: pyproject.toml and uv.lock. Apache Beam stays pinned to one exact version
-  # (Dataflow runs the same SDK the launcher has), so a Beam bump arrives as its own pull request
+  # (Dataflow runs the same SDK the launcher has), so a Beam bump arrives as its own pull request. The
+  # pattern needs the asterisk: Dependabot calls it apache-beam[gcp]
   - package-ecosystem: uv
     directory: /data/pipeline
     schedule:
@@ -51,10 +65,10 @@ updates:
     groups:
       uv-minor-and-patch:
         update-types: [minor, patch]
-        exclude-patterns: [apache-beam]
+        exclude-patterns: ['apache-beam*']
 
   # The Spark batch (data/spark). pyspark stays pinned to the Spark of the Dataproc runtime that
-  # data/scripts/dataproc.sh asks for, so it moves with --version, in a pull request of its own
+  # data/scripts/dataproc.sh asks for, so it moves by hand, together with --version
   - package-ecosystem: uv
     directory: /data/spark
     schedule:
@@ -67,12 +81,16 @@ updates:
     groups:
       uv-minor-and-patch:
         update-types: [minor, patch]
-        exclude-patterns: [pyspark]
+    ignore:
+      - dependency-name: pyspark
+        update-types: [version-update:semver-minor, version-update:semver-major]
 
-  # The kill-switch function (data/kill-switch); requirements.txt is exported from its uv.lock, and
-  # data.yml fails when the two diverge, so an update pull request needs `uv export` too
+  # The kill-switch function (data/kill-switch). requirements.txt is exported from its uv.lock and data.yml
+  # fails when the two diverge, so Dependabot leaves it alone; a pull request that moves one of the two direct
+  # dependencies still needs `uv export` (CLAUDE.md)
   - package-ecosystem: uv
     directory: /data/kill-switch
+    exclude-paths: [requirements.txt]
     schedule:
       interval: monthly
     cooldown:
@@ -117,7 +135,9 @@ updates:
       actions-minor-and-patch:
         update-types: [minor, patch]
 
-  # Base images of every Dockerfile; the docker ecosystem reads only the folders listed here
+  # Base images of every Dockerfile; the docker ecosystem reads only the folders listed here. A Dockerfile is a
+  # key path of the architecture check, and a new tag moves no box, so these pull requests are born with the
+  # label (ADR 0011). `labels` replaces the default ones, hence the first two
   - package-ecosystem: docker
     directories:
       - /backend/vortex-application-service
@@ -135,6 +155,13 @@ updates:
     groups:
       docker-minor-and-patch:
         update-types: [minor, patch]
+    labels: [dependencies, docker, arquitetura-sem-mudanca]
+    ignore:
+      # nginx stays on the stable branch, which gets the security fixes; an odd minor is mainline
+      - dependency-name: nginxinc/nginx-unprivileged
+        versions: ['>= 1.31, < 1.32']
+      # The version is also in ARG AIRFLOW_VERSION and in the constraints: it moves by hand
+      - dependency-name: apache/airflow
 
   # Images referenced by the Compose files, which the docker ecosystem does not read
   - package-ecosystem: docker-compose
@@ -149,6 +176,13 @@ updates:
     groups:
       compose-minor-and-patch:
         update-types: [minor, patch]
+    labels: [dependencies, docker_compose, arquitetura-sem-mudanca]
+    ignore:
+      - dependency-name: nginx
+        versions: ['>= 1.31, < 1.32']
+      # A PostgreSQL major changes the data directory and docs/arquitetura. Review on 2027-03-01
+      - dependency-name: postgres
+        update-types: [version-update:semver-major]
 
   # Provider versions and the committed .terraform.lock.hcl of each root module; the glob does not
   # descend, so the Google Cloud stacks under gcp/ are listed on their own

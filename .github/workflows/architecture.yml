@@ -31,7 +31,7 @@ jobs:
         with:
           list-files: shell
           # Paths that move a box or an arrow of docs/arquitetura. Version bumps (pom.xml, package.json)
-          # stay out, so Dependabot pull requests pass
+          # stay out, so most Dependabot pull requests pass; the ones for images are born with the label
           filters: |
             key:
               - 'infra/docker/**'

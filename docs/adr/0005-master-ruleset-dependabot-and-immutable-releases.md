@@ -46,6 +46,14 @@ There was no release, and the four modules disagreed on their own version: `0.0.
 - GitHub's dependency graph reads the poms statically. It sees the Maven dependencies declared there, but not the jars that the Spring Boot parent and the Quarkus BOM bring in. The seven HIGH findings of the first Trivy scan live in those jars (`amqp-client`, `snappy-java` and `lz4-java`) and raise no Dependabot alert: they move when a monthly update bumps the parent or the BOM, and Trivy's code scanning results are what flags them. Submitting the resolved Maven tree to the dependency graph would close that gap, in a separate change that keeps Maven out of any job holding a write token.
 - `master` now carries the released version `0.1.0`, not a snapshot. Every later release bumps it in the pull request that prepares that release.
 
+## Amendment (2026-12-22): majors that cannot merge yet are held with a review date
+
+By December 2026, 18 Dependabot pull requests were open and 11 were red. The logs showed why the rule "each major in its own pull request" does not scale here: while a group pull request is open, Dependabot defers every other update of that ecosystem, so one stale group hides the rest.
+
+- A major that needs a migration goes into `ignore` in `.github/dependabot.yml`, with the reason and a review date. Today: TypeScript 7, Quarkus 4, PostgreSQL 19 and springdoc 3.2.1 (a patch that carries the swagger 3.0 major), all for 2027-03-01.
+- Everything else keeps the original rule: minor and patch grouped, other majors alone.
+- The cost is that only the date in the file reminds anyone of a held major. Security updates do not follow `update-types`, so a vulnerable version still raises its pull request.
+
 ## References
 
 - `GET /repos/caiocv18/vortex/rulesets` and `GET /repos/caiocv18/vortex/rules/branches/master`: the ruleset as GitHub applies it.
