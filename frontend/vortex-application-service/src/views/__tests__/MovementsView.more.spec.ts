@@ -257,6 +257,32 @@ describe('MovementsView rows, filters and dialogs', () => {
     expect(activeDialog().textContent).not.toContain('Valor de venda')
   })
 
+  // A gravação deu certo e só a lista falhou: quem não vê o movimento novo o lança de novo
+  it('warns that the page is old when it could not be reloaded after a save, and reloads it on request', async () => {
+    api.createMovimento.mockResolvedValue(okResponse(entrada, 201))
+    await mountView()
+    expect(wrapper!.find('.v-alert').exists()).toBe(false)
+    await fillNewEntry()
+    api.findAllMovimentos.mockRejectedValueOnce(lostAnswer()).mockResolvedValue(pagedResponse([entrada]))
+
+    await click(dialogButton('Criar'))
+    expect(noActiveDialog()).toBe(true)
+    expect(wrapper!.find('.v-alert').text()).toContain('Não foi possível carregar a lista')
+
+    await click(wrapper!.find('.v-alert button').element as HTMLElement)
+    expect(rows()).toHaveLength(1)
+    expect(wrapper!.find('.v-alert').exists()).toBe(false)
+  })
+
+  // O Enter de um campo aciona o botão de envio do formulário, e o jsdom não simula essa parte: a prova dela é o e2e
+  it('has a submit button tied to the form, which lies outside of it', async () => {
+    await mountView()
+    await click(rowButton(0, 0).element as HTMLElement)
+
+    expect(dialogButton('Salvar').type).toBe('submit')
+    expect(dialogButton('Salvar').form).toBe(activeDialog().querySelector('form'))
+  })
+
   it('does not create while the form is invalid', async () => {
     await mountView()
     await click(toolbarButton('Nova Movimentação').element as HTMLElement)
@@ -417,7 +443,7 @@ describe('MovementsView rows, filters and dialogs', () => {
     await click(dialogButton('Criar'))
     expect(dialogAlerts()).toEqual([
       'O servidor não respondeu, e a lista está desatualizada. '
-        + 'A movimentação pode ter sido gravada: recarregue a página e procure por ela antes de tentar de novo.',
+        + 'A movimentação pode ter sido gravada: recarregue a lista e procure por ela antes de tentar de novo.',
     ])
   })
 
@@ -615,6 +641,19 @@ describe('MovementsView rows, filters and dialogs', () => {
     expect(noActiveDialog()).toBe(true)
   })
 
+  // A resposta da primeira exclusão se perdeu, ou outra pessoa excluiu antes
+  it('takes a movement that is already gone as deleted, and reloads the page', async () => {
+    api.deleteMovimento.mockRejectedValue(httpError(404, { message: 'não encontrado', errorCode: 'RESOURCE_NOT_FOUND' }))
+    await mountView()
+    await click(rowButton(0, 1).element as HTMLElement)
+    api.findAllMovimentos.mockResolvedValue(pagedResponse([saida]))
+
+    await click(dialogButton('Excluir'))
+
+    expect(noActiveDialog()).toBe(true)
+    expect(rows()).toHaveLength(1)
+  })
+
   it('keeps the confirmation open and shows why an entry already used is not deleted', async () => {
     api.deleteMovimento.mockRejectedValue(stockRefusal(ALREADY_USED))
     await mountView()
@@ -657,7 +696,7 @@ describe('MovementsView rows, filters and dialogs', () => {
     await click(dialogButton('Excluir'))
     expect(dialogAlerts()).toEqual([
       'O servidor não respondeu, e a lista está desatualizada. '
-        + 'A movimentação pode ter sido excluída: recarregue a página e confira a lista antes de tentar de novo.',
+        + 'A movimentação pode ter sido excluída: recarregue a lista e confira a lista antes de tentar de novo.',
     ])
   })
 

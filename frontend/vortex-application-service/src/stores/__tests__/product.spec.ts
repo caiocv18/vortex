@@ -188,7 +188,7 @@ describe('product store', () => {
     await expect(store.deleteProduct(1)).rejects.toThrow('status code 400')
 
     expect(api.findAllProdutos).toHaveBeenCalledTimes(1)
-    expect(store.error).toBe('Request failed with status code 400')
+    expect(store.error).toBeNull()
     expect(store.loading).toBe(false)
   })
 

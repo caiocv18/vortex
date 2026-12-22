@@ -6,6 +6,7 @@ import { useForm } from 'vee-validate'
 import * as yup from 'yup'
 import type { ProdutoDTO } from '@/api'
 import { gotNoAnswer, noAnswerMessage, refusalMessage } from '@/utils/apiError'
+import StaleListAlert from '@/components/StaleListAlert.vue'
 import {
   ITEMS_PER_PAGE_OPTIONS,
   SEARCH_DEBOUNCE_MS,
@@ -91,6 +92,12 @@ const headers = [
 onMounted(async () => {
   await productTypeStore.fetchProductTypes()
 })
+
+// Sem os tipos a tela também não serve: o nome vira N/A, e o formulário não tem o que escolher
+const reloadFailedLists = () => {
+  if (productStore.error) void productStore.fetchProducts()
+  if (productTypeStore.error) void productTypeStore.fetchProductTypes()
+}
 
 const openDialog = (product?: ProdutoDTO) => {
   saveError.value = ''
@@ -205,6 +212,12 @@ const getProductTypeName = (typeId: number | undefined) => {
 
     <v-row>
       <v-col cols="12">
+        <!-- Fora do card, que corta o que passa dele e não deixaria o aviso acompanhar a rolagem -->
+        <StaleListAlert
+          v-if="productStore.error || productTypeStore.error"
+          :loading="productStore.loading || productTypeStore.loading"
+          @reload="reloadFailedLists"
+        />
         <v-card>
           <v-card-title>
             <v-row class="align-center">
@@ -291,7 +304,7 @@ const getProductTypeName = (typeId: number | undefined) => {
           <span class="text-headline-small">{{ editMode ? 'Editar' : 'Novo' }} Produto</span>
         </v-card-title>
         <v-card-text>
-          <v-form @submit.prevent="onSubmit">
+          <v-form id="product-form" @submit.prevent="onSubmit">
             <v-text-field
               v-model="descricao"
               v-bind="descricaoProps"
@@ -338,11 +351,13 @@ const getProductTypeName = (typeId: number | undefined) => {
         <v-card-actions>
           <v-spacer></v-spacer>
           <v-btn variant="text" :disabled="sending" @click="closeDialog">Cancelar</v-btn>
-          <!-- tabindex: em carregamento o v-btn sai da ordem do Tab mesmo focado, e o foco iria para fora do diálogo -->
+          <!-- type e form: sem um botão de envio, o Enter não manda um formulário de mais de um campo.
+               tabindex: em carregamento o v-btn sai da ordem do Tab mesmo focado, e o foco iria para fora do diálogo -->
           <v-btn
+            type="submit"
+            form="product-form"
             color="primary"
             variant="elevated"
-            @click="onSubmit"
             :loading="sending"
             tabindex="0"
           >

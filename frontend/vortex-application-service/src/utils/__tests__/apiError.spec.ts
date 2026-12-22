@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { AxiosError } from 'axios'
-import { gotNoAnswer, noAnswerMessage, refusalMessage } from '@/utils/apiError'
+import { gotNoAnswer, ignoreAlreadyGone, noAnswerMessage, refusalMessage } from '@/utils/apiError'
 import { httpError } from '@/__tests__/pagedResponses'
 
 const GENERIC = 'Texto genérico da tela'
@@ -30,6 +30,24 @@ describe('refusalMessage', () => {
   })
 })
 
+describe('ignoreAlreadyGone', () => {
+  it('takes what is already gone as deleted', () => {
+    expect(() => ignoreAlreadyGone(httpError(404, { errorCode: 'RESOURCE_NOT_FOUND' }))).not.toThrow()
+  })
+
+  // Só o código diz que o registro não existe. O endereço errado também é 404, da API ou do proxy na frente dela
+  it.each([
+    ['the 404 of the API for an address it does not have', httpError(404, { errorCode: 'NOT_FOUND' })],
+    ['the 404 of a proxy', httpError(404, '<html>')],
+    ['a 404 without a body', httpError(404, undefined)],
+    ['a refusal', httpError(409, { errorCode: 'RESOURCE_IN_USE' })],
+    ['no answer', new AxiosError('Network Error', AxiosError.ERR_NETWORK)],
+    ['an error that is not from axios', new Error('quebrou')],
+  ])('throws again %s', (_, error) => {
+    expect(() => ignoreAlreadyGone(error)).toThrow(error)
+  })
+})
+
 describe('gotNoAnswer', () => {
   it.each([
     ['a timeout', new AxiosError('timeout of 30000ms exceeded', AxiosError.ECONNABORTED), true],
@@ -54,7 +72,7 @@ describe('noAnswerMessage', () => {
   it('warns that the list is old when it could not be reloaded either', () => {
     expect(noAnswerMessage('Pode ter gravado', 'procure', 'Network Error')).toBe(
       'O servidor não respondeu, e a lista está desatualizada. '
-        + 'Pode ter gravado: recarregue a página e procure antes de tentar de novo.',
+        + 'Pode ter gravado: recarregue a lista e procure antes de tentar de novo.',
     )
   })
 })

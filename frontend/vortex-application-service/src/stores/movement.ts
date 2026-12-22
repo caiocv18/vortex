@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { movimentosApi, type FindAllMovimentosTipoEnum, type MovimentoEstoque } from '@/api'
 import type { AxiosError } from 'axios'
+import { ignoreAlreadyGone } from '@/utils/apiError'
 import { DEFAULT_ITEMS_PER_PAGE, toApiPage, toQueryText, toSortParam, type SortItem } from './pagination'
 
 // Página corrente da tela de movimentos, como a tabela a mostra (page começa em 1).
@@ -14,6 +15,7 @@ interface MovementState {
   q: string
   tipo: FindAllMovimentosTipoEnum | undefined
   loading: boolean
+  // Por que a última busca da lista falhou. Falha de gravação não entra aqui: quem gravou a recebe e a mostra no diálogo
   error: string | null
 }
 
@@ -53,7 +55,6 @@ export const useMovementStore = defineStore('movement', {
 
       const request = ++latestFetch
       this.loading = true
-      this.error = null
       try {
         const response = await movimentosApi.findAllMovimentos(
           toQueryText(this.q),
@@ -65,6 +66,7 @@ export const useMovementStore = defineStore('movement', {
         if (request !== latestFetch) return
         this.items = response.data.content
         this.totalItems = response.data.page.totalElements
+        this.error = null
       } catch (error) {
         if (request !== latestFetch) return
         this.error = (error as AxiosError).message
@@ -77,14 +79,10 @@ export const useMovementStore = defineStore('movement', {
     // Depois de criar, a página corrente é recarregada do servidor: um push local quebraria a contagem
     async createMovement(movement: MovimentoEstoque) {
       this.loading = true
-      this.error = null
       try {
         const response = await movimentosApi.createMovimento(movement)
         await this.fetchMovements()
         return response.data
-      } catch (error) {
-        this.error = (error as AxiosError).message
-        throw error
       } finally {
         this.loading = false
       }
@@ -92,14 +90,10 @@ export const useMovementStore = defineStore('movement', {
 
     async updateMovement(id: number, movement: MovimentoEstoque) {
       this.loading = true
-      this.error = null
       try {
         const response = await movimentosApi.updateMovimento(id, movement)
         await this.fetchMovements()
         return response.data
-      } catch (error) {
-        this.error = (error as AxiosError).message
-        throw error
       } finally {
         this.loading = false
       }
@@ -108,16 +102,12 @@ export const useMovementStore = defineStore('movement', {
     // Se a exclusão esvaziou a última página, volta uma página
     async deleteMovement(id: number) {
       this.loading = true
-      this.error = null
       try {
-        await movimentosApi.deleteMovimento(id)
+        await movimentosApi.deleteMovimento(id).catch(ignoreAlreadyGone)
         await this.fetchMovements()
         if (this.items.length === 0 && this.page > 1) {
           await this.fetchMovements({ page: this.page - 1 })
         }
-      } catch (error) {
-        this.error = (error as AxiosError).message
-        throw error
       } finally {
         this.loading = false
       }
