@@ -2,6 +2,7 @@
 import { ref, computed, onBeforeUnmount, watch } from 'vue'
 import { useMovementStore } from '@/stores/movement'
 import { useProductStore } from '@/stores/product'
+import { gotNoAnswer, refusalMessage } from '@/utils/apiError'
 import { useForm } from 'vee-validate'
 import * as yup from 'yup'
 import type { MovimentoEstoque, ProdutoDTO } from '@/api'
@@ -19,6 +20,12 @@ const dialog = ref(false)
 const deleteDialog = ref(false)
 const editMode = ref(false)
 const selectedMovement = ref<MovimentoEstoque | null>(null)
+// Por que a API não salvou ou não excluiu; some quando o diálogo abre de novo ou na nova tentativa
+const saveError = ref('')
+const deleteError = ref('')
+// Gravação ou exclusão no ar, que trava o diálogo até a lista recarregar. O loading da store não serve: digitar na
+// pesquisa também o liga
+const sending = ref(false)
 // search é o que está no campo; searchQuery, o texto que já foi para o servidor (com debounce).
 // A tabela recebe searchQuery: ao mudar, ela volta para a página 1 e emite update:options.
 const search = ref(movementStore.q)
@@ -103,7 +110,9 @@ watch(productSearch, (text) => {
 const schema = yup.object({
   produtoId: yup.number().required('Produto é obrigatório'),
   tipoMovimentacao: yup.string().oneOf(['ENTRADA', 'SAIDA']).required('Tipo de movimentação é obrigatório'),
-  quantidadeMovimentada: yup.number().required('Quantidade é obrigatória').positive('Quantidade deve ser positiva').integer('Quantidade deve ser um número inteiro')
+  // Apagado, o campo numérico vira texto vazio: sem o typeError, o aviso é o do yup, em inglês
+  quantidadeMovimentada: yup.number().typeError('Quantidade é obrigatória')
+    .required('Quantidade é obrigatória').positive('Quantidade deve ser positiva').integer('Quantidade deve ser um número inteiro')
 })
 
 const { handleSubmit, resetForm, defineField, errors } = useForm({
@@ -137,6 +146,7 @@ const headers = [
 ]
 
 const openDialog = async (movement?: MovimentoEstoque) => {
+  saveError.value = ''
   chosenProduct.value = null
   productOptions.value = []
   if (movement) {
@@ -174,10 +184,16 @@ const closeDialog = () => {
 
 const openDeleteDialog = (movement: MovimentoEstoque) => {
   selectedMovement.value = movement
+  deleteError.value = ''
   deleteDialog.value = true
 }
 
 const onSubmit = handleSubmit(async (values) => {
+  // O botão em carregamento só bloqueia o mouse: o Enter repetido chega aqui com a primeira gravação no ar,
+  // e cada POST é um movimento a mais no saldo
+  if (sending.value) return
+  sending.value = true
+  saveError.value = ''
   try {
     if (editMode.value && selectedMovement.value?.id) {
       await movementStore.updateMovement(selectedMovement.value.id, {
@@ -196,17 +212,31 @@ const onSubmit = handleSubmit(async (values) => {
     closeDialog()
   } catch (error) {
     console.error('Erro ao salvar movimento:', error)
+    if (gotNoAnswer(error)) {
+      // Dizer que não salvou levaria a pessoa a gravar de novo o que talvez já esteja no saldo: quem diz é a lista
+      saveError.value = 'O servidor não respondeu. A movimentação pode ter sido gravada: confira a lista antes de tentar de novo.'
+      void movementStore.fetchMovements()
+    } else {
+      saveError.value = refusalMessage(error, 'Não foi possível salvar a movimentação.')
+    }
+  } finally {
+    sending.value = false
   }
 })
 
 const deleteMovement = async () => {
-  if (selectedMovement.value?.id) {
+  if (selectedMovement.value?.id && !sending.value) {
+    sending.value = true
+    deleteError.value = ''
     try {
       await movementStore.deleteMovement(selectedMovement.value.id)
       deleteDialog.value = false
       selectedMovement.value = null
     } catch (error) {
       console.error('Erro ao excluir movimento:', error)
+      deleteError.value = refusalMessage(error, 'Não foi possível concluir a exclusão.')
+    } finally {
+      sending.value = false
     }
   }
 }
@@ -334,8 +364,8 @@ const formatDate = (date: string | undefined) => {
       </v-col>
     </v-row>
 
-    <!-- Dialog de criação/edição -->
-    <v-dialog v-model="dialog" max-width="600px">
+    <!-- Dialog de criação/edição. Com a gravação no ar ele não fecha: a resposta é deste movimento -->
+    <v-dialog v-model="dialog" max-width="600px" :persistent="sending">
       <v-card>
         <v-card-title>
           <span class="text-headline-small">{{ editMode ? 'Editar' : 'Nova' }} Movimentação</span>
@@ -394,15 +424,18 @@ const formatDate = (date: string | undefined) => {
               </div>
             </v-alert>
           </v-form>
+          <v-alert v-if="saveError" type="error" variant="tonal" class="mt-3">
+            {{ saveError }}
+          </v-alert>
         </v-card-text>
         <v-card-actions>
           <v-spacer></v-spacer>
-          <v-btn variant="text" @click="closeDialog">Cancelar</v-btn>
+          <v-btn variant="text" :disabled="sending" @click="closeDialog">Cancelar</v-btn>
           <v-btn
             color="primary"
             variant="elevated"
             @click="onSubmit"
-            :loading="movementStore.loading"
+            :loading="sending"
           >
             {{ editMode ? 'Salvar' : 'Criar' }}
           </v-btn>
@@ -410,24 +443,27 @@ const formatDate = (date: string | undefined) => {
       </v-card>
     </v-dialog>
 
-    <!-- Dialog de confirmação de exclusão -->
-    <v-dialog v-model="deleteDialog" max-width="400px">
+    <!-- Dialog de confirmação de exclusão. Com a requisição no ar ele não fecha: a resposta é deste movimento -->
+    <v-dialog v-model="deleteDialog" max-width="400px" :persistent="sending">
       <v-card>
         <v-card-title class="text-headline-small">Confirmar Exclusão</v-card-title>
         <v-card-text>
           Tem certeza que deseja excluir esta movimentação?
-          <v-alert type="warning" variant="tonal" class="mt-3">
+          <v-alert v-if="deleteError" type="error" variant="tonal" class="mt-3">
+            {{ deleteError }}
+          </v-alert>
+          <v-alert v-else type="warning" variant="tonal" class="mt-3">
             Esta ação não pode ser desfeita e o estoque será ajustado.
           </v-alert>
         </v-card-text>
         <v-card-actions>
           <v-spacer></v-spacer>
-          <v-btn variant="text" @click="deleteDialog = false">Cancelar</v-btn>
+          <v-btn variant="text" :disabled="sending" @click="deleteDialog = false">Cancelar</v-btn>
           <v-btn
             color="error"
             variant="elevated"
             @click="deleteMovement"
-            :loading="movementStore.loading"
+            :loading="sending"
           >
             Excluir
           </v-btn>
