@@ -73,7 +73,7 @@ abstract class EscritaRecusadaCenarios {
     private static final ParameterizedTypeReference<Map<String, Object>> JSON_OBJECT = new ParameterizedTypeReference<>() {
     };
 
-    /** Começo de todo nome e descrição deste teste: isola a massa e serve para apagá-la. */
+    /** Começo de cada nome e descrição deste teste: isola a massa e serve para apagá-la. */
     private final String marca = "Recusa-" + UUID.randomUUID();
 
     @Autowired
@@ -190,7 +190,7 @@ abstract class EscritaRecusadaCenarios {
         assertCampoInvalido("descricao", send(HttpMethod.PUT, "/api/produtos/" + produtoId, produto(naoCabe, tipoId)));
     }
 
-    /** A coluna guarda 2 casas: 0,001 viraria 0,00, e todo movimento desse produto passaria a falhar. */
+    /** A coluna guarda 2 casas: 0,001 viraria 0,00, e cada movimento desse produto passaria a falhar. */
     @ParameterizedTest
     @ValueSource(strings = {"0.001", "10.505", "1e40"})
     void precoQueNaoCabeNaColunaEhRecusado(BigDecimal preco) {
