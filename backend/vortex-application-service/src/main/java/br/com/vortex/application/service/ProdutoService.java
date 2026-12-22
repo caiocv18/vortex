@@ -53,10 +53,7 @@ public class ProdutoService {
         log.debug("Iniciando criação de produto: {}", produtoDTO.getDescricao());
         
         TipoProduto tipoProduto = tipoProdutoRepository.findById(produtoDTO.getTipoProdutoId())
-                .orElseThrow(() -> {
-                    log.warn("Tipo de produto não encontrado: ID {}", produtoDTO.getTipoProdutoId());
-                    return new ResourceNotFoundException("TipoProduto", "id", produtoDTO.getTipoProdutoId());
-                });
+                .orElseThrow(() -> tipoNaoEncontrado(produtoDTO.getTipoProdutoId()));
         
         Produto produto = new Produto();
         produto.setDescricao(produtoDTO.getDescricao());
@@ -65,7 +62,7 @@ public class ProdutoService {
                 produtoDTO.getQuantidadeEmEstoque() : 0);
         produto.setTipoProduto(tipoProduto);
         
-        Produto savedProduto = produtoRepository.save(produto);
+        Produto savedProduto = gravar(produto);
         
         log.info("Produto criado com sucesso - ID: {}, Descrição: {}", 
                 savedProduto.getId(), savedProduto.getDescricao());
@@ -125,7 +122,10 @@ public class ProdutoService {
     }
 
     /**
-     * Atualiza um produto.
+     * Atualiza um produto. Sem a quantidade, o saldo fica como está.
+     *
+     * <p>O produto é lido com trava: o UPDATE grava todas as colunas, e sem ela o saldo lido aqui apagaria o de um
+     * movimento que entrasse no meio.
      *
      * @param id ID do produto
      * @param produtoDTO DTO com os novos dados do produto
@@ -137,25 +137,24 @@ public class ProdutoService {
     public ProdutoDTO atualizar(Long id, ProdutoDTO produtoDTO) {
         log.debug("Iniciando atualização do produto ID: {}", id);
         
-        Produto produto = produtoRepository.findById(id)
+        Produto produto = produtoRepository.buscarParaAtualizar(id)
                 .orElseThrow(() -> {
                     log.warn("Produto não encontrado para atualização: ID {}", id);
                     return new ResourceNotFoundException(PRODUTO, "id", id);
                 });
         
         TipoProduto tipoProduto = tipoProdutoRepository.findById(produtoDTO.getTipoProdutoId())
-                .orElseThrow(() -> {
-                    log.warn("Tipo de produto não encontrado: ID {}", produtoDTO.getTipoProdutoId());
-                    return new ResourceNotFoundException("TipoProduto", "id", produtoDTO.getTipoProdutoId());
-                });
+                .orElseThrow(() -> tipoNaoEncontrado(produtoDTO.getTipoProdutoId()));
         
         String descricaoAnterior = produto.getDescricao();
         produto.setDescricao(produtoDTO.getDescricao());
         produto.setValorFornecedor(produtoDTO.getValorFornecedor());
-        produto.setQuantidadeEmEstoque(produtoDTO.getQuantidadeEmEstoque());
+        if (produtoDTO.getQuantidadeEmEstoque() != null) {
+            produto.setQuantidadeEmEstoque(produtoDTO.getQuantidadeEmEstoque());
+        }
         produto.setTipoProduto(tipoProduto);
         
-        Produto updatedProduto = produtoRepository.save(produto);
+        Produto updatedProduto = gravar(produto);
         
         log.info("Produto atualizado com sucesso - ID: {}, Descrição alterada de '{}' para '{}'", 
                 id, descricaoAnterior, updatedProduto.getDescricao());
@@ -200,6 +199,23 @@ public class ProdutoService {
         }
         
         log.info("Produto excluído com sucesso - ID: {}, Descrição: '{}'", id, descricao);
+    }
+
+    /**
+     * A gravação vai ao banco dentro do método, e não no commit: um tipo apagado depois da leitura esbarra na chave
+     * estrangeira, e só aqui ainda dá para dizer que ele não existe mais.
+     */
+    private Produto gravar(Produto produto) {
+        try {
+            return produtoRepository.saveAndFlush(produto);
+        } catch (DataIntegrityViolationException e) {
+            throw ConstraintViolations.isForeignKey(e) ? tipoNaoEncontrado(produto.getTipoProduto().getId()) : e;
+        }
+    }
+
+    private static ResourceNotFoundException tipoNaoEncontrado(Long id) {
+        log.warn("Tipo de produto não encontrado: ID {}", id);
+        return new ResourceNotFoundException("TipoProduto", "id", id);
     }
 
     private static ResourceInUseException produtoEmUso(Produto produto) {

@@ -44,6 +44,12 @@ Facts that shaped this decision, as of 2026-12-15:
 - There is one API key: rotating it means a restart, and every agent has the same name in the events.
 - On Oracle (`prd`) the table comes from `ddl-auto=update`. No test covers that database.
 
+## Amendment (2026-12-22): a product can be edited without its balance
+
+`PUT /api/produtos/{id}` no longer needs `quantidadeEmEstoque`. Without it, the service keeps the balance of the database, read with the same row lock as the movements, so an edit and a movement at the same moment both count. The lock alone was not enough before, because the balance came from the client.
+
+The product screen stopped sending it. It only showed the balance, and sending it back could erase a replenishment made while the dialog was open. A client that still sends the balance overwrites it, as before.
+
 ## References
 
 - [ADR 0015](0015-read-only-mcp-server-in-the-application-service.md)

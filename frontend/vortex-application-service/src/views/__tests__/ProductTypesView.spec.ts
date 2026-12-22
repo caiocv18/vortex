@@ -6,6 +6,7 @@ import type { AxiosResponse } from 'axios'
 import { tiposProdutoApi, type TipoProdutoDTO } from '@/api'
 import ProductTypesView from '@/views/ProductTypesView.vue'
 import { httpError, okResponse, pendingRequest } from '@/__tests__/pagedResponses'
+import { useProductTypeStore } from '@/stores/productType'
 
 // A tela monta de verdade (store, v-data-table, vee-validate e os diálogos); só o cliente da API
 // é trocado. Tudo vai pelo DOM, como o usuário faz.
@@ -51,7 +52,7 @@ const activeDialog = () => document.body.querySelector<HTMLElement>('.v-overlay-
 const dialogButton = (label: string) =>
   Array.from(activeDialog()!.querySelectorAll<HTMLButtonElement>('button')).find(b => b.textContent?.trim() === label)!
 const dialogInput = () => activeDialog()!.querySelector<HTMLInputElement>('input')!
-const dialogAlert = () => activeDialog()!.querySelector('[role="alert"]')!.textContent!.trim()
+const dialogAlert = () => activeDialog()!.querySelector('.v-alert')!.textContent!.trim()
 const DELETE_RULE =
   'Esta ação não pode ser desfeita. Um tipo com produtos associados não pode ser excluído.'
 
@@ -221,18 +222,111 @@ describe('ProductTypesView', () => {
     expect(api.createTipoProduto).toHaveBeenCalledExactlyOnceWith({ nome: 'Sem id' })
   })
 
-  it('keeps the dialog open and logs when the save fails', async () => {
-    api.createTipoProduto.mockRejectedValue(new Error('Bad Request'))
+  it('keeps the dialog open and shows why a repeated name is not saved', async () => {
+    const reason = "Já existe um tipo de produto com o nome 'Móveis'"
+    api.createTipoProduto.mockRejectedValue(httpError(409, { message: reason }))
     await mountView()
     await wrapper!.findAll('.v-card-title button').find(b => b.text().includes('Novo'))!.trigger('click')
     await flushPromises()
 
-    await typeName('Livros')
+    await typeName('Móveis')
     await click(dialogButton('Criar'))
 
     expect(api.createTipoProduto).toHaveBeenCalledOnce()
     expect(console.error).toHaveBeenCalledWith('Erro ao salvar tipo de produto:', expect.any(Error))
     expect(activeDialog()!.textContent).toContain('Novo Tipo de Produto')
+    expect(dialogAlert()).toBe(reason)
+  })
+
+  it('hides the internal detail of a failed save and forgets it on the next opening', async () => {
+    api.updateTipoProduto.mockRejectedValue(httpError(500, { message: 'Erro interno: coluna senha_hash' }))
+    await mountView()
+    await rowButtons(0)[0]!.trigger('click')
+    await flushPromises()
+    await click(dialogButton('Salvar'))
+    expect(dialogAlert()).toBe('Não foi possível salvar o tipo de produto.')
+
+    await click(dialogButton('Cancelar'))
+    await rowButtons(1)[0]!.trigger('click')
+    await flushPromises()
+    expect(dialogInput().value).toBe('Móveis')
+    expect(activeDialog()!.querySelector('.v-alert')).toBeNull()
+  })
+
+  // Enter repetido no campo manda o formulário duas vezes, e o botão em carregamento só bloqueia o mouse
+  it('sends one save and does not close until its answer arrives', async () => {
+    const request = pendingRequest<ReturnType<typeof okResponse<TipoProdutoDTO>>>()
+    api.updateTipoProduto.mockReturnValue(request.promise)
+    await mountView()
+    await rowButtons(0)[0]!.trigger('click')
+    await flushPromises()
+
+    const form = activeDialog()!.querySelector('form')!
+    form.dispatchEvent(new Event('submit', { cancelable: true }))
+    form.dispatchEvent(new Event('submit', { cancelable: true }))
+    await click(dialogButton('Salvar'))
+    await click(dialogButton('Cancelar'))
+    await pressEscape()
+
+    expect(api.updateTipoProduto).toHaveBeenCalledOnce()
+    expect(activeDialog()!.textContent).toContain('Editar Tipo de Produto')
+
+    request.resolve(okResponse({ id: 1, nome: 'Eletrônicos' }))
+    await flushPromises()
+    expect(activeDialog()).toBeNull()
+  })
+
+  it('clears the refusal while it tries to save again', async () => {
+    const retry = pendingRequest<ReturnType<typeof okResponse<TipoProdutoDTO>>>()
+    api.updateTipoProduto
+      .mockRejectedValueOnce(httpError(409, { message: 'Nome repetido' }))
+      .mockReturnValueOnce(retry.promise)
+    await mountView()
+    await rowButtons(0)[0]!.trigger('click')
+    await flushPromises()
+    await click(dialogButton('Salvar'))
+    expect(dialogAlert()).toBe('Nome repetido')
+
+    await click(dialogButton('Salvar'))
+    expect(activeDialog()!.querySelector('.v-alert')).toBeNull()
+
+    retry.reject(httpError(409, { message: 'Nome repetido' }))
+    await flushPromises()
+    expect(dialogAlert()).toBe('Nome repetido')
+  })
+
+  it('stays usable while only the list is loading', async () => {
+    api.createTipoProduto.mockResolvedValue(okResponse({ id: 9, nome: 'Livros' }, 201))
+    await mountView()
+    useProductTypeStore().loading = true
+    const novo = wrapper!.findAll('.v-card-title button').find(b => b.text().includes('Novo'))!
+
+    await novo.trigger('click')
+    await flushPromises()
+    await click(dialogButton('Cancelar'))
+    expect(activeDialog()).toBeNull()
+
+    await novo.trigger('click')
+    await flushPromises()
+    await typeName('Livros')
+    await click(dialogButton('Criar'))
+    expect(api.createTipoProduto).toHaveBeenCalledOnce()
+  })
+
+  it('takes a name as long as the column and refuses one more character', async () => {
+    api.updateTipoProduto.mockResolvedValue(okResponse({ id: 1, nome: 'x'.repeat(255) }))
+    await mountView()
+    await rowButtons(0)[0]!.trigger('click')
+    await flushPromises()
+
+    await typeName('x'.repeat(256))
+    await click(dialogButton('Salvar'))
+    expect(api.updateTipoProduto).not.toHaveBeenCalled()
+    expect(activeDialog()!.textContent).toContain('Nome deve ter no máximo 255 caracteres')
+
+    await typeName('x'.repeat(255))
+    await click(dialogButton('Salvar'))
+    expect(api.updateTipoProduto).toHaveBeenCalledOnce()
   })
 
   it('closes the form dialog from Cancelar and from Escape', async () => {

@@ -44,7 +44,7 @@ class ProdutoServiceCoverageTest {
         tipoProdutoRepository = mock(TipoProdutoRepository.class);
         movimentoRepository = mock(MovimentoEstoqueRepository.class);
         service = new ProdutoService(produtoRepository, tipoProdutoRepository, movimentoRepository);
-        when(produtoRepository.save(any(Produto.class))).thenAnswer(call -> call.getArgument(0));
+        when(produtoRepository.saveAndFlush(any(Produto.class))).thenAnswer(call -> call.getArgument(0));
     }
 
     @Test
@@ -73,19 +73,19 @@ class ProdutoServiceCoverageTest {
         ResourceNotFoundException erro = assertThrows(ResourceNotFoundException.class, () -> service.criar(dto(3)));
 
         assertEquals("TipoProduto não encontrado com id: '1'", erro.getMessage());
-        verify(produtoRepository, never()).save(any());
+        verify(produtoRepository, never()).saveAndFlush(any());
     }
 
     @Test
     void atualizarComTipoInexistenteFalhaSemGravar() {
-        when(produtoRepository.findById(PRODUTO_ID)).thenReturn(Optional.of(produto()));
+        when(produtoRepository.buscarParaAtualizar(PRODUTO_ID)).thenReturn(Optional.of(produto()));
         when(tipoProdutoRepository.findById(TIPO_ID)).thenReturn(Optional.empty());
 
         ResourceNotFoundException erro = assertThrows(ResourceNotFoundException.class,
                 () -> service.atualizar(PRODUTO_ID, dto(3)));
 
         assertEquals("TipoProduto não encontrado com id: '1'", erro.getMessage());
-        verify(produtoRepository, never()).save(any());
+        verify(produtoRepository, never()).saveAndFlush(any());
     }
 
     @Test

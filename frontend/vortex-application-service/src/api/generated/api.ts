@@ -112,7 +112,7 @@ export interface ProdutoDTO {
      */
     'id'?: number;
     /**
-     * Quantidade em estoque
+     * Quantidade em estoque. Sem ela, a criação começa em 0 e a atualização mantém o saldo
      */
     'quantidadeEmEstoque'?: number;
     /**
@@ -120,7 +120,7 @@ export interface ProdutoDTO {
      */
     'tipoProdutoId': number;
     /**
-     * Valor do fornecedor
+     * Valor do fornecedor, com até 2 casas decimais
      */
     'valorFornecedor': number;
 }

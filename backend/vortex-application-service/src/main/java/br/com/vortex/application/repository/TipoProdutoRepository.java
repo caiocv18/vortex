@@ -27,4 +27,13 @@ public interface TipoProdutoRepository extends JpaRepository<TipoProduto, Long> 
      * @return true se existir, false caso contrário
      */
     boolean existsByNome(String nome);
+
+    /**
+     * Verifica se outro tipo de produto, que não o do ID, já tem o nome informado.
+     *
+     * @param nome Nome do tipo de produto
+     * @param id ID do tipo que está sendo renomeado
+     * @return true se existir, false caso contrário
+     */
+    boolean existsByNomeAndIdNot(String nome, Long id);
 }

@@ -5,7 +5,7 @@ import { useProductTypeStore } from '@/stores/productType'
 import { useForm } from 'vee-validate'
 import * as yup from 'yup'
 import type { ProdutoDTO } from '@/api'
-import { deleteErrorMessage } from '@/utils/apiError'
+import { refusalMessage } from '@/utils/apiError'
 import {
   ITEMS_PER_PAGE_OPTIONS,
   SEARCH_DEBOUNCE_MS,
@@ -17,6 +17,9 @@ const productStore = useProductStore()
 const productTypeStore = useProductTypeStore()
 
 const dialog = ref(false)
+const saveError = ref('')
+// Gravação ou exclusão no ar, que trava o diálogo. O loading da store não serve: a busca da lista também o liga
+const sending = ref(false)
 const deleteDialog = ref(false)
 const deleteError = ref('')
 const editMode = ref(false)
@@ -56,8 +59,12 @@ const loadItems = (options: TableOptions) => {
 
 // Schema de validação
 const schema = yup.object({
-  descricao: yup.string().required('Descrição é obrigatória').min(3, 'Descrição deve ter pelo menos 3 caracteres'),
-  valorFornecedor: yup.number().required('Valor do fornecedor é obrigatório').positive('Valor deve ser positivo'),
+  descricao: yup.string().required('Descrição é obrigatória').min(3, 'Descrição deve ter pelo menos 3 caracteres')
+    .max(255, 'Descrição deve ter no máximo 255 caracteres'),
+  valorFornecedor: yup.number().typeError('Valor do fornecedor é obrigatório')
+    .required('Valor do fornecedor é obrigatório').positive('Valor deve ser positivo')
+    .test('centavos', 'Valor deve ter no máximo 2 casas decimais',
+      (valor) => valor === undefined || Number(valor.toFixed(2)) === valor),
   tipoProdutoId: yup.number().required('Tipo de produto é obrigatório')
 })
 
@@ -86,6 +93,7 @@ onMounted(async () => {
 })
 
 const openDialog = (product?: ProdutoDTO) => {
+  saveError.value = ''
   if (product) {
     editMode.value = true
     selectedProduct.value = product
@@ -113,14 +121,18 @@ const openDeleteDialog = (product: ProdutoDTO) => {
 }
 
 const onSubmit = handleSubmit(async (values) => {
+  // O botão em carregamento só bloqueia o mouse: o Enter repetido chega aqui com a primeira gravação no ar
+  if (sending.value) return
+  sending.value = true
+  saveError.value = ''
   try {
     if (editMode.value && selectedProduct.value?.id) {
+      // Sem o saldo: só os movimentos mexem nele, e o que está na tela pode já ter mudado
       await productStore.updateProduct(selectedProduct.value.id, {
         id: selectedProduct.value.id,
         descricao: values.descricao,
         valorFornecedor: values.valorFornecedor,
-        tipoProdutoId: values.tipoProdutoId,
-        quantidadeEmEstoque: selectedProduct.value.quantidadeEmEstoque
+        tipoProdutoId: values.tipoProdutoId
       })
     } else {
       await productStore.createProduct({
@@ -132,11 +144,15 @@ const onSubmit = handleSubmit(async (values) => {
     closeDialog()
   } catch (error) {
     console.error('Erro ao salvar produto:', error)
+    saveError.value = refusalMessage(error, 'Não foi possível salvar o produto.')
+  } finally {
+    sending.value = false
   }
 })
 
 const deleteProduct = async () => {
-  if (selectedProduct.value?.id && !productStore.loading) {
+  if (selectedProduct.value?.id && !sending.value) {
+    sending.value = true
     deleteError.value = ''
     try {
       await productStore.deleteProduct(selectedProduct.value.id)
@@ -144,7 +160,9 @@ const deleteProduct = async () => {
       selectedProduct.value = null
     } catch (error) {
       console.error('Erro ao excluir produto:', error)
-      deleteError.value = deleteErrorMessage(error)
+      deleteError.value = refusalMessage(error, 'Não foi possível concluir a exclusão.')
+    } finally {
+      sending.value = false
     }
   }
 }
@@ -255,7 +273,7 @@ const getProductTypeName = (typeId: number | undefined) => {
     </v-row>
 
     <!-- Dialog de criação/edição -->
-    <v-dialog v-model="dialog" max-width="600px">
+    <v-dialog v-model="dialog" max-width="600px" :persistent="sending">
       <v-card>
         <v-card-title>
           <span class="text-headline-small">{{ editMode ? 'Editar' : 'Novo' }} Produto</span>
@@ -301,15 +319,18 @@ const getProductTypeName = (typeId: number | undefined) => {
               Estoque atual: {{ selectedProduct?.quantidadeEmEstoque || 0 }} unidades
             </v-alert>
           </v-form>
+          <v-alert v-if="saveError" type="error" variant="tonal" class="mt-3">
+            {{ saveError }}
+          </v-alert>
         </v-card-text>
         <v-card-actions>
           <v-spacer></v-spacer>
-          <v-btn variant="text" @click="closeDialog">Cancelar</v-btn>
+          <v-btn variant="text" :disabled="sending" @click="closeDialog">Cancelar</v-btn>
           <v-btn
             color="primary"
             variant="elevated"
             @click="onSubmit"
-            :loading="productStore.loading"
+            :loading="sending"
           >
             {{ editMode ? 'Salvar' : 'Criar' }}
           </v-btn>
@@ -318,7 +339,7 @@ const getProductTypeName = (typeId: number | undefined) => {
     </v-dialog>
 
     <!-- Dialog de confirmação de exclusão. Com a requisição no ar ele não fecha: a resposta é deste item -->
-    <v-dialog v-model="deleteDialog" max-width="400px" :persistent="productStore.loading">
+    <v-dialog v-model="deleteDialog" max-width="400px" :persistent="sending">
       <v-card>
         <v-card-title class="text-headline-small">Confirmar Exclusão</v-card-title>
         <v-card-text>
@@ -332,12 +353,12 @@ const getProductTypeName = (typeId: number | undefined) => {
         </v-card-text>
         <v-card-actions>
           <v-spacer></v-spacer>
-          <v-btn variant="text" :disabled="productStore.loading" @click="deleteDialog = false">Cancelar</v-btn>
+          <v-btn variant="text" :disabled="sending" @click="deleteDialog = false">Cancelar</v-btn>
           <v-btn
             color="error"
             variant="elevated"
             @click="deleteProduct"
-            :loading="productStore.loading"
+            :loading="sending"
           >
             Excluir
           </v-btn>

@@ -112,6 +112,7 @@ No authorization required
 | Status code | Description | Response headers |
 |-------------|-------------|------------------|
 |**204** | Movimento de estoque excluído com sucesso |  -  |
+|**400** | A exclusão deixaria o estoque do produto negativo |  -  |
 |**404** | Movimento de estoque não encontrado |  -  |
 
 [[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)

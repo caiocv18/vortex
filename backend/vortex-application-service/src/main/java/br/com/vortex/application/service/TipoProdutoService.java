@@ -1,6 +1,7 @@
 package br.com.vortex.application.service;
 
 import br.com.vortex.application.dto.TipoProdutoDTO;
+import br.com.vortex.application.exception.ResourceAlreadyExistsException;
 import br.com.vortex.application.exception.ResourceInUseException;
 import br.com.vortex.application.exception.ResourceNotFoundException;
 import br.com.vortex.application.model.TipoProduto;
@@ -38,15 +39,19 @@ public class TipoProdutoService {
      *
      * @param tipoProdutoDTO DTO com os dados do tipo de produto
      * @return DTO do tipo de produto criado
+     * @throws ResourceAlreadyExistsException se já houver um tipo de produto com o nome
      */
     @Transactional
     public TipoProdutoDTO criar(TipoProdutoDTO tipoProdutoDTO) {
+        String nome = tipoProdutoDTO.getNome();
+        if (tipoProdutoRepository.existsByNome(nome)) {
+            throw nomeRepetido(nome);
+        }
+
         TipoProduto tipoProduto = new TipoProduto();
-        tipoProduto.setNome(tipoProdutoDTO.getNome());
-        
-        TipoProduto savedTipoProduto = tipoProdutoRepository.save(tipoProduto);
-        
-        return mapToDTO(savedTipoProduto);
+        tipoProduto.setNome(nome);
+
+        return mapToDTO(gravar(tipoProduto));
     }
 
     /**
@@ -90,17 +95,40 @@ public class TipoProdutoService {
      * @param tipoProdutoDTO DTO com os novos dados do tipo de produto
      * @return DTO do tipo de produto atualizado
      * @throws ResourceNotFoundException se o tipo de produto não for encontrado
+     * @throws ResourceAlreadyExistsException se outro tipo de produto já tiver o nome
      */
     @Transactional
     public TipoProdutoDTO atualizar(Long id, TipoProdutoDTO tipoProdutoDTO) {
         TipoProduto tipoProduto = tipoProdutoRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException(TIPO_PRODUTO, "id", id));
         
-        tipoProduto.setNome(tipoProdutoDTO.getNome());
-        
-        TipoProduto updatedTipoProduto = tipoProdutoRepository.save(tipoProduto);
-        
-        return mapToDTO(updatedTipoProduto);
+        // A pergunta vem antes do setNome: com o nome já trocado, o Hibernate mandaria o UPDATE antes da consulta
+        String nome = tipoProdutoDTO.getNome();
+        if (tipoProdutoRepository.existsByNomeAndIdNot(nome, id)) {
+            throw nomeRepetido(nome);
+        }
+
+        tipoProduto.setNome(nome);
+
+        return mapToDTO(gravar(tipoProduto));
+    }
+
+    /**
+     * A gravação vai ao banco dentro do método, e não no commit, enquanto ainda dá para dizer o que aconteceu desde a
+     * pergunta: outro tipo gravado com o mesmo nome esbarra no UNIQUE, e um tipo apagado não deixa linha para alterar.
+     */
+    private TipoProduto gravar(TipoProduto tipoProduto) {
+        try {
+            return tipoProdutoRepository.saveAndFlush(tipoProduto);
+        } catch (DataIntegrityViolationException e) {
+            throw ConstraintViolations.isUnique(e) ? nomeRepetido(tipoProduto.getNome()) : e;
+        } catch (OptimisticLockingFailureException _) {
+            throw new ResourceNotFoundException(TIPO_PRODUTO, "id", tipoProduto.getId());
+        }
+    }
+
+    private static ResourceAlreadyExistsException nomeRepetido(String nome) {
+        return new ResourceAlreadyExistsException("Já existe um tipo de produto com o nome '" + nome + "'");
     }
 
     /**

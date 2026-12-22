@@ -197,11 +197,13 @@ class GlobalExceptionHandlerTest {
      * também a uma coluna nula ou a um CHECK, que são defeito nosso.
      */
     @Test
-    void onlyTheServiceExceptionIsConflictAndARawDatabaseViolationStaysAnInternalError() {
+    void onlyTheServiceExceptionsAreConflictsAndARawDatabaseViolationStaysAnInternalError() {
         ExceptionHandlerMethodResolver handlers = new ExceptionHandlerMethodResolver(GlobalExceptionHandler.class);
 
         assertEquals("handleResourceInUseException",
                 handlers.resolveMethod(new ResourceInUseException("em uso")).getName());
+        assertEquals("handleResourceAlreadyExistsException",
+                handlers.resolveMethod(new ResourceAlreadyExistsException("já existe")).getName());
         assertEquals("handleGlobalException",
                 handlers.resolveMethod(new DataIntegrityViolationException("coluna nula")).getName());
     }

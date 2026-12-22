@@ -8,9 +8,9 @@ Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
 **descricao** | **string** | Descrição do produto | [default to undefined]
 **id** | **number** | ID do produto | [optional] [default to undefined]
-**quantidadeEmEstoque** | **number** | Quantidade em estoque | [optional] [default to 0]
+**quantidadeEmEstoque** | **number** | Quantidade em estoque. Sem ela, a criação começa em 0 e a atualização mantém o saldo | [optional] [default to undefined]
 **tipoProdutoId** | **number** | ID do tipo de produto | [default to undefined]
-**valorFornecedor** | **number** | Valor do fornecedor | [default to undefined]
+**valorFornecedor** | **number** | Valor do fornecedor, com até 2 casas decimais | [default to undefined]
 
 ## Example
 

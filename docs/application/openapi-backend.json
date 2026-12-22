@@ -159,6 +159,7 @@
           "descricao": {
             "description": "Descrição do produto",
             "example": "Smartphone Samsung Galaxy S21",
+            "maxLength": 255,
             "minLength": 1,
             "type": "string"
           },
@@ -169,8 +170,7 @@
             "type": "integer"
           },
           "quantidadeEmEstoque": {
-            "default": 0,
-            "description": "Quantidade em estoque",
+            "description": "Quantidade em estoque. Sem ela, a criação começa em 0 e a atualização mantém o saldo",
             "example": 10,
             "format": "int32",
             "minimum": 0,
@@ -183,7 +183,7 @@
             "type": "integer"
           },
           "valorFornecedor": {
-            "description": "Valor do fornecedor",
+            "description": "Valor do fornecedor, com até 2 casas decimais",
             "example": 1500.0,
             "exclusiveMinimum": 0,
             "type": "number"
@@ -237,6 +237,7 @@
           "nome": {
             "description": "Nome do tipo de produto",
             "example": "Eletrônicos",
+            "maxLength": 255,
             "minLength": 1,
             "type": "string"
           }
@@ -409,6 +410,9 @@
         "responses": {
           "204": {
             "description": "Movimento de estoque excluído com sucesso"
+          },
+          "400": {
+            "description": "A exclusão deixaria o estoque do produto negativo"
           },
           "404": {
             "description": "Movimento de estoque não encontrado"
@@ -835,6 +839,9 @@
           },
           "400": {
             "description": "Dados inválidos fornecidos"
+          },
+          "409": {
+            "description": "Já existe um tipo de produto com o nome"
           }
         },
         "summary": "Cria um novo tipo de produto",
@@ -951,6 +958,9 @@
           },
           "404": {
             "description": "Tipo de produto não encontrado"
+          },
+          "409": {
+            "description": "Já existe um tipo de produto com o nome"
           }
         },
         "summary": "Atualiza um tipo de produto",
