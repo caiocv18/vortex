@@ -114,13 +114,16 @@ services:
   airflow-dag-processor:
     <<: *airflow-common
     command: dag-processor
-    mem_limit: ${AIRFLOW_DAG_PROCESSOR_MEM:-384m}
+    mem_limit: ${AIRFLOW_DAG_PROCESSOR_MEM:-512m}
+    # The check starts a whole Airflow CLI: 6 s on a calm machine, 12 to 24 s on a busy one. At `timeout` Docker
+    # kills only the shell around it, so the command has a limit of its own; without it the CLIs live on and
+    # can pile up until mem_limit. A dead service still shows up in about 3.5 minutes
     healthcheck:
-      test: ["CMD-SHELL", 'airflow jobs check --job-type DagProcessorJob --hostname "$${HOSTNAME}"']
-      interval: 30s
-      timeout: 10s
-      retries: 5
-      start_period: 30s
+      test: ["CMD-SHELL", 'timeout -k 2 28 airflow jobs check --job-type DagProcessorJob --hostname "$${HOSTNAME}"']
+      interval: 60s
+      timeout: 30s
+      retries: 3
+      start_period: 120s
     restart: unless-stopped
     depends_on:
       <<: *airflow-common-depends-on
@@ -130,13 +133,14 @@ services:
   airflow-triggerer:
     <<: *airflow-common
     command: triggerer
-    mem_limit: ${AIRFLOW_TRIGGERER_MEM:-256m}
+    mem_limit: ${AIRFLOW_TRIGGERER_MEM:-384m}
+    # Same check and same reasons as in airflow-dag-processor
     healthcheck:
-      test: ["CMD-SHELL", 'airflow jobs check --job-type TriggererJob --hostname "$${HOSTNAME}"']
-      interval: 30s
-      timeout: 10s
-      retries: 5
-      start_period: 30s
+      test: ["CMD-SHELL", 'timeout -k 2 28 airflow jobs check --job-type TriggererJob --hostname "$${HOSTNAME}"']
+      interval: 60s
+      timeout: 30s
+      retries: 3
+      start_period: 120s
     restart: unless-stopped
     depends_on:
       <<: *airflow-common-depends-on

@@ -7,8 +7,8 @@ Apache Airflow 3.4 in Docker for the data module ([ADR 0008](../../docs/adr/0008
 | `airflow-postgres` | Metadata database (Postgres 16, no published port: 5432 belongs to `vortex-auth-db`) | 256 MB |
 | `airflow-apiserver` | UI and REST API on `http://localhost:8090` (8080 belongs to the main backend), 1 worker | 768 MB |
 | `airflow-scheduler` | Scheduler and LocalExecutor, `parallelism` 4; every task runs here | 1536 MB |
-| `airflow-dag-processor` | Parses `dags/` | 384 MB |
-| `airflow-triggerer` | Deferrable tasks | 256 MB |
+| `airflow-dag-processor` | Parses `dags/` | 512 MB |
+| `airflow-triggerer` | Deferrable tasks | 384 MB |
 | `airflow-init` | Migrates the database, hands `logs/`, `data/raw`, `data/warehouse` and `data/artifacts` to `AIRFLOW_UID` and creates the pool `duckdb_writer` (1 slot), then exits | none |
 
 The image (`Dockerfile`, `airflow-local:3.4.1`, 4.4 GB) is `apache/airflow:3.4.1-python3.12`, which already brings the Amazon and Google 23.1.0 providers, plus the Apache Kafka and Apache Beam 6.3.2 providers, installed from the hash-locked `requirements.txt` ([Dependencies](#dependencies)) at the versions of Airflow's 3.4.1 constraints. Five of those constraints break the `apache-beam[gcp]==2.78.0` that `data/pipeline` pins; `constraint-overrides.txt` swaps them for the versions in `data/pipeline/uv.lock` and pins Beam itself, and the build ends in `pip check`. On top of that, the image carries pytest (for `tests/`) and venvs of their own at `/opt/dbt-venv` (dbt-duckdb) and `/opt/soda-venv` (Soda Core 4), installed from the hash-locked `data/dbt/requirements.txt` and `data/soda/requirements.txt` (the `dbt` and `soda` build contexts of the compose file), plus DuckDB's `excel` extension in `/opt/duckdb-extensions`, so no run downloads it.
@@ -112,7 +112,7 @@ The snapshot is idle memory, not a peak under load: each running task adds a pro
 
 ## Settings
 
-Everything tunable lives in `.env` (copied from `.env.example`, git-ignored): `AIRFLOW_UID`, `AIRFLOW__API__WORKERS` (`[api] workers`), `AIRFLOW__CORE__PARALLELISM`, the metadata database password, the JWT secret of the execution API and one memory limit per service.
+Everything tunable lives in `.env` (copied from `.env.example`, git-ignored): `AIRFLOW_UID`, `AIRFLOW__API__WORKERS` (`[api] workers`), `AIRFLOW__CORE__PARALLELISM`, the metadata database password, the JWT secret of the execution API and one memory limit per service. An existing `.env` keeps the limits it was created with: set `AIRFLOW_DAG_PROCESSOR_MEM=512m` and `AIRFLOW_TRIGGERER_MEM=384m` there, as in `.env.example`, because the healthcheck of both runs inside that memory.
 
 ## Dependencies
 

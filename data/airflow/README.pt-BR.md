@@ -7,8 +7,8 @@ Apache Airflow 3.4 em Docker para o módulo de dados ([ADR 0008](../../docs/adr/
 | `airflow-postgres` | Banco de metadados (Postgres 16, sem porta publicada: a 5432 é do `vortex-auth-db`) | 256 MB |
 | `airflow-apiserver` | UI e API REST em `http://localhost:8090` (a 8080 é do backend principal), 1 worker | 768 MB |
 | `airflow-scheduler` | Scheduler e LocalExecutor, `parallelism` 4; toda task roda aqui | 1536 MB |
-| `airflow-dag-processor` | Lê a pasta `dags/` | 384 MB |
-| `airflow-triggerer` | Tasks deferrable | 256 MB |
+| `airflow-dag-processor` | Lê a pasta `dags/` | 512 MB |
+| `airflow-triggerer` | Tasks deferrable | 384 MB |
 | `airflow-init` | Migra o banco, passa `logs/`, `data/raw`, `data/warehouse` e `data/artifacts` para o `AIRFLOW_UID` e cria o pool `duckdb_writer` (1 slot), depois sai | nenhum |
 
 A imagem (`Dockerfile`, `airflow-local:3.4.1`, 4,4 GB) é a `apache/airflow:3.4.1-python3.12`, que já traz os providers Amazon e Google 23.1.0, mais os providers Apache Kafka e Apache Beam 6.3.2, instalados do `requirements.txt` travado por hash ([Dependências](#dependências)) nas versões das constraints 3.4.1 do Airflow. Cinco dessas constraints quebram o `apache-beam[gcp]==2.78.0` que o `data/pipeline` fixa; o `constraint-overrides.txt` as troca pelas versões do `data/pipeline/uv.lock` e fixa o próprio Beam, e o build termina em `pip check`. Além disso, a imagem traz o pytest (para `tests/`) e venvs próprios em `/opt/dbt-venv` (dbt-duckdb) e `/opt/soda-venv` (Soda Core 4), instalados do `data/dbt/requirements.txt` e do `data/soda/requirements.txt` travados por hash (os contextos de build `dbt` e `soda` do compose), mais a extensão `excel` do DuckDB em `/opt/duckdb-extensions`, para nenhum run baixá-la.
@@ -112,7 +112,7 @@ O retrato é de memória ociosa, não de pico sob carga: cada task em execução
 
 ## Ajustes
 
-Tudo o que se ajusta fica no `.env` (copiado do `.env.example`, ignorado pelo git): `AIRFLOW_UID`, `AIRFLOW__API__WORKERS` (`[api] workers`), `AIRFLOW__CORE__PARALLELISM`, a senha do banco de metadados, o segredo JWT da execution API e um limite de memória por serviço.
+Tudo o que se ajusta fica no `.env` (copiado do `.env.example`, ignorado pelo git): `AIRFLOW_UID`, `AIRFLOW__API__WORKERS` (`[api] workers`), `AIRFLOW__CORE__PARALLELISM`, a senha do banco de metadados, o segredo JWT da execution API e um limite de memória por serviço. Um `.env` que já existe mantém os limites com que foi criado: ponha nele `AIRFLOW_DAG_PROCESSOR_MEM=512m` e `AIRFLOW_TRIGGERER_MEM=384m`, como no `.env.example`, porque o healthcheck dos dois roda dentro dessa memória.
 
 ## Dependências
 
