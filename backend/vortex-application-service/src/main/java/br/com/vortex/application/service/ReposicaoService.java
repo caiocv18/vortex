@@ -127,6 +127,9 @@ public class ReposicaoService {
             throw new ReposicaoRecusadaException(
                     "O campo " + campo + " deve ter de 1 a " + maximo + " caracteres; veio com " + limpo.length() + ".");
         }
+        if (limpo.indexOf('\0') >= 0) {
+            throw new ReposicaoRecusadaException("O campo " + campo + " não pode ter o caractere nulo.");
+        }
         return limpo;
     }
 }

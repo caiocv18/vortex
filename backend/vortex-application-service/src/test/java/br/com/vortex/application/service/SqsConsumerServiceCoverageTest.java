@@ -135,6 +135,22 @@ class SqsConsumerServiceCoverageTest {
         assertEquals(TipoMovimentacao.SAIDA, savedMovement().getTipoMovimentacao());
     }
 
+    /** A exceção sobe: a mensagem volta para a fila, e o redrive dela a leva para a DLQ depois das tentativas. */
+    @Test
+    void entradaAboveTheMaximumBalanceGoesBackToTheQueueAndSavesNothing() {
+        Produto produto = produto(Integer.MAX_VALUE - 3);
+        when(produtoRepository.buscarParaAtualizar(1L)).thenReturn(Optional.of(produto));
+        MovimentoEstoqueMessageDTO message = message(TipoMovimentacao.ENTRADA, 4);
+
+        RuntimeException erro = assertThrows(RuntimeException.class, () -> service.processarMovimentoEstoque(message));
+
+        assertEquals("O saldo do produto ID 1 passaria do máximo. Em estoque: 2147483644, a somar: 4, máximo: 2147483647",
+                erro.getCause().getMessage());
+        assertEquals(Integer.MAX_VALUE - 3, produto.getQuantidadeEmEstoque());
+        verify(produtoRepository, never()).save(any());
+        verifyNoInteractions(movimentoRepository, producer);
+    }
+
     @Test
     void saidaWithoutEnoughStockGoesToTheDlqAndSavesNothing() {
         Produto produto = produto(3);

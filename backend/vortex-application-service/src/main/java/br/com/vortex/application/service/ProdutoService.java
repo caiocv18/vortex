@@ -80,7 +80,7 @@ public class ProdutoService {
      */
     @Transactional(readOnly = true)
     public Page<ProdutoDTO> buscar(String q, Pageable pageable) {
-        String trecho = q == null ? "" : q.strip();
+        String trecho = TextoDeBusca.trecho(q);
         Pageable estavel = Paginacao.comDesempatePorId(pageable);
         Page<Produto> produtos = trecho.isEmpty()
                 ? produtoRepository.findAll(estavel)

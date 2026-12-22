@@ -1,5 +1,6 @@
 package br.com.vortex.application.model;
 
+import br.com.vortex.application.exception.SaldoAcimaDoMaximoException;
 import jakarta.persistence.*;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -43,4 +44,13 @@ public class Produto {
     @JoinColumn(name = "tipo_produto_id", nullable = false)
     @NotNull(message = "O tipo de produto é obrigatório")
     private TipoProduto tipoProduto;
+
+    /** Soma ao saldo, ou tira dele se for negativo. A conta é em {@code long}: a do {@code int} daria a volta. */
+    public void somarAoSaldo(long quantidade) {
+        long saldo = quantidadeEmEstoque + quantidade;
+        if (saldo > Integer.MAX_VALUE) {
+            throw new SaldoAcimaDoMaximoException(id, quantidadeEmEstoque, quantidade);
+        }
+        quantidadeEmEstoque = Math.toIntExact(saldo);
+    }
 }

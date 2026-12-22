@@ -59,7 +59,7 @@ No authorization required
 | Status code | Description | Response headers |
 |-------------|-------------|------------------|
 |**201** | Movimento de estoque criado com sucesso |  -  |
-|**400** | Dados inválidos fornecidos ou estoque insuficiente |  -  |
+|**400** | Dados inválidos, estoque insuficiente ou saldo acima do máximo |  -  |
 |**404** | Produto não encontrado |  -  |
 
 [[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
@@ -112,7 +112,7 @@ No authorization required
 | Status code | Description | Response headers |
 |-------------|-------------|------------------|
 |**204** | Movimento de estoque excluído com sucesso |  -  |
-|**400** | A exclusão deixaria o estoque do produto negativo |  -  |
+|**400** | A exclusão deixaria o estoque do produto negativo ou acima do máximo |  -  |
 |**404** | Movimento de estoque não encontrado |  -  |
 
 [[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
@@ -177,7 +177,7 @@ No authorization required
 | Status code | Description | Response headers |
 |-------------|-------------|------------------|
 |**200** | Operação bem-sucedida |  -  |
-|**400** | Tipo de movimentação inválido ou ordenação por propriedade inexistente |  -  |
+|**400** | Tipo de movimentação inválido, ordenação por propriedade inexistente ou q com caractere nulo |  -  |
 
 [[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
 
@@ -285,7 +285,7 @@ No authorization required
 | Status code | Description | Response headers |
 |-------------|-------------|------------------|
 |**200** | Movimento de estoque atualizado com sucesso |  -  |
-|**400** | Dados inválidos fornecidos ou estoque insuficiente |  -  |
+|**400** | Dados inválidos, estoque insuficiente ou saldo acima do máximo |  -  |
 |**404** | Movimento de estoque ou produto não encontrado |  -  |
 
 [[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)

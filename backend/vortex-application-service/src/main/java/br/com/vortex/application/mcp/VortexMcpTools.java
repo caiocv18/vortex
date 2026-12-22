@@ -10,8 +10,10 @@ import br.com.vortex.application.dto.PrevisaoDemandaDTO;
 import br.com.vortex.application.dto.ProdutoPorTipoDTO;
 import br.com.vortex.application.dto.ReposicaoDTO;
 import br.com.vortex.application.dto.SaldoProdutoDTO;
+import br.com.vortex.application.exception.ParametroInvalidoException;
 import br.com.vortex.application.exception.ReposicaoRecusadaException;
 import br.com.vortex.application.exception.ResourceNotFoundException;
+import br.com.vortex.application.exception.SaldoAcimaDoMaximoException;
 import br.com.vortex.application.model.enums.TipoMovimentacao;
 import br.com.vortex.application.service.ConfiguracaoMensageriaService;
 import br.com.vortex.application.service.MovimentoEstoqueService;
@@ -158,13 +160,14 @@ public class VortexMcpTools {
 
     /**
      * O Spring AI manda ao cliente a mensagem da exceção e a da causa raiz, sem passar pelo
-     * {@code GlobalExceptionHandler}. Só a de recurso não encontrado e a de reposição recusada são escritas para
-     * o cliente; das outras vai um id, e o detalhe fica no log.
+     * {@code GlobalExceptionHandler}. Só passam as mensagens escritas para o cliente, as das exceções do primeiro
+     * {@code catch}; das outras vai um id, e o detalhe fica no log.
      */
     private static <T> T executar(String tool, Supplier<T> acao) {
         try {
             return acao.get();
-        } catch (ResourceNotFoundException | ReposicaoRecusadaException e) {
+        } catch (ResourceNotFoundException | ReposicaoRecusadaException | ParametroInvalidoException
+                 | SaldoAcimaDoMaximoException e) {
             throw e;
         } catch (RuntimeException e) {
             String erroId = UUID.randomUUID().toString();

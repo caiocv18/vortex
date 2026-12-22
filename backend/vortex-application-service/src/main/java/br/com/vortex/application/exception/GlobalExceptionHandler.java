@@ -113,6 +113,22 @@ public class GlobalExceptionHandler {
         return new ResponseEntity<>(errorDetails, HttpStatus.BAD_REQUEST);
     }
 
+    /** Passar do máximo do saldo é recusa de negócio, como a falta de estoque: responde 400 com a conta. */
+    @ExceptionHandler(SaldoAcimaDoMaximoException.class)
+    public ResponseEntity<ErrorDetails> handleSaldoAcimaDoMaximo(
+            SaldoAcimaDoMaximoException exception, WebRequest webRequest) {
+
+        return badRequest(exception.getMessage(), "SALDO_ACIMA_DO_MAXIMO", webRequest);
+    }
+
+    /** Parâmetro de consulta que o serviço recusou, com o motivo que ele escreveu. */
+    @ExceptionHandler(ParametroInvalidoException.class)
+    public ResponseEntity<ErrorDetails> handleParametroInvalido(
+            ParametroInvalidoException exception, WebRequest webRequest) {
+
+        return invalidParameter(exception.getMessage(), webRequest);
+    }
+
     /**
      * Manipula exceções de validação de argumentos.
      */
@@ -184,11 +200,15 @@ public class GlobalExceptionHandler {
 
     /** 400 de parâmetro de consulta inválido, com o código que o front trata igual para todos eles. */
     private static ResponseEntity<ErrorDetails> invalidParameter(String message, WebRequest webRequest) {
+        return badRequest(message, "INVALID_PARAMETER", webRequest);
+    }
+
+    private static ResponseEntity<ErrorDetails> badRequest(String message, String errorCode, WebRequest webRequest) {
         ErrorDetails errorDetails = new ErrorDetails(
                 LocalDateTime.now(BusinessTime.ZONE),
                 message,
                 webRequest.getDescription(false),
-                "INVALID_PARAMETER");
+                errorCode);
 
         return new ResponseEntity<>(errorDetails, HttpStatus.BAD_REQUEST);
     }

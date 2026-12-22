@@ -161,6 +161,7 @@
             "example": "Smartphone Samsung Galaxy S21",
             "maxLength": 255,
             "minLength": 1,
+            "pattern": "^[^\\x00]*$",
             "type": "string"
           },
           "id": {
@@ -239,6 +240,7 @@
             "example": "Eletrônicos",
             "maxLength": 255,
             "minLength": 1,
+            "pattern": "^[^\\x00]*$",
             "type": "string"
           }
         },
@@ -346,7 +348,7 @@
             "description": "Operação bem-sucedida"
           },
           "400": {
-            "description": "Tipo de movimentação inválido ou ordenação por propriedade inexistente"
+            "description": "Tipo de movimentação inválido, ordenação por propriedade inexistente ou q com caractere nulo"
           }
         },
         "summary": "Busca os movimentos de estoque, uma página por vez",
@@ -379,7 +381,7 @@
             "description": "Movimento de estoque criado com sucesso"
           },
           "400": {
-            "description": "Dados inválidos fornecidos ou estoque insuficiente"
+            "description": "Dados inválidos, estoque insuficiente ou saldo acima do máximo"
           },
           "404": {
             "description": "Produto não encontrado"
@@ -412,7 +414,7 @@
             "description": "Movimento de estoque excluído com sucesso"
           },
           "400": {
-            "description": "A exclusão deixaria o estoque do produto negativo"
+            "description": "A exclusão deixaria o estoque do produto negativo ou acima do máximo"
           },
           "404": {
             "description": "Movimento de estoque não encontrado"
@@ -495,7 +497,7 @@
             "description": "Movimento de estoque atualizado com sucesso"
           },
           "400": {
-            "description": "Dados inválidos fornecidos ou estoque insuficiente"
+            "description": "Dados inválidos, estoque insuficiente ou saldo acima do máximo"
           },
           "404": {
             "description": "Movimento de estoque ou produto não encontrado"
@@ -572,7 +574,7 @@
             "description": "Operação bem-sucedida"
           },
           "400": {
-            "description": "Ordenação por propriedade inexistente"
+            "description": "Ordenação por propriedade inexistente ou q com caractere nulo"
           }
         },
         "summary": "Busca os produtos, uma página por vez",
