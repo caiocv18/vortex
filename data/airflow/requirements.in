@@ -1,12 +1,12 @@
-# Top-level packages of the Airflow image, on top of apache/airflow:3.4.0-python3.12. Airflow and the Amazon and
+# Top-level packages of the Airflow image, on top of apache/airflow:3.4.1-python3.12. Airflow and the Amazon and
 # Google providers already come with that image: they are here to stay at their versions. requirements.txt is
 # compiled from this file by data/scripts/lock-airflow.sh, with the constraints Airflow publishes for the
 # release below. A package without a version here takes the one that Airflow release was tested with.
-apache-airflow==3.4.0
+apache-airflow==3.4.1
 apache-airflow-providers-amazon
 apache-airflow-providers-apache-kafka
-apache-airflow-providers-apache-beam[google]==6.3.1
-apache-airflow-providers-google==22.8.0
+apache-airflow-providers-apache-beam[google]==6.3.2
+apache-airflow-providers-google==23.1.0
 # The same Beam as data/pipeline: its version is in constraint-overrides.txt
 apache-beam[gcp]
 # The DAG integrity tests of tests/

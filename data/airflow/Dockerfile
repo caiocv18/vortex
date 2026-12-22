@@ -3,7 +3,7 @@
 # and Soda Core (both pin dependencies that conflict with Airflow's, so the DAGs call
 # /opt/dbt-venv/bin/dbt and /opt/soda-venv/bin/soda).
 # Python 3.12 matches data/pipeline (requires-python >=3.12,<3.13).
-FROM apache/airflow:3.4.0-python3.12
+FROM apache/airflow:3.4.1-python3.12
 
 # The base image runs as airflow, and pip must install as that user; stated here so it never drifts to root
 USER airflow
@@ -12,7 +12,7 @@ COPY --chown=airflow:root requirements.txt /tmp/airflow-requirements.txt
 
 # The packages of requirements.in (the providers, Beam, and pytest for the DAG integrity tests in tests/),
 # hash-locked in requirements.txt: data/scripts/lock-airflow.sh resolves them to the versions in Airflow
-# 3.4.0's constraints, except for the ones in constraint-overrides.txt and the few that those constraints do
+# 3.4.1's constraints, except for the ones in constraint-overrides.txt and the few that those constraints do
 # not list (README.md, "Dependencies"). pip checks the hash of every file it downloads, and keeps what the
 # base image already has at the locked version. The first command stops the build when the lock is for
 # another Airflow than the base image, which sets AIRFLOW_VERSION.

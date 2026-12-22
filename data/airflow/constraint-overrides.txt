@@ -1,11 +1,12 @@
-# Pins that replace the ones in Airflow's constraints-3.4.0/constraints-3.12.txt.
-# data/pipeline pins apache-beam[gcp]==2.78.0, and the constraint file was cut for 2.78.0rc1, so the first
-# line is the final release and every other one is a package where the constraint breaks a requirement of
-# apache-beam 2.78.0. The versions are the ones data/pipeline/uv.lock resolves. Move them together with the
+# Pins that replace the ones in Airflow's constraints-3.4.1/constraints-3.12.txt.
+# The first line is the Beam that data/pipeline pins, kept here so that the image and the pipeline never part;
+# the constraint has the same version today. Every other line is a package where the constraint breaks a
+# requirement of apache-beam 2.78.0, at the version data/pipeline/uv.lock resolves. Move them together with the
 # apache-beam pin, then run data/scripts/lock-airflow.sh: the image installs requirements.txt and never reads
 # this file.
 apache-beam==2.78.0
 cachetools==6.2.6
 google-auth-httplib2==0.2.1
+google-cloud-aiplatform==1.165.1
 google-cloud-bigtable==2.47.0
 google-cloud-dataflow-client==0.13.0

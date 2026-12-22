@@ -1,4 +1,4 @@
-# Airflow 3.4 for local development, derived from the official 3.4.0 docker-compose.yaml with the
+# Airflow 3.4 for local development, derived from the official 3.4.1 docker-compose.yaml with the
 # LocalExecutor: no Redis, Celery worker or Flower, so it fits the 6 GB WSL VM next to the light
 # Vortex and Kafka. Usage and measured memory are in README.md.
 #
@@ -13,7 +13,7 @@ x-airflow-common: &airflow-common
     additional_contexts:
       dbt: ../dbt
       soda: ../soda
-  image: airflow-local:3.4.0
+  image: airflow-local:3.4.1
   environment: &airflow-common-env
     AIRFLOW__CORE__EXECUTOR: LocalExecutor
     AIRFLOW__CORE__PARALLELISM: ${AIRFLOW__CORE__PARALLELISM:-4}

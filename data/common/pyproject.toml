@@ -11,8 +11,8 @@ dependencies = [
     # carga.py runs in /opt/dbt-venv: same versions as data/dbt/requirements.txt (tests/test_pins.py)
     "duckdb==1.5.6",
     "requests==2.34.2",
-    # eventos.py runs in Airflow's own Python: the version Airflow 3.4.0's constraints give the image
-    "confluent-kafka==2.16.1",
+    # eventos.py runs in Airflow's own Python: the version Airflow 3.4.1's constraints give the image
+    "confluent-kafka==2.16.2",
 ]
 
 [dependency-groups]
