@@ -1,4 +1,4 @@
-# 1) Build: JDK 27 and the module's Maven Wrapper (Maven 3.10.0). The Kotlin compiler targets Java 25
+# 1) Build: JDK 27 and the module's Maven Wrapper (Maven 3.10.3). The Kotlin compiler targets Java 25
 # bytecode (kotlin.compiler.jvmTarget in pom.xml, ADR 0013); the jar runs on the JRE 27 below.
 # The stage runs on the builder's own platform: the jar is the same for every target
 FROM --platform=$BUILDPLATFORM eclipse-temurin:27-jdk AS build

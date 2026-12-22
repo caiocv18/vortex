@@ -1,7 +1,7 @@
 # Backend principal (Spring Boot 4, Java 27) para as stacks prd de infra/docker.
 # Contexto do build: a raiz do repositório (context: ../.. nos docker-compose*.yml).
 
-# 1) Build: JDK 27 + o Maven Wrapper do módulo (Maven 3.10.0, mesmo do desenvolvimento)
+# 1) Build: JDK 27 + o Maven Wrapper do módulo (Maven 3.10.3, mesmo do desenvolvimento)
 FROM eclipse-temurin:27-jdk AS build
 
 # O wrapper descompacta o Maven com unzip, que esta imagem não traz. Sem ele, o wrapper baixa o
