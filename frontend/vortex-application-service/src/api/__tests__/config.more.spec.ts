@@ -48,15 +48,16 @@ describe('API base URL', () => {
     ).resolves.toBe('http://api.example/api')
   })
 
+  // Os paths do cliente gerado começam depois do /api, então toda base termina nele
   it('uses the page origin behind the Docker port 3000', async () => {
     await expect(baseUrlFor({ url: '', prod: false }, 'http://localhost:3000/products')).resolves.toBe(
-      'http://localhost:3000',
+      'http://localhost:3000/api',
     )
   })
 
   it('uses the page origin in a production build served from a real host', async () => {
     await expect(baseUrlFor({ url: '', prod: true }, 'https://vortex.example/products')).resolves.toBe(
-      'https://vortex.example',
+      'https://vortex.example/api',
     )
   })
 
@@ -65,8 +66,27 @@ describe('API base URL', () => {
     ['the development server', false],
   ])('falls back to the local backend for %s', async (_case, prod) => {
     await expect(baseUrlFor({ url: '', prod }, 'http://localhost:5173/')).resolves.toBe(
-      'http://localhost:8080',
+      'http://localhost:8080/api',
     )
+  })
+
+  // O path e a base vêm de lugares diferentes (contrato e config.ts): só a URL inteira prova que os dois se encaixam
+  it('calls the route the backend publishes', async () => {
+    vi.stubEnv('VITE_API_BASE_URL', '')
+    vi.stubEnv('PROD', false)
+    vi.stubGlobal('location', new URL('http://localhost:5173/'))
+    vi.resetModules()
+    const { produtosApi } = await import('@/api')
+    const { apiClient: client } = await import('@/api/config')
+    const called: string[] = []
+    client.defaults.adapter = async (config) => {
+      called.push(client.getUri(config))
+      return response(config, 204)
+    }
+
+    await produtosApi.deleteProduto(7)
+
+    expect(called).toEqual(['http://localhost:8080/api/produtos/7'])
   })
 })
 
