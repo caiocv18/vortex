@@ -37,17 +37,13 @@ jobs:
       run:
         shell: bash
         working-directory: backend/vortex-authorization-service
-    env:
-      # The Maven distribution from Google's mirror of Maven Central, checked against distributionSha256Sum;
-      # dependencies still come from Maven Central (rationale in sonar.yml)
-      MVNW_REPOURL: https://maven-central.storage-download.googleapis.com/maven2
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       # No Maven cache, and no build cache in the image jobs: every job of a master run can write the
       # Actions cache, so a cache would let code from one job reach the published image. Each publish
-      # starts from Maven Central and the base images only
+      # starts from the Maven mirror (.mvn/maven.config) and the base images only
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
@@ -108,8 +104,6 @@ jobs:
           file: ${{ matrix.dockerfile }}
           platforms: linux/amd64,linux/arm64
           push: false
-          # Only the app's Dockerfile reads it: the Maven distribution from Google's mirror (see package-auth)
-          build-args: MVNW_REPOURL=https://maven-central.storage-download.googleapis.com/maven2
           provenance: false
           sbom: false
 
@@ -196,7 +190,6 @@ jobs:
           file: ${{ matrix.dockerfile }}
           platforms: linux/amd64,linux/arm64
           push: true
-          build-args: MVNW_REPOURL=https://maven-central.storage-download.googleapis.com/maven2
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           annotations: ${{ steps.meta.outputs.annotations }}
