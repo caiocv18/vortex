@@ -190,15 +190,23 @@ abstract class ReposicaoCenarios {
         Long movimentoId = movimentoEstoqueService.criar(entrada, USUARIO).getId();
         movimentoEstoqueService.criar(movimento(TipoMovimentacao.SAIDA, SALDO_INICIAL + 8), USUARIO);
         entrada.setProdutoId(outroProdutoId);
-        String recusa = "Estoque insuficiente para o produto ID " + produtoId + ". Disponível: 2, Solicitado: 10";
+        // A tela mostra este texto: ele fala da entrada, e não do que a edição pediu nem do saldo negativo do meio da conta
+        String recusa = "Esta entrada já foi usada. Quantidade da entrada: 10, em estoque: 2";
 
-        assertThatThrownBy(() -> movimentoEstoqueService.atualizar(movimentoId, entrada))
-                .isInstanceOf(EstoqueInsuficienteException.class).hasMessage(recusa);
+        for (MovimentoEstoqueDTO edicao : List.of(
+                entrada, movimento(TipoMovimentacao.ENTRADA, 7), movimento(TipoMovimentacao.SAIDA, 1))) {
+            assertThatThrownBy(() -> movimentoEstoqueService.atualizar(movimentoId, edicao))
+                    .isInstanceOf(EstoqueInsuficienteException.class).hasMessage(recusa);
+        }
         assertThatThrownBy(() -> movimentoEstoqueService.excluir(movimentoId))
                 .isInstanceOf(EstoqueInsuficienteException.class).hasMessage(recusa);
 
         assertThat(saldo(produtoId)).isEqualTo(2);
         assertThat(saldo(outroProdutoId)).isEqualTo(SALDO_INICIAL);
+
+        // As 8 unidades usadas são o menor valor que a entrada pode ter
+        movimentoEstoqueService.atualizar(movimentoId, movimento(TipoMovimentacao.ENTRADA, 8));
+        assertThat(saldo(produtoId)).isZero();
     }
 
     @ParameterizedTest(name = "outro produto: {0}, quantidade {1}")

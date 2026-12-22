@@ -293,6 +293,8 @@ public class MovimentoEstoqueService {
             produto.setQuantidadeEmEstoque(produto.getQuantidadeEmEstoque() + movimentoEstoqueDTO.getQuantidadeMovimentada());
             movimentoEstoque.setValorVenda(null);
         } else if (movimentoEstoqueDTO.getTipoMovimentacao() == TipoMovimentacao.SAIDA) {
+            // Uma saída só tira mais: se a entrada antiga já não se desfaz, o motivo é ela, e não o saldo negativo que sobrou
+            recusarSaldoNegativo(produtoOriginal, saldoOriginal, movimentoEstoque);
             // Verifica se há estoque suficiente
             if (produto.getQuantidadeEmEstoque() < movimentoEstoqueDTO.getQuantidadeMovimentada()) {
                 throw new EstoqueInsuficienteException(
@@ -363,7 +365,9 @@ public class MovimentoEstoqueService {
     /** Uma entrada que já foi vendida não se desfaz. A exceção desfaz a transação, e o saldo fica como estava. */
     private static void recusarSaldoNegativo(Produto produto, Integer saldoAnterior, MovimentoEstoque desfeito) {
         if (produto.getQuantidadeEmEstoque() < 0) {
-            throw new EstoqueInsuficienteException(produto.getId(), saldoAnterior, desfeito.getQuantidadeMovimentada());
+            throw new EstoqueInsuficienteException(String.format(
+                    "Esta entrada já foi usada. Quantidade da entrada: %d, em estoque: %d",
+                    desfeito.getQuantidadeMovimentada(), saldoAnterior));
         }
     }
 
