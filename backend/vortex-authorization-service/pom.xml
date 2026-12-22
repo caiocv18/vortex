@@ -17,7 +17,7 @@
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <quarkus.platform.artifact-id>quarkus-bom</quarkus.platform.artifact-id>
         <quarkus.platform.group-id>io.quarkus.platform</quarkus.platform.group-id>
-        <quarkus.platform.version>3.40.1.2</quarkus.platform.version>
+        <quarkus.platform.version>3.40.2</quarkus.platform.version>
         <jacoco.version>0.8.16</jacoco.version>
         <!-- Arquivo padrão do quarkus-jacoco; o agente do plugin acrescenta nele (append), e o
              clean-jacoco-data o apaga antes dos testes (o nome está repetido lá) -->
@@ -26,7 +26,7 @@
         <jacoco.line.minimum>1.00</jacoco.line.minimum>
         <jacoco.branch.minimum>1.00</jacoco.branch.minimum>
         <compiler-plugin.version>3.16.0</compiler-plugin.version>
-        <surefire-plugin.version>3.6.1</surefire-plugin.version>
+        <surefire-plugin.version>3.7.0</surefire-plugin.version>
         <!-- Teto de memória do fork de teste; @{argLine} mantém o agente do JaCoCo -->
         <test.jvm.args>-Xmx512m -XX:+UseSerialGC</test.jvm.args>
     </properties>
