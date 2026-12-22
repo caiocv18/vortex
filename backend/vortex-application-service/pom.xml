@@ -32,7 +32,7 @@
 	<properties>
 		<java.version>27</java.version>
 		<springdoc.version>3.2.0</springdoc.version>
-		<spring-cloud-aws.version>4.2.1</spring-cloud-aws.version>
+		<spring-cloud-aws.version>4.2.2</spring-cloud-aws.version>
 		<resilience4j.version>2.4.0</resilience4j.version>
 		<jjwt.version>0.13.0</jjwt.version>
 		<!-- Servidor MCP (ADR 0015). A 2.1 é compilada contra o Boot 4.2 e a 2.0 contra o 4.1: muda junto com o parent -->
@@ -68,7 +68,9 @@
 			</dependency>
 			<!--
 				O spring-ai-model pede a 2.2.38 e fica mais perto da raiz que o springdoc, então o Maven a escolheria.
-				Esta é a versão que o springdoc ${springdoc.version} pede: muda junto com ele.
+				Esta é a versão que o springdoc ${springdoc.version} pede: muda junto com ele. A 3.2.1 passou para o
+				swagger 3.0, que renomeou o artefato para swagger-annotations: subir o springdoc sem tirar este pin e
+				excluir o antigo do spring-ai deixa as mesmas classes em dois jars.
 			-->
 			<dependency>
 				<groupId>io.swagger.core.v3</groupId>
@@ -77,18 +79,18 @@
 			</dependency>
 			<!--
 				Compressores que o kafka-clients 4.4.0 (Boot 4.2.0) traz em versões com CVE HIGH (lz4-java 1.11.2,
-				snappy-java 1.1.10.7); o Boot não tem propriedade para eles. São as versões que o Kafka 4.3.2 fixava,
-				então estes pins ficam até o Kafka corrigir. Ver docs/security/alert-triage.md.
+				snappy-java 1.1.10.7); o Boot não tem propriedade para eles. Estes pins ficam até o Kafka corrigir.
+				Ver docs/security/alert-triage.md.
 			-->
 			<dependency>
 				<groupId>org.xerial.snappy</groupId>
 				<artifactId>snappy-java</artifactId>
-				<version>1.1.10.11</version>
+				<version>1.1.10.12</version>
 			</dependency>
 			<dependency>
 				<groupId>at.yawk.lz4</groupId>
 				<artifactId>lz4-java</artifactId>
-				<version>1.11.4</version>
+				<version>1.15.0</version>
 			</dependency>
 		</dependencies>
 	</dependencyManagement>

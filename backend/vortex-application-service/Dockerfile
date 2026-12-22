@@ -1,4 +1,4 @@
-# 1) Build: JDK 27 and the module's Maven Wrapper (Maven 3.10.0).
+# 1) Build: JDK 27 and the module's Maven Wrapper (Maven 3.10.3).
 # The stage runs on the builder's own platform: the jar is the same for every target, so a
 # multi-platform build compiles once and never runs Maven under emulation
 FROM --platform=$BUILDPLATFORM eclipse-temurin:27-jdk AS build

@@ -226,7 +226,7 @@ Nenhuma chave existente é sobrescrita. Nos modos leve e dev o backend principal
 - ✅ Java 27 pelo SDKMAN: `sdk install java 27.0.1-tem`
 - ✅ Node.js 26 pelo nvm: `nvm install 26`
 
-O launcher carrega o SDKMAN e o nvm sozinho (o `.bashrc` retorna cedo em shell não interativo) e para com uma mensagem clara se faltar algum. O Maven não precisa estar instalado: cada backend tem o seu `./mvnw` (Maven 3.10.0).
+O launcher carrega o SDKMAN e o nvm sozinho (o `.bashrc` retorna cedo em shell não interativo) e para com uma mensagem clara se faltar algum. O Maven não precisa estar instalado: cada backend tem o seu `./mvnw` (Maven 3.10.3).
 
 ## 🛑 Como a parada funciona
 
