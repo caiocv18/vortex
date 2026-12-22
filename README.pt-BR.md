@@ -76,7 +76,7 @@ cd backend/vortex-application-service && ./mvnw spring-boot:run -Dspring-boot.ru
 cd frontend/vortex-application-service && npm ci && npm run dev
 ```
 
-O serviço de autorização assina os tokens com um par de chaves RSA que fica fora do git. O launcher cria o par; para criar à mão, rode uma vez os dois comandos `openssl` do [README do serviço](backend/vortex-authorization-service/README.md#chaves-rsa-do-jwt), antes do primeiro `quarkus:dev`. O perfil `dev` deixa o serviço de aplicação no H2 com cache local, então ele não precisa de Oracle nem de Redis.
+O serviço de autorização assina os tokens com um par de chaves RSA que fica fora do git. O launcher cria o par; para criar à mão, rode uma vez o bloco das chaves do [README do serviço](backend/vortex-authorization-service/README.md#chaves-rsa-do-jwt), de dentro de `backend/vortex-authorization-service`, antes do primeiro `quarkus:dev`. O perfil `dev` deixa o serviço de aplicação no H2 com cache local, então ele não precisa de Oracle nem de Redis.
 
 ## Segurança
 

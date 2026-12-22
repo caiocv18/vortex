@@ -23,10 +23,11 @@ fun interface ValidadorToken {
 
 /**
  * The app's flow (`AuthServiceClient` and `AuthTokenVerifier`): `POST /api/auth/validate-token` on the auth
- * service, which reads the user from its database, so a logout, a deactivated user or a role change applies on
- * the next request. When that call fails (connection, timeout, 4xx or 5xx, unreadable body), the token is
- * checked locally with the auth service's RS256 public key ([VerificadorTokenLocal]); a `valid: false` answer
- * is final and never falls back.
+ * service, which reads the user from its database, so a deactivated user or a role change applies on the next
+ * request. A logout does not: it only revokes the refresh token, and an access token already issued keeps
+ * working until it expires (ADR 0013). When that call fails (connection, timeout, 4xx or 5xx, unreadable body),
+ * the token is checked locally with the auth service's RS256 public key ([VerificadorTokenLocal]); a
+ * `valid: false` answer is final and never falls back.
  *
  * Unlike the app there is no circuit breaker or retry: a refused connection fails at once, and a hung auth
  * service costs at most the timeouts below per request.

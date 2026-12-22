@@ -72,7 +72,7 @@ export ORACLE_APP_USER_PASSWORD="$(openssl rand -hex 24)"
 | Builds | só o que mudou, um por vez, antes de subir qualquer JVM | compilação do próprio Maven e do Vite |
 | Cache AOT | sim (JEP 514/515), treinado na primeira vez | não |
 | Hot reload | não | sim |
-| Memória (medida) | **cerca de 650 MB** no total do Vortex (de 617 MB parado a 664 MB em uso) | não medida ainda (estimativa: 2 a 2,5 GB) |
+| Memória (medida) | **cerca de 650 MB** no total do Vortex (de 617 MB parado a 664 MB em uso) | 1.684 MB sem fila e 1.977 MB com Kafka (novembro de 2026, PR #1; antes do serviço de alertas, que o `-m kafka` também sobe) |
 
 ### Orçamento de memória do modo leve
 

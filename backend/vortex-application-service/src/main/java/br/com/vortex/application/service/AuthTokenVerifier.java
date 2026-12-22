@@ -35,8 +35,8 @@ import java.util.Optional;
  * tokens legítimos e aceitar qualquer HS256 forjado com o segredo padrão.
  *
  * <p>Falha fechada: sem chave configurada (ou com chave ilegível) nenhum token é válido. O que a
- * validação local não enxerga é o estado do servidor (logout e usuário desativado depois da emissão),
- * por isso ela só vale enquanto o serviço de autorização está fora.
+ * validação local não enxerga é o estado do servidor (usuário desativado ou papel trocado depois da
+ * emissão), por isso ela só vale enquanto o serviço de autorização está fora.
  */
 @Component
 @Slf4j

@@ -239,7 +239,7 @@ npm run test:coverage         # Coverage report
   - `application-cloud.properties` - Public demo hardening, no datasource keys (always together with `postgres`, which comes after it)
   - `application-kafka.properties` - Kafka configuration
   - `application-rabbitmq.properties` - RabbitMQ configuration
-- **Profile order**: the last active profile wins a shared key, so `postgres` goes after `dev` (`postgres,dev` silently runs on H2). `PostgresProfilePropertiesTest` fails when `dev` sets a datasource, JPA, `sql.init`, cache or H2 key that `postgres` does not override
+- **Profile order**: the last active profile wins a shared key, so `postgres` goes after `dev` (`postgres,dev` points at H2 with Flyway on, and the boot fails on a circular dependency between `flyway` and `entityManagerFactory`). `PostgresProfilePropertiesTest` fails when `dev` sets a datasource, JPA, `sql.init`, cache or H2 key that `postgres` does not override
 
 ## API Structure
 
@@ -331,7 +331,7 @@ npm run test:coverage         # Coverage report
 
 ### Database Configuration
 - **Development**: H2 in-memory database for rapid iteration
-- **Cloud**: PostgreSQL through the `postgres` profile, in its own database `vortex` on the same instance as the auth service (Flyway never creates the database; create it before the first boot). The EC2 runs `SPRING_PROFILES_ACTIVE=cloud,postgres,sqs` and needs a strong `JWT_SECRET`, a strong `VORTEX_DB_PASSWORD` (no default; a weak one fails the boot), `VORTEX_DB_URL`, `VORTEX_DB_USERNAME`, and `VORTEX_CLOUD_CORS_ORIGINS` only if a browser calls the API from another origin. A non-empty list must also hold the demo's own public `https://` origin: behind the TLS-terminating nginx the backend sees `http` and treats the page's own writes as cross-origin (`server.forward-headers-strategy` is not set yet)
+- **Cloud**: PostgreSQL through the `postgres` profile, in its own database `vortex` on the same instance as the auth service (Flyway never creates the database; create it before the first boot). The EC2 will run `SPRING_PROFILES_ACTIVE=cloud,postgres,sqs` (no service runs there yet) and needs a strong `JWT_SECRET`, a strong `VORTEX_DB_PASSWORD` (no default; a weak one fails the boot), `VORTEX_DB_URL`, `VORTEX_DB_USERNAME`, `VORTEX_SNS_TOPICO_EVENTOS` (no default), and `VORTEX_CLOUD_CORS_ORIGINS` only if a browser calls the API from another origin. A non-empty list must also hold the demo's own public `https://` origin: behind the TLS-terminating nginx the backend sees `http` and treats the page's own writes as cross-origin (`server.forward-headers-strategy` is not set yet)
 - **Production (Docker stack)**: Oracle with persistent storage and advanced features
 - **Migrations**: 
   - Authorization service: Flyway, files in `src/main/resources/db/migration/`

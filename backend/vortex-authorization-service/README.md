@@ -17,8 +17,8 @@ Este serviço oferece autenticação JWT completa, incluindo registro de usuári
 
 ## 🛠 Tecnologias
 
-- **Java 17** - Linguagem principal
-- **Quarkus 3.8.5** - Framework reativo
+- **Java 27** - Linguagem principal
+- **Quarkus 3.40** - Framework reativo
 - **PostgreSQL** - Banco de dados (H2 para testes)
 - **BCrypt** - Criptografia de senhas
 - **JWT** - Autenticação stateless
@@ -29,25 +29,26 @@ Este serviço oferece autenticação JWT completa, incluindo registro de usuári
 ## 🚀 Quick Start
 
 ### Pré-requisitos
-- Java 17+
-- Maven 3.8+
-- PostgreSQL 13+ (opcional, usa H2 por padrão)
+- Java 27 (o `./mvnw` traz o Maven)
+- Docker, para o PostgreSQL local. O H2 só roda nos testes
+- O par de chaves RSA, criado uma vez: [Chaves RSA do JWT](#chaves-rsa-do-jwt)
 
 ### Execução Local
 ```bash
 # Modo desenvolvimento (perfil dev: PostgreSQL local do docker-compose.auth.yml, com a senha local)
-mvn quarkus:dev
+docker compose -f ../../infra/docker/docker-compose.auth.yml up -d auth-db
+./mvnw quarkus:dev
 
 # Build para produção. O perfil prod lê POSTGRES_DB_PASSWORD sem padrão e recusa uma senha fraca
-mvn package
+./mvnw package
 POSTGRES_DB_URL=jdbc:postgresql://<host>:5432/vortex_auth POSTGRES_DB_PASSWORD='<senha forte do banco>' \
   java -jar target/quarkus-app/quarkus-run.jar
 ```
 
 ### Usando o Launcher Principal
 ```bash
-# Do diretório raiz do projeto
-./start-vortex.sh --auth-only
+# Do diretório raiz do projeto. Sobe este serviço junto com o resto do Vortex e cria as chaves RSA
+./start-vortex.sh --modo leve -e dev -m none --no-interaction
 ```
 
 ## 📡 API Endpoints
@@ -75,18 +76,23 @@ Registra novo usuário no sistema.
 **Response (201):**
 ```json
 {
-  "accessToken": "eyJhbGciOiJSUzI1NiJ9...",
-  "refreshToken": "rt_a1b2c3d4...",
-  "tokenType": "Bearer",
-  "expiresIn": 3600,
-  "user": {
-    "id": "550e8400-e29b-41d4-a716-446655440000",
-    "email": "user@example.com",
-    "username": "johndoe",
-    "isActive": true,
-    "isVerified": false,
-    "roles": ["USER"]
-  }
+  "success": true,
+  "message": "Registration successful",
+  "data": {
+    "accessToken": "eyJhbGciOiJSUzI1NiJ9...",
+    "refreshToken": "eyJhbGciOiJSUzI1NiJ9...",
+    "tokenType": "Bearer",
+    "expiresIn": 900,
+    "user": {
+      "id": "550e8400-e29b-41d4-a716-446655440000",
+      "email": "user@example.com",
+      "username": "johndoe",
+      "isActive": true,
+      "isVerified": true,
+      "roles": ["USER"]
+    }
+  },
+  "timestamp": "2026-12-22T09:00:00-03:00"
 }
 ```
 
@@ -101,23 +107,7 @@ Autentica usuário existente.
 }
 ```
 
-**Response (200):**
-```json
-{
-  "accessToken": "eyJhbGciOiJSUzI1NiJ9...",
-  "refreshToken": "rt_a1b2c3d4...",
-  "tokenType": "Bearer",
-  "expiresIn": 3600,
-  "user": {
-    "id": "550e8400-e29b-41d4-a716-446655440000",
-    "email": "user@example.com",
-    "username": "johndoe",
-    "isActive": true,
-    "isVerified": true,
-    "roles": ["USER"]
-  }
-}
-```
+**Response (200):** o mesmo envelope do cadastro (`success`, `message`, `data` e `timestamp`), com `"message": "Login successful"`. O `validate-token` é o único que responde sem o envelope.
 
 #### POST /api/auth/refresh
 Renova access token usando refresh token.
@@ -125,7 +115,7 @@ Renova access token usando refresh token.
 **Request Body:**
 ```json
 {
-  "refreshToken": "rt_a1b2c3d4..."
+  "refreshToken": "eyJhbGciOiJSUzI1NiJ9..."
 }
 ```
 
@@ -135,7 +125,7 @@ Revoga refresh token (logout).
 **Request Body:**
 ```json
 {
-  "refreshToken": "rt_a1b2c3d4..."
+  "refreshToken": "eyJhbGciOiJSUzI1NiJ9..."
 }
 ```
 
@@ -232,8 +222,8 @@ Obrigatório:
 
 ### JWT Configuration
 - **Algorithm**: RS256 (RSA with SHA-256)
-- **Access Token TTL**: 1 hora
-- **Refresh Token TTL**: 7 dias
+- **Access Token TTL**: 15 minutos (`JWT_ACCESS_TOKEN_EXPIRATION`)
+- **Refresh Token TTL**: 7 dias (`JWT_REFRESH_TOKEN_EXPIRATION`; a sessão aberta pelo cadastro ignora a variável e dura sempre 7 dias)
 - **Keys**: RSA 2048-bit (privateKey.pem / publicKey.pem), ver [Chaves RSA do JWT](#chaves-rsa-do-jwt)
 
 ### Chaves RSA do JWT
@@ -249,9 +239,18 @@ openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out src/main/resou
 openssl pkey -in src/main/resources/jwt/privateKey.pem -pubout -out src/main/resources/jwt/publicKey.pem
 ```
 
-O `genpkey` grava a chave privada em PKCS#8 (`BEGIN PRIVATE KEY`), o formato que o SmallRye JWT lê. Trocar o par invalida todos os tokens já emitidos, inclusive os refresh tokens.
+O `genpkey` grava a chave privada em PKCS#8 (`BEGIN PRIVATE KEY`), o formato que o SmallRye JWT lê.
 
-**Checkout antigo.** Até a atualização de novembro de 2026 as chaves ficavam em `src/main/resources/META-INF/resources/`, pasta que o Quarkus serve como arquivo estático: `GET /privateKey.pem` entregava a chave de assinatura. O git não move arquivo ignorado, então num checkout antigo mova os dois `.pem` para `src/main/resources/jwt/` e apague os de `META-INF/resources/`. Sem isso o serviço sobe e o `/q/health` fica verde, porque as chaves só são lidas no primeiro uso, mas todo login e todo cadastro falham com 500.
+**Troca do par.** Se a chave privada vazou, a ordem importa:
+
+1. Pare primeiro o serviço de aplicação e o de alertas, e só depois o de autorização. Os dois primeiros guardam uma cópia da chave pública (`AUTH_JWT_PUBLIC_KEY_LOCATION`), lida uma vez na subida. Com a cópia antiga, sempre que a chamada ao `validate-token` falha (autorização fora do ar, lenta ou com erro, ou circuito aberto no de aplicação), eles aceitam qualquer token assinado com a chave vazada, com os papéis que o token disser.
+2. Com os três parados, revogue os refresh tokens no banco: `UPDATE auth.refresh_tokens SET revoked = true WHERE revoked = false`. A troca do par não os derruba, porque o `POST /api/auth/refresh` só procura o token no banco, sem conferir a assinatura. O `./start-vortex.sh --stop` para também o PostgreSQL; para subir só ele, da raiz: `docker compose -f infra/docker/docker-compose.auth.yml up -d auth-db`.
+3. Gere o par novo e reempacote o serviço de autorização. As chaves vão dentro do jar: reiniciar sem `./mvnw package`, ou sem refazer a imagem, volta com o par antigo. O `start-vortex.sh` e o `quarkus:dev` reempacotam sozinhos, e com as chaves fora do classpath basta trocar os arquivos.
+4. Dê a chave pública nova aos outros dois e suba os três. Para conferir que o jar levou o par novo, este comando, de dentro do módulo, não pode mostrar diferença: `unzip -p target/quarkus-app/app/*.jar jwt/publicKey.pem | diff - src/main/resources/jwt/publicKey.pem`. Um token antigo recusado não prova a troca: ele vence em 15 minutos com qualquer par.
+
+**Checkout antigo.** Até a atualização de novembro de 2026 as chaves ficavam em `src/main/resources/META-INF/resources/`, pasta que o Quarkus serve como arquivo estático: `GET /privateKey.pem` entregava a chave de assinatura. O git não move arquivo ignorado, então num checkout antigo mova os dois `.pem` para `src/main/resources/jwt/` e apague os de `META-INF/resources/`. Sem isso o serviço sobe e o `/q/health` fica verde, porque as chaves só são lidas no primeiro uso, mas todo login e todo cadastro falham com 500. Apague também a pasta `target/` do módulo: o Maven não tira de `target/classes` o que sumiu da origem, e o `GET /privateKey.pem` continuaria respondendo.
+
+Mover o par só serve se ninguém mais alcançava a máquina e se ele nunca esteve no git. Fora disso, trate como vazamento: apague as duas chaves de `META-INF/resources/` e faça a troca do par. Se elas ficarem lá, o `start-vortex.sh` move o par antigo em vez de gerar um novo.
 
 Para usar chaves fora do classpath (montadas num container, por exemplo), sobrescreva os dois caminhos pelas variáveis `SMALLRYE_JWT_SIGN_KEY_LOCATION` e `MP_JWT_VERIFY_PUBLICKEY_LOCATION`, com o prefixo `file:` (`file:/run/secrets/privateKey.pem`).
 
@@ -385,10 +384,11 @@ AUTH_RATE_LIMIT_WINDOW_MINUTES=15
 ```
 
 ### Profiles Disponíveis
-- `dev` - H2 database, logging debug
-- `test` - H2 in-memory, ideal para testes
-- `postgres` - PostgreSQL, produção local
+- `dev` - PostgreSQL local, logging debug
+- `leve` - PostgreSQL local, pool pequeno e e-mail só no log; é o do `java -jar` do launcher
+- `test` - H2 in-memory, só nos testes
 - `prod` - PostgreSQL, configurações de produção
+- `kafka` e `rabbitmq` - somados a um dos outros (`leve,kafka`), ligam o conector dos eventos. O `kafka` já publica; o `rabbitmq`, só com `AUTH_EVENT_ENABLED=true`
 
 ### Messaging Configuration
 Os eventos saem pelo canal `user-events`. No perfil `kafka` (tópico `vortex-user-events`) eles ficam ligados por padrão, por exemplo com `-Dquarkus.profile=leve,kafka`: o pipeline de `data/` junta o `username` desses eventos com o `userId` dos movimentos do app. `AUTH_EVENT_ENABLED=false` desliga. Sem perfil de mensageria eles ficam desligados; no `rabbitmq` (exchange `vortex.user.events`) também, e ligam com `AUTH_EVENT_ENABLED=true`.
@@ -431,15 +431,13 @@ curl http://localhost:8081/q/health
 ```
 
 ### Metrics
-- **Endpoint**: `/q/metrics`
-- **Format**: Prometheus
-- **Includes**: JVM, Database, HTTP, Custom business metrics
+Não há endpoint de métricas nem métrica de negócio. Com `VORTEX_OTEL_ENABLED=true`, as métricas da JVM e do HTTP saem por OTLP ([docs/observability](../../docs/observability/README.pt-BR.md)).
 
 ### Code Coverage (JaCoCo)
 - **Endpoint**: `coverage-reports/auth-registration/index.html`
 - **Formats**: HTML (visual), XML (CI/CD), CSV (data analysis)
 - **Configuração**: Plugin Maven integrado com quality gates
-- **Critérios**: Mínimo 60% cobertura de linhas, 50% branches
+- **Critérios**: 100% de linhas e de branches
 
 ### Logging
 ```yaml
@@ -536,14 +534,6 @@ mvn quarkus:dev
 # Modificações em código são aplicadas automaticamente
 ```
 
-### Database Console (H2)
-```bash
-# Modo dev com H2
-mvn quarkus:dev
-# Acesse: http://localhost:8081/q/dev
-# Database console disponível na interface de desenvolvimento
-```
-
 ## 📋 TODO / Roadmap
 
 ### Próximas Implementações
@@ -584,11 +574,11 @@ mvn quarkus:dev -Dquarkus.http.port=8082
 
 #### Database connection failed
 ```bash
-# Verificar PostgreSQL status
-sudo systemctl status postgresql
+# Verificar o container do PostgreSQL
+docker ps --filter name=vortex-auth-db
 
-# Resetar para H2 (desenvolvimento)
-mvn quarkus:dev -Dquarkus.profile=dev
+# Subir, de dentro deste módulo
+docker compose -f ../../infra/docker/docker-compose.auth.yml up -d auth-db
 ```
 
 #### JWT keys not found

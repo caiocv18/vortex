@@ -1,6 +1,6 @@
 # Vortex Authentication Service
 
-A complete authentication and authorization service for the Vortex inventory management system.
+Authentication and authorization for the Vortex inventory management system.
 
 ## Architecture
 
@@ -8,41 +8,38 @@ The authentication service consists of two main components:
 
 ### Backend (Quarkus) - Port 8081
 - **Location**: `backend/vortex-authorization-service/`
-- **Technology**: Quarkus (Java 17)
-- **Database**: PostgreSQL 17 with `auth` schema
+- **Technology**: Quarkus 3.40 (Java 27)
+- **Database**: PostgreSQL 18 with `auth` schema
 - **Authentication**: JWT (JSON Web Tokens) with refresh tokens
 - **API Documentation**: Available at `http://localhost:8081/q/swagger-ui`
 
-### Frontend (React) - Port 3001  
+### Frontend (React) - Port 3001
 - **Location**: `frontend/vortex-authorization-service/`
-- **Technology**: React 18 with TypeScript, Vite, TailwindCSS
+- **Technology**: React 19 with TypeScript, Vite, TailwindCSS
 - **Pages**: Login, Registration, Password Recovery
 - **State Management**: React Context API
 
 ## Features
 
 ### Authentication Features
-- ✅ User registration with email verification
+- ✅ User registration. The account is marked as verified at sign-up: there is no verification e-mail yet
 - ✅ Login with email/username and password
 - ✅ JWT access tokens (15 minutes) and refresh tokens (7 days)
-- ✅ Password recovery via email
-- ✅ Rate limiting (5 attempts per 15 minutes)
-- ✅ Account lockout protection
+- ✅ Password recovery through an e-mailed link, valid for 1 hour. In the `dev` and `leve` profiles the mailer is a mock, and the e-mail only goes to the service log; `prod` needs `QUARKUS_MAILER_HOST` and `AUTH_FRONTEND_URL`, the base of the link (`http://localhost:3001` by default)
+- ✅ Rate limiting of failed logins (5 per 15 minutes)
 - ✅ Password policy enforcement
 
 ### Security Features
 - ✅ BCrypt password hashing
-- ✅ JWT token blacklisting
-- ✅ Audit logging for all authentication events
+- ✅ Refresh token revocation on logout and on password reset
+- ✅ Audit log of successful logins, sign-ups, logouts and password resets
 - ✅ IP-based rate limiting
 - ✅ CORS configuration
-- ✅ Security headers
+- ✅ Security headers on the sign-in app, when its nginx container or CloudFront serves it. The API and the launcher's static server send none
 
 ### User Management
 - ✅ Role-based access control (ADMIN, USER, MANAGER, VIEWER)
-- ✅ User profile management
-- ✅ Account activation/deactivation
-- ✅ Session management
+- No endpoint manages profiles, activation or sessions. Login, refresh and token validation refuse an account with `is_active = false`, but that flag and the roles change only in the database
 
 ## Database Schema
 
@@ -52,21 +49,22 @@ The service uses a dedicated `auth` schema in PostgreSQL with the following tabl
 - `auth.credentials` - Password hashes
 - `auth.roles` - User roles
 - `auth.user_roles` - User-role associations
-- `auth.refresh_tokens` - Active refresh tokens
+- `auth.refresh_tokens` - Refresh tokens, including the revoked and the expired ones: no code deletes a row
 - `auth.password_reset_tokens` - Password reset tokens
-- `auth.token_blacklist` - Revoked tokens
+- `auth.token_blacklist` - Created by the first migration and unused: no code reads or writes it
 - `auth.audit_logs` - Authentication events
-- `auth.login_attempts` - Rate limiting data
+- `auth.login_attempts` - Login attempts, successful and failed (`success`); the rate limit counts only the failed ones
 
 ## API Endpoints
 
 ### Authentication Endpoints
 - `POST /api/auth/login` - User login
-- `POST /api/auth/register` - User registration  
+- `POST /api/auth/register` - User registration
 - `POST /api/auth/logout` - User logout
 - `POST /api/auth/refresh` - Refresh access token
 - `POST /api/auth/forgot-password` - Request password reset
 - `POST /api/auth/reset-password` - Reset password with token
+- `POST /api/auth/validate-token` - Validate an access token and return the user and the roles. The application and alerting services call it on every request
 
 ### Health & Monitoring
 - `GET /q/health` - Service health check
@@ -80,20 +78,21 @@ No profile seeds users. The service's tests load `src/test/resources/import.sql`
 
 ### Development Setup
 
-1. **Start the authentication services:**
+1. **Start the services** with the launcher, which also serves the sign-in app and the main application:
 ```bash
 # From project root
-./start-vortex.sh -e dev -c backend -m kafka
-
-# Or manually:
-cd backend/vortex-authorization-service
-mvn quarkus:dev
+./start-vortex.sh -e dev -c full -m kafka
 ```
 
-2. **Start the frontend:**
+2. **Or start only this service by hand**, each block from the project root, in its own terminal. The first time, create the RSA key pair: run the key block of [the service's README](../../backend/vortex-authorization-service/README.md#chaves-rsa-do-jwt) from inside `backend/vortex-authorization-service`:
+```bash
+docker compose -f infra/docker/docker-compose.auth.yml up -d auth-db
+cd backend/vortex-authorization-service
+./mvnw quarkus:dev
+```
 ```bash
 cd frontend/vortex-authorization-service
-npm install
+npm ci
 npm run dev
 ```
 
@@ -101,16 +100,22 @@ npm run dev
 - Auth Frontend: http://localhost:3001
 - Auth Backend API: http://localhost:8081
 - API Documentation: http://localhost:8081/q/swagger-ui
-- Main Application: http://localhost:5173
+- Main Application: http://localhost:5173 (only with the launcher)
 
 ### Docker Setup
 
 ```bash
-# Start auth services with Docker (Compose v2)
-docker compose -f infra/docker/docker-compose.auth.yml up -d
+# The image copies target/quarkus-app, so build the service first, with its RSA key pair in place
+(cd backend/vortex-authorization-service && ./mvnw -B package -DskipTests)
+# Mounted by the container: without it, Docker creates the folder as root and the launcher cannot write its logs
+mkdir -p logs
+# External to this compose file; the launcher creates it too
+docker network inspect vortex-simple > /dev/null 2>&1 || docker network create vortex-simple
+docker compose -f infra/docker/docker-compose.auth.yml up -d --build
 
-# Or as part of full stack (prd needs a strong JWT_SECRET, and strong SYS/SYSTEM and
-# vortex_user passwords exported before the Oracle volume is first started)
+# Or the whole system. The launcher runs the auth backend on the host, and only its PostgreSQL in Docker (prd
+# needs a strong JWT_SECRET, and strong SYS/SYSTEM and vortex_user passwords exported before the Oracle volume
+# is first started)
 export JWT_SECRET="$(openssl rand -base64 48)"
 export ORACLE_PASSWORD="$(openssl rand -hex 24)"
 export ORACLE_APP_USER_PASSWORD="$(openssl rand -hex 24)"
@@ -123,19 +128,19 @@ PostgreSQL 18 keeps its data in the `vortex-auth-db-data-pg18` volume. The old `
 
 The main Vue.js application (port 5173) integrates with the auth service through:
 
-1. **Router Guards**: Check for valid tokens before accessing protected routes
+1. **Router Guards**: Require stored tokens before opening a protected route. An expired one is caught by the first API call, whose `401` triggers the refresh or the login page
 2. **Auth Store**: Manages authentication state and token refresh
 3. **Auto-redirect**: Unauthenticated users are redirected to login (port 3001)
-4. **Token Management**: Automatic token refresh and secure storage
+4. **Token Management**: Automatic token refresh. Both tokens stay in `localStorage`, an [accepted risk](../security/alert-triage.md#accepted-risks)
 
 ### Authentication Flow
 
 1. User accesses main application (http://localhost:5173)
-2. Router guard checks for valid authentication
-3. If not authenticated, redirects to auth service (http://localhost:3001)
+2. Router guard looks for stored tokens
+3. If there are none, redirects to auth service (http://localhost:3001)
 4. User logs in via React auth frontend
 5. Auth service redirects back to main app with tokens
-6. Main app stores tokens and continues normal operation
+6. Main app exchanges the refresh token at `POST /api/auth/refresh`, stores that answer and continues normal operation
 
 ## Configuration
 
@@ -143,15 +148,18 @@ The main Vue.js application (port 5173) integrates with the auth service through
 
 #### Backend Configuration
 ```properties
-# Database
-DB_URL=jdbc:postgresql://localhost:5433/vortex_auth
-DB_USER=vortex_auth
-DB_PASSWORD=vortex_auth_password
+# Database: the defaults of the dev and leve profiles. In prod the password has no default, and a weak one stops the boot
+POSTGRES_DB_URL=jdbc:postgresql://localhost:5432/vortex_auth
+POSTGRES_DB_USERNAME=vortex_auth
+POSTGRES_DB_PASSWORD=vortex_auth_password
 
-# JWT
-JWT_SECRET=your-secret-key-here
-AUTH_JWT_ACCESS_TOKEN_EXPIRATION=15m
-AUTH_JWT_REFRESH_TOKEN_EXPIRATION=7d
+# JWT: tokens are signed in RS256, and this service does not use JWT_SECRET. The key pair comes from
+# src/main/resources/jwt/, or from these two
+SMALLRYE_JWT_SIGN_KEY_LOCATION=file:/path/to/privateKey.pem
+MP_JWT_VERIFY_PUBLICKEY_LOCATION=file:/path/to/publicKey.pem
+JWT_ACCESS_TOKEN_EXPIRATION=15m
+# The session that a sign-up opens ignores this one and always lasts 7 days
+JWT_REFRESH_TOKEN_EXPIRATION=7d
 
 # Rate Limiting
 AUTH_RATE_LIMIT_LOGIN_ATTEMPTS=5
@@ -168,19 +176,19 @@ VITE_API_URL=http://localhost:8081
 ### Password Policy
 - Minimum 8 characters
 - At least one uppercase letter
-- At least one lowercase letter  
+- At least one lowercase letter
 - At least one number
 - At least one special character
 
 ### Token Security
 - Access tokens expire in 15 minutes
 - Refresh tokens expire in 7 days
-- Tokens are automatically revoked on logout
-- JWT tokens include user roles and permissions
+- Logout revokes the refresh token; an access token already issued keeps working until it expires
+- Access tokens carry the user's roles, and no permissions; refresh tokens carry no roles
 
 ### Rate Limiting
-- Maximum 5 login attempts per 15-minute window
-- Lockout period of 30 minutes after exceeding limit
+- Maximum 5 failed logins per 15-minute window; successful ones do not count
+- There is no separate lockout: login and the request for a reset link stay refused until fewer than five failures are left in the window. A link already sent still works
 - IP-based and email-based tracking
 
 ## Monitoring & Logging
@@ -188,20 +196,18 @@ VITE_API_URL=http://localhost:8081
 ### Health Checks
 - Backend health: `GET /q/health`
 - Database connectivity check
-- Service dependency validation
 
 ### Audit Logging
-All authentication events are logged with:
-- User ID and email
-- Action performed (login, logout, password change, etc.)
+Successful logins, sign-ups, logouts and password resets are rows of `auth.audit_logs`, with:
+- User ID
+- Action performed
 - IP address and user agent
 - Timestamp and additional context
 
+Failed logins are the rows of `auth.login_attempts` with `success = false`.
+
 ### Metrics
-- Login success/failure rates
-- Active user sessions
-- Password reset requests
-- Rate limiting violations
+There is no business metric. With `VORTEX_OTEL_ENABLED=true`, the service exports its JVM and HTTP server metrics over OTLP ([Observability](../observability/README.md)).
 
 ## Development
 
@@ -216,12 +222,10 @@ All authentication events are logged with:
 
 ```bash
 # Backend tests
-cd backend/vortex-authorization-service
-mvn test
+(cd backend/vortex-authorization-service && ./mvnw test)
 
-# Frontend tests  
-cd frontend/vortex-authorization-service
-npm test
+# Frontend tests
+(cd frontend/vortex-authorization-service && npm ci && npm test)
 ```
 
 ## Troubleshooting
@@ -230,13 +234,12 @@ npm test
 
 1. **Token Expired**: Clear localStorage and login again
 2. **CORS Errors**: Check backend CORS configuration
-3. **Database Connection**: Verify PostgreSQL is running on port 5433
+3. **Database Connection**: Verify PostgreSQL is running on port 5432
 4. **Port Conflicts**: Use `./scripts/check-ports.sh` to verify port availability
 
 ### Logs Location
-- Development: Console output
+- Launcher, in every mode and environment: `logs/auth-backend.log`
 - Docker: `docker logs vortex-auth-service`
-- Production: `/opt/app/logs/`
 
 ## Contributing
 

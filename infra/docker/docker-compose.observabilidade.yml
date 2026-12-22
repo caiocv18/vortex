@@ -66,7 +66,7 @@ services:
     volumes:
       - ../observability/otelcol.yaml:/etc/otelcol-vortex/otelcol.yaml:ro
       - ../observability/otelcol.grafana-cloud.yaml:/etc/otelcol-vortex/otelcol.grafana-cloud.yaml:ro
-    # O memory_limiter do otelcol.yaml recusa dados acima de 200 MiB, antes deste teto
+    # O memory_limiter do otelcol.yaml recusa dados acima de 150 MiB (200 menos 50 de spike), antes deste teto
     mem_limit: 256m
     ports:
       - "127.0.0.1:4317:4317"   # OTLP gRPC
