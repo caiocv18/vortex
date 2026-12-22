@@ -3,6 +3,8 @@ package br.com.vortex.application.factory;
 import br.com.vortex.application.service.KafkaProducerService;
 import br.com.vortex.application.service.MessageBrokerService;
 import br.com.vortex.application.service.RabbitMQProducerService;
+import br.com.vortex.application.service.SnsProducerService;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
@@ -30,6 +32,7 @@ class MessageBrokerFactoryTest {
             "rabbitmq, false, true,  false",
             "none,     true,  true,  true",
             "outro,    false, false, false",
+            "sns,      true,  true,  false",
     })
     void fallsBackToNoOp(String type, boolean kafkaEnabled, boolean rabbitmqEnabled, boolean withBeans) {
         MessageBrokerService service = factory(type, kafkaEnabled, rabbitmqEnabled, withBeans).messageBrokerService();
@@ -48,16 +51,25 @@ class MessageBrokerFactoryTest {
         assertSame(expected, factory.messageBrokerService());
     }
 
+    @Test
+    void snsComOBeanDoBrokerUsaOSns() {
+        MessageBrokerFactory factory = factory("sns", false, false, true);
+
+        assertSame(ReflectionTestUtils.getField(factory, "snsProducerService"), factory.messageBrokerService());
+    }
+
     private static MessageBrokerFactory factory(String type, boolean kafkaEnabled, boolean rabbitmqEnabled,
                                                 boolean withBeans) {
         StaticListableBeanFactory beans = new StaticListableBeanFactory();
         if (withBeans) {
             beans.addBean("kafkaProducerService", mock(KafkaProducerService.class));
             beans.addBean("rabbitMQProducerService", mock(RabbitMQProducerService.class));
+            beans.addBean("snsProducerService", mock(SnsProducerService.class));
         }
         MessageBrokerFactory factory = new MessageBrokerFactory(
                 beans.getBeanProvider(KafkaProducerService.class),
-                beans.getBeanProvider(RabbitMQProducerService.class));
+                beans.getBeanProvider(RabbitMQProducerService.class),
+                beans.getBeanProvider(SnsProducerService.class));
         ReflectionTestUtils.setField(factory, "brokerType", type);
         ReflectionTestUtils.setField(factory, "kafkaEnabled", kafkaEnabled);
         ReflectionTestUtils.setField(factory, "rabbitmqEnabled", rabbitmqEnabled);

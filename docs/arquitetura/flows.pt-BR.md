@@ -56,4 +56,36 @@ sequenceDiagram
 ```
 
 O broker é opcional: sem nenhum disponível, o `MovimentoEstoqueService` grava o movimento e pula os
-eventos. Com RabbitMQ ou SQS, os mesmos eventos passam pela implementação daquele broker.
+eventos. Com RabbitMQ, os mesmos eventos passam por aquele broker; com o perfil `sqs`, vão para um tópico SNS só,
+e cada consumidor os lê da própria fila SQS ([ADR 0018](../adr/0018-events-through-sns-and-sqs-in-the-cloud.md)).
+
+## Uma saída anômala chega ao Turnward
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant B as Broker (perfil kafka)
+    participant A as Serviço de alertas
+    participant D as Banco de alertas
+    participant T as Webhook do Turnward
+
+    B-)A: vortex.movimento.estoque, uma saída
+    A->>D: lê as últimas 30 saídas do produto
+    A->>D: uma transação: o movimento como processado,<br/>o alerta nascido PENDENTE (ou SUPRIMIDA no cooldown)
+    loop a cada 2 s, do pendente mais antigo
+        A->>D: lê os alertas pendentes
+        A->>T: POST /webhooks/alertmanager (Alertmanager v4)
+        alt 2xx, turno novo ou o que já existia
+            A->>D: ENVIADA
+        else 4xx que não seja 408 nem 429
+            A->>D: RECUSADA, nunca reenviado
+        else 5xx, 408, 429, redirecionamento ou sem resposta
+            A->>A: encerra a rodada, o alerta segue PENDENTE
+        end
+    end
+```
+
+O Turnward deriva o turno dos rótulos e do `startsAt`, que saem do alerta gravado, então reenviar depois
+de uma queda ou de uma resposta perdida não abre um segundo turno
+([ADR 0017](../adr/0017-unusual-withdrawals-and-alert-delivery-from-the-database.md)). Sem
+`ALERTING_WEBHOOK_URL`, os alertas só ficam gravados.

@@ -33,12 +33,12 @@ class MovimentoEstoqueListenerTest {
          "lucro":17.50,"tipoProduto":"Papelaria"}
         """.trimIndent()
 
-    private val movimento = Movimento(42, 7, "Caneta", 12, 3)
+    private val movimento = Movimento(42, 7, "Caneta", 12, 3, quantidadeSaida = 9)
 
     @Test
     fun `evento do app vira movimento e cria alerta`() {
         val alerta = AlertaEstoque(42, 7, "Caneta", 3, 10, NivelAlerta.ABAIXO_DO_MINIMO, Instant.EPOCH)
-        every { alertaService.processar(movimento) } returns ResultadoProcessamento.Criado(alerta)
+        every { alertaService.processar(movimento) } returns ResultadoProcessamento.Criado(listOf(alerta))
 
         listener.consumir(eventoDoApp, ack)
 
@@ -88,6 +88,14 @@ class ParaMovimentoTest {
     @Test
     fun `evento completo vira movimento`() {
         assertEquals(Movimento(42, 7, "Caneta", 12, 3), completo.paraMovimento())
+    }
+
+    @Test
+    fun `só a saída leva a quantidade para a regra de saída anômala`() {
+        val saida = completo.copy(tipoMovimentacao = "SAIDA", quantidadeMovimentada = 9)
+        assertEquals(9, saida.paraMovimento()?.quantidadeSaida)
+        assertNull(saida.copy(tipoMovimentacao = "ENTRADA").paraMovimento()?.quantidadeSaida)
+        assertNull(saida.copy(quantidadeMovimentada = null).paraMovimento()?.quantidadeSaida)
     }
 
     @Test

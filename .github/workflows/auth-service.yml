@@ -49,15 +49,11 @@ jobs:
       run:
         shell: bash
         working-directory: backend/vortex-authorization-service
-    env:
-      # The Maven distribution from Google's mirror of Maven Central, checked against distributionSha256Sum;
-      # dependencies still come from Maven Central (rationale in sonar.yml)
-      MVNW_REPOURL: https://maven-central.storage-download.googleapis.com/maven2
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: '27'

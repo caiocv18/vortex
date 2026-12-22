@@ -71,6 +71,14 @@ The authorization service's Dockerfile copies a `target/quarkus-app` built befor
 - The authorization image carries no JWT key pair (`*.pem` stays out of git), so every deployment supplies the keys at runtime.
 - **Correction (2026-11-14, after the first publish):** this record first said that GHCR creates a pushed package as private, so each package would be made public by hand. The first publish from `master` showed otherwise: both packages accepted an anonymous pull right away, with no manual step. GitHub does not let a public package become private again.
 
+## Amendment (2026-12-22): Maven, plugins and dependencies from Google's mirror of Maven Central
+
+Maven Central limits traffic by network origin and answers 429 to the GitHub runners for minutes at a time. From 2026-12-10 to 21, after the wrapper download had already moved to the mirror (#111), it still failed 17 jobs on a dependency, and 9 of the 31 runs of `images.yml`, which has no Maven cache on purpose (Clean builds). Each backend now names Google's mirror in two files of its own: `.mvn/wrapper/maven-wrapper.properties` for the Maven distribution and `.mvn/maven.config` (`maven.repo.central`) for everything else. The workflows and the Dockerfiles no longer carry a setting for it.
+
+- Each publish starts from the mirror and the base images only. There is still no cache.
+- The mirror is not an official Google product, and the checksums come from the same host as the jars, so a publish now trusts that bucket the way it trusted Maven Central. Only the Maven distribution is checked against a hash kept in this repository.
+- Rejected: a Maven cache in `package-auth` (any job of a `master` run could write into a published image) and more retries (the throttle lasts for minutes, and Sonatype announced lower limits over time).
+
 ## References
 
 - `.github/workflows/images.yml`: the six jobs, their permissions and the Trivy pin.

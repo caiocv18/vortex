@@ -56,4 +56,36 @@ sequenceDiagram
 ```
 
 The broker is optional: with none available, `MovimentoEstoqueService` saves the movement and skips the
-events. With RabbitMQ or SQS the same events go through the implementation of that broker.
+events. With RabbitMQ the same events go through that broker; with the `sqs` profile they go to one SNS topic,
+and each consumer reads them from its own SQS queue ([ADR 0018](../adr/0018-events-through-sns-and-sqs-in-the-cloud.md)).
+
+## An unusual withdrawal reaches Turnward
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant B as Broker (Kafka profile)
+    participant A as Alerting service
+    participant D as Alerts database
+    participant T as Turnward webhook
+
+    B-)A: vortex.movimento.estoque, a withdrawal
+    A->>D: reads the product's latest 30 withdrawals
+    A->>D: one transaction: the movement as processed,<br/>the alert born PENDENTE (or SUPRIMIDA in the cooldown)
+    loop every 2 s, oldest pending first
+        A->>D: reads the pending alerts
+        A->>T: POST /webhooks/alertmanager (Alertmanager v4)
+        alt 2xx, a new turn or the one it already had
+            A->>D: ENVIADA
+        else 4xx other than 408 and 429
+            A->>D: RECUSADA, never sent again
+        else 5xx, 408, 429, a redirect or no answer
+            A->>A: stops the round, the alert stays PENDENTE
+        end
+    end
+```
+
+Turnward derives the turn from the labels and `startsAt`, which come from the stored alert, so sending
+it again after a crash or a lost answer opens no second turn
+([ADR 0017](../adr/0017-unusual-withdrawals-and-alert-delivery-from-the-database.md)). Without
+`ALERTING_WEBHOOK_URL` the alerts are only stored.

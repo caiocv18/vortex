@@ -5,6 +5,8 @@ import br.com.vortex.alerting.domain.AlertaEstoqueRepository
 import br.com.vortex.alerting.domain.NivelAlerta
 import br.com.vortex.alerting.domain.RegraEstoqueMinimoRepository
 import br.com.vortex.alerting.evento.MovimentoEstoqueListener
+import br.com.vortex.alerting.evento.MovimentoSqsListener
+import br.com.vortex.alerting.notificacao.NotificadorTurnward
 import br.com.vortex.alerting.seguranca.TokensDeTeste
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -56,8 +58,10 @@ class ApiIntegrationTest
         }
 
         @Test
-        fun `sem kafka o listener não existe`() {
+        fun `sem kafka o listener não existe, sem sqs a fila também não, e sem url o envio ao webhook também não`() {
             assertTrue((context as ApplicationContext).getBeanNamesForType(MovimentoEstoqueListener::class.java).isEmpty())
+            assertTrue((context as ApplicationContext).getBeanNamesForType(NotificadorTurnward::class.java).isEmpty())
+            assertTrue((context as ApplicationContext).getBeanNamesForType(MovimentoSqsListener::class.java).isEmpty())
         }
 
         @Test
@@ -116,6 +120,8 @@ class ApiIntegrationTest
                 jsonPath("$.length()") { value(2) }
                 jsonPath("$[0].movimentoId") { value(2) }
                 jsonPath("$[0].nivel") { value("ESGOTADO") }
+                jsonPath("$[0].notificacao") { value("DESLIGADA") }
+                jsonPath("$[0].quantidadeSaida") { doesNotExist() }
             }
 
             mvc.patch("/api/alertas/${antigo.id}/reconhecimento").andExpect {

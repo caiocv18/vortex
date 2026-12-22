@@ -6,7 +6,7 @@
 flowchart TB
     user([Inventory user<br/>operator, manager or admin])
     analyst([Analyst<br/>reads pseudonymized views])
-    agent[AI agent<br/>MCP client]
+    agent[AI agent, such as Turnward<br/>MCP client, alert webhook]
     vortex[Vortex<br/>inventory control with<br/>sign-in, stock movements,<br/>alerts and reports]
     github[GitHub<br/>Actions, GHCR images,<br/>code scanning]
     aws[AWS<br/>CloudFront SPAs, on-demand<br/>demo instance, SQS, Route 53]
@@ -15,6 +15,7 @@ flowchart TB
 
     user -->|signs in, records movements,<br/>reads stock and reports| vortex
     agent -->|reads stock and reports,<br/>replenishes through MCP| vortex
+    vortex -->|stock alerts and unusual<br/>withdrawals, optional| agent
     vortex -->|sends reset links| mail
     vortex -->|events as NDJSON,<br/>loaded in batches| gcp
     analyst -->|queries views| gcp
