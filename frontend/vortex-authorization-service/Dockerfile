@@ -1,6 +1,6 @@
 # Build stage
 # Node 26: react-router 8 (Node >= 22.22), vite 8, vitest 5 e jsdom 31 não aceitam mais o Node 18
-FROM node:26.13.0-alpine AS build
+FROM node:26.14.0-alpine AS build
 
 WORKDIR /app
 

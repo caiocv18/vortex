@@ -5,7 +5,7 @@ Este documento descreve como configurar e executar a aplicação com Oracle Data
 ## Pré-requisitos
 
 - Docker Engine com o plugin Docker Compose v2 (`docker compose`)
-- Nenhum login em registry: a imagem é a `gvenzl/oracle-free:23.26.3-slim-faststart`, do Docker Hub
+- Nenhum login em registry: a imagem é a `gvenzl/oracle-free:23.26.4-slim-faststart`, do Docker Hub
 - Cerca de 3 GB de RAM livres. O compose usa `mem_limit: 3g`: o Oracle Database Free limita a 2 GB só a SGA e a PGA, e o container também conta a memória privada dos processos de fundo, das sessões e do listener. Medido em 07/11/2026 com o `23.26.3-slim-faststart` e o limite de 3g: `sga_target` 1536M e `pga_aggregate_target` 512M; memória que não dá para devolver (anônima mais a SGA em memória compartilhada) de 1,3 GiB ocioso e 1,5 GiB com 20 sessões dedicadas (o máximo do pool do perfil `prd`), 63 a 104 processos e nenhum OOM. Só a SGA inteira (1,5 GiB) mais a memória anônima medida com as 20 sessões (0,7 GiB) já passam dos 2 GB, então o antigo `mem_limit: 2g` não tinha folga. O resto do limite é cache de disco dos datafiles, que o kernel devolve sob pressão; por isso o `docker stats` do `vortex-db` mostra 2,2 a 2,6 GiB mesmo ocioso
 - `JWT_SECRET` forte exportado (o backend no perfil `prd` recusa o padrão): `export JWT_SECRET="$(openssl rand -base64 48)"`
 - `ORACLE_PASSWORD` (SYS e SYSTEM) e `ORACLE_APP_USER_PASSWORD` (`vortex_user`) fortes, exportadas antes da primeira subida do volume: os compose não têm padrão para nenhuma das duas, e o launcher e o `start-oracle.sh` recusam senha fraca com a regra do backend no perfil `prd`. `export ORACLE_PASSWORD="$(openssl rand -hex 24)" ORACLE_APP_USER_PASSWORD="$(openssl rand -hex 24)"`. Hexadecimal porque a barra do Base64 quebraria o `usuário/senha@serviço` do `sqlplus`
@@ -24,7 +24,7 @@ O profile `prd` foi configurado com:
 
 | Item | Valor |
 |------|-------|
-| Imagem | `gvenzl/oracle-free:23.26.3-slim-faststart` |
+| Imagem | `gvenzl/oracle-free:23.26.4-slim-faststart` |
 | Banco | Oracle Database Free 23ai, já criado na imagem (faststart) |
 | PDB / serviço | `FREEPDB1` (no lugar do antigo `ORCLPDB1`) |
 | Senha de SYS e SYSTEM | `ORACLE_PASSWORD`, obrigatória e sem padrão |

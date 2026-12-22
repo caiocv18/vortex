@@ -39,7 +39,7 @@ O RabbitMQ é executado via Docker Compose:
 # infra/docker/docker-compose.rabbitmq.yml
 services:
   rabbitmq:
-    image: rabbitmq:4.4.0-management-alpine
+    image: rabbitmq:4.4.1-management-alpine
     container_name: vortex-rabbitmq
     ports:
       - "5672:5672"     # AMQP port

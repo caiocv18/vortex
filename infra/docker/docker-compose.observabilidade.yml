@@ -19,7 +19,7 @@ name: observabilidade
 
 services:
   otel-lgtm:
-    image: grafana/otel-lgtm:0.41.0
+    image: grafana/otel-lgtm:0.43.0
     # Sem "vortex" no nome de propósito: o start-vortex.sh para e remove todo container cujo nome contém
     # "vortex" antes de subir (e no --stop), e o otel-lgtm tem de sobreviver às reinicializações do Vortex.
     container_name: otel-lgtm
@@ -55,7 +55,7 @@ services:
   # nenhum serviço muda de configuração. Config em infra/observability/otelcol.yaml; o Grafana Cloud entra
   # por cima com docker-compose.observabilidade.grafana-cloud.yml (docs/observability/README.md).
   otelcol:
-    image: otel/opentelemetry-collector-contrib:0.166.0
+    image: otel/opentelemetry-collector-contrib:0.167.0
     # Sem "vortex" no nome, pelo mesmo motivo do otel-lgtm
     container_name: otelcol
     restart: "no"
