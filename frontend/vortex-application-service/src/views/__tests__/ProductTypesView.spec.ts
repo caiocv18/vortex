@@ -5,7 +5,7 @@ import { createVuetify } from 'vuetify'
 import type { AxiosResponse } from 'axios'
 import { tiposProdutoApi, type TipoProdutoDTO } from '@/api'
 import ProductTypesView from '@/views/ProductTypesView.vue'
-import { okResponse } from '@/__tests__/pagedResponses'
+import { httpError, okResponse, pendingRequest } from '@/__tests__/pagedResponses'
 
 // A tela monta de verdade (store, v-data-table, vee-validate e os diálogos); só o cliente da API
 // é trocado. Tudo vai pelo DOM, como o usuário faz.
@@ -51,6 +51,9 @@ const activeDialog = () => document.body.querySelector<HTMLElement>('.v-overlay-
 const dialogButton = (label: string) =>
   Array.from(activeDialog()!.querySelectorAll<HTMLButtonElement>('button')).find(b => b.textContent?.trim() === label)!
 const dialogInput = () => activeDialog()!.querySelector<HTMLInputElement>('input')!
+const dialogAlert = () => activeDialog()!.querySelector('[role="alert"]')!.textContent!.trim()
+const DELETE_RULE =
+  'Esta ação não pode ser desfeita. Um tipo com produtos associados não pode ser excluído.'
 
 // O vee-validate valida com um debounce de 5 ms (setTimeout): o relógio falso anda esse tempo
 async function settle() {
@@ -281,17 +284,78 @@ describe('ProductTypesView', () => {
     expect(activeDialog()).toBeNull()
   })
 
-  it('keeps the confirmation open and logs when the delete fails', async () => {
-    api.deleteTipoProduto.mockRejectedValue(new Error('In use'))
+  it('keeps the confirmation open and shows why a type with products is not deleted', async () => {
+    const reason = 'Não é possível excluir um tipo de produto que possui produtos associados'
+    api.deleteTipoProduto.mockRejectedValue(httpError(409, { message: reason }))
     await mountView()
 
     await rowButtons(0)[1]!.trigger('click')
     await flushPromises()
+    expect(dialogAlert()).toBe(DELETE_RULE)
+
     await click(dialogButton('Excluir'))
 
     expect(console.error).toHaveBeenCalledWith('Erro ao excluir tipo de produto:', expect.any(Error))
     expect(rows()).toHaveLength(2)
     expect(activeDialog()!.textContent).toContain('Confirmar Exclusão')
+    expect(dialogAlert()).toBe(reason)
+  })
+
+  it('hides the internal detail of an unexpected failure and forgets it on the next confirmation', async () => {
+    api.deleteTipoProduto.mockRejectedValue(httpError(500, { message: 'Erro interno: coluna senha_hash' }))
+    await mountView()
+
+    await rowButtons(0)[1]!.trigger('click')
+    await flushPromises()
+    await click(dialogButton('Excluir'))
+    expect(dialogAlert()).toBe('Não foi possível concluir a exclusão.')
+
+    await click(dialogButton('Cancelar'))
+    await rowButtons(1)[1]!.trigger('click')
+    await flushPromises()
+    expect(activeDialog()!.textContent).toContain('"Móveis"')
+    expect(dialogAlert()).toBe(DELETE_RULE)
+  })
+
+  // O botão em carregamento só bloqueia o mouse: o Enter repetido chega ao clique, como o click() daqui
+  it('sends one delete and does not close until its answer arrives', async () => {
+    const request = pendingRequest<ReturnType<typeof okResponse<void>>>()
+    api.deleteTipoProduto.mockReturnValue(request.promise)
+    await mountView()
+    await rowButtons(0)[1]!.trigger('click')
+    await flushPromises()
+
+    await click(dialogButton('Excluir'))
+    await click(dialogButton('Excluir'))
+    await click(dialogButton('Cancelar'))
+    await pressEscape()
+
+    expect(api.deleteTipoProduto).toHaveBeenCalledExactlyOnceWith(1)
+    expect(activeDialog()!.textContent).toContain('"Eletrônicos"')
+
+    request.resolve(okResponse(undefined, 204))
+    await flushPromises()
+    expect(activeDialog()).toBeNull()
+    expect(rows()).toHaveLength(1)
+  })
+
+  it('clears the refusal while it tries again', async () => {
+    const retry = pendingRequest<ReturnType<typeof okResponse<void>>>()
+    api.deleteTipoProduto
+      .mockRejectedValueOnce(httpError(409, { message: 'Tipo em uso' }))
+      .mockReturnValueOnce(retry.promise)
+    await mountView()
+    await rowButtons(0)[1]!.trigger('click')
+    await flushPromises()
+    await click(dialogButton('Excluir'))
+    expect(dialogAlert()).toBe('Tipo em uso')
+
+    await click(dialogButton('Excluir'))
+    expect(dialogAlert()).toBe(DELETE_RULE)
+
+    retry.reject(httpError(409, { message: 'Tipo em uso' }))
+    await flushPromises()
+    expect(dialogAlert()).toBe('Tipo em uso')
   })
 
   it('does not call the API when the type to delete has no id', async () => {

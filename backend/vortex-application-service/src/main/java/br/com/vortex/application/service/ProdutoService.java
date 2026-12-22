@@ -2,6 +2,7 @@ package br.com.vortex.application.service;
 
 import br.com.vortex.application.dto.ProdutoDTO;
 import br.com.vortex.application.dto.SaldoProdutoDTO;
+import br.com.vortex.application.exception.ResourceInUseException;
 import br.com.vortex.application.exception.ResourceNotFoundException;
 import br.com.vortex.application.model.Produto;
 import br.com.vortex.application.model.TipoProduto;
@@ -12,6 +13,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -164,9 +166,13 @@ public class ProdutoService {
     /**
      * Exclui um produto.
      *
+     * <p>O DELETE vai ao banco dentro do método, e não no commit, enquanto ainda dá para dizer o que aconteceu desde a
+     * pergunta: um movimento gravado nesse meio esbarra na chave estrangeira, e o produto está em uso; outra exclusão
+     * não deixa linha para apagar, e ele não existe mais.
+     *
      * @param id ID do produto
      * @throws ResourceNotFoundException se o produto não for encontrado
-     * @throws DataIntegrityViolationException se houver movimentos de estoque associados ao produto
+     * @throws ResourceInUseException se houver movimentos de estoque associados ao produto
      */
     @Transactional
     @CacheEvict(value = {"produtos", "produto-types"}, key = "#id")
@@ -180,15 +186,26 @@ public class ProdutoService {
                 });
         
         if (movimentoEstoqueRepository.existsByProduto(produto)) {
-            log.warn("Tentativa de exclusão de produto com movimentos de estoque - ID: {}, Descrição: {}", 
-                    id, produto.getDescricao());
-            throw new DataIntegrityViolationException("Não é possível excluir um produto que possui movimentos de estoque associados");
+            throw produtoEmUso(produto);
         }
         
         String descricao = produto.getDescricao();
-        produtoRepository.delete(produto);
+        try {
+            produtoRepository.delete(produto);
+            produtoRepository.flush();
+        } catch (DataIntegrityViolationException _) {
+            throw produtoEmUso(produto);
+        } catch (OptimisticLockingFailureException _) {
+            throw new ResourceNotFoundException(PRODUTO, "id", id);
+        }
         
         log.info("Produto excluído com sucesso - ID: {}, Descrição: '{}'", id, descricao);
+    }
+
+    private static ResourceInUseException produtoEmUso(Produto produto) {
+        log.warn("Tentativa de exclusão de produto com movimentos de estoque - ID: {}, Descrição: {}",
+                produto.getId(), produto.getDescricao());
+        return new ResourceInUseException("Não é possível excluir um produto que possui movimentos de estoque associados");
     }
 
     /**

@@ -5,6 +5,7 @@ import { useProductTypeStore } from '@/stores/productType'
 import { useForm } from 'vee-validate'
 import * as yup from 'yup'
 import type { ProdutoDTO } from '@/api'
+import { deleteErrorMessage } from '@/utils/apiError'
 import {
   ITEMS_PER_PAGE_OPTIONS,
   SEARCH_DEBOUNCE_MS,
@@ -17,6 +18,7 @@ const productTypeStore = useProductTypeStore()
 
 const dialog = ref(false)
 const deleteDialog = ref(false)
+const deleteError = ref('')
 const editMode = ref(false)
 const selectedProduct = ref<ProdutoDTO | null>(null)
 // search é o que está no campo; searchQuery, o texto que já foi para o servidor (com debounce).
@@ -106,6 +108,7 @@ const closeDialog = () => {
 
 const openDeleteDialog = (product: ProdutoDTO) => {
   selectedProduct.value = product
+  deleteError.value = ''
   deleteDialog.value = true
 }
 
@@ -133,13 +136,15 @@ const onSubmit = handleSubmit(async (values) => {
 })
 
 const deleteProduct = async () => {
-  if (selectedProduct.value?.id) {
+  if (selectedProduct.value?.id && !productStore.loading) {
+    deleteError.value = ''
     try {
       await productStore.deleteProduct(selectedProduct.value.id)
       deleteDialog.value = false
       selectedProduct.value = null
     } catch (error) {
       console.error('Erro ao excluir produto:', error)
+      deleteError.value = deleteErrorMessage(error)
     }
   }
 }
@@ -312,19 +317,22 @@ const getProductTypeName = (typeId: number | undefined) => {
       </v-card>
     </v-dialog>
 
-    <!-- Dialog de confirmação de exclusão -->
-    <v-dialog v-model="deleteDialog" max-width="400px">
+    <!-- Dialog de confirmação de exclusão. Com a requisição no ar ele não fecha: a resposta é deste item -->
+    <v-dialog v-model="deleteDialog" max-width="400px" :persistent="productStore.loading">
       <v-card>
         <v-card-title class="text-headline-small">Confirmar Exclusão</v-card-title>
         <v-card-text>
           Tem certeza que deseja excluir o produto "{{ selectedProduct?.descricao }}"?
-          <v-alert type="warning" variant="tonal" class="mt-3">
-            Esta ação não pode ser desfeita e todos os movimentos associados serão afetados.
+          <v-alert v-if="deleteError" type="error" variant="tonal" class="mt-3">
+            {{ deleteError }}
+          </v-alert>
+          <v-alert v-else type="warning" variant="tonal" class="mt-3">
+            Esta ação não pode ser desfeita. Um produto com movimentos de estoque não pode ser excluído.
           </v-alert>
         </v-card-text>
         <v-card-actions>
           <v-spacer></v-spacer>
-          <v-btn variant="text" @click="deleteDialog = false">Cancelar</v-btn>
+          <v-btn variant="text" :disabled="productStore.loading" @click="deleteDialog = false">Cancelar</v-btn>
           <v-btn
             color="error"
             variant="elevated"

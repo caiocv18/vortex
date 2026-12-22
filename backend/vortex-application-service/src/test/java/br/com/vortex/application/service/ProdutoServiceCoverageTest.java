@@ -1,6 +1,7 @@
 package br.com.vortex.application.service;
 
 import br.com.vortex.application.dto.ProdutoDTO;
+import br.com.vortex.application.exception.ResourceInUseException;
 import br.com.vortex.application.exception.ResourceNotFoundException;
 import br.com.vortex.application.model.Produto;
 import br.com.vortex.application.model.TipoProduto;
@@ -9,7 +10,7 @@ import br.com.vortex.application.repository.ProdutoRepository;
 import br.com.vortex.application.repository.TipoProdutoRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.CannotAcquireLockException;
 
 import java.math.BigDecimal;
 import java.util.Optional;
@@ -17,6 +18,7 @@ import java.util.Optional;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -92,12 +94,21 @@ class ProdutoServiceCoverageTest {
         when(produtoRepository.findById(PRODUTO_ID)).thenReturn(Optional.of(produto));
         when(movimentoRepository.existsByProduto(produto)).thenReturn(true);
 
-        DataIntegrityViolationException erro = assertThrows(DataIntegrityViolationException.class,
+        ResourceInUseException erro = assertThrows(ResourceInUseException.class,
                 () -> service.excluir(PRODUTO_ID));
 
         assertEquals("Não é possível excluir um produto que possui movimentos de estoque associados",
                 erro.getMessage());
         verify(produtoRepository, never()).delete(any());
+    }
+
+    /** Só a chave estrangeira quer dizer "em uso": outra falha do banco sobe como veio e vira o 500 com ID de erro. */
+    @Test
+    void outraFalhaDoBancoNaExclusaoNaoViraEmUso() {
+        when(produtoRepository.findById(PRODUTO_ID)).thenReturn(Optional.of(produto()));
+        doThrow(new CannotAcquireLockException("linha travada")).when(produtoRepository).flush();
+
+        assertThrows(CannotAcquireLockException.class, () -> service.excluir(PRODUTO_ID));
     }
 
     private static ProdutoDTO dto(Integer quantidade) {

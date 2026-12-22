@@ -133,7 +133,7 @@ public class TipoProdutoController {
                     content = @Content),
             @ApiResponse(responseCode = "404", description = "Tipo de produto não encontrado",
                     content = @Content),
-            @ApiResponse(responseCode = "400", description = "Não é possível excluir um tipo de produto que possui produtos associados",
+            @ApiResponse(responseCode = "409", description = "Não é possível excluir um tipo de produto que possui produtos associados",
                     content = @Content)
     })
     public ResponseEntity<Void> excluir(

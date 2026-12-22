@@ -1,0 +1,23 @@
+import { describe, it, expect } from 'vitest'
+import { AxiosError } from 'axios'
+import { deleteErrorMessage } from '@/utils/apiError'
+import { httpError } from '@/__tests__/pagedResponses'
+
+const GENERIC = 'Não foi possível concluir a exclusão.'
+
+describe('deleteErrorMessage', () => {
+  it('shows the reason the backend gives for a conflict', () => {
+    expect(deleteErrorMessage(httpError(409, { message: 'Produto em uso' }))).toBe('Produto em uso')
+  })
+
+  it.each([
+    ['a 500 with the exception text', httpError(500, { message: 'Erro interno: coluna senha_hash' })],
+    ['a 403', httpError(403, { message: 'Access Denied' })],
+    ['a conflict without a message', httpError(409, {})],
+    ['a conflict without a body', httpError(409, undefined)],
+    ['no response at all', new AxiosError('Network Error', AxiosError.ERR_NETWORK)],
+    ['an error that is not from axios', new Error('quebrou')],
+  ])('is generic for %s', (_, error) => {
+    expect(deleteErrorMessage(error)).toBe(GENERIC)
+  })
+})

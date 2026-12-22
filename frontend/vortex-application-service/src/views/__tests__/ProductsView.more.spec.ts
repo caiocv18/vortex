@@ -5,7 +5,7 @@ import { createVuetify } from 'vuetify'
 import { VDataTableServer, VSelect, VTextField } from 'vuetify/components'
 import { produtosApi, tiposProdutoApi, type ProdutoDTO, type TipoProdutoDTO } from '@/api'
 import ProductsView from '@/views/ProductsView.vue'
-import { okResponse, pagedResponse } from '@/__tests__/pagedResponses'
+import { httpError, okResponse, pagedResponse, pendingRequest } from '@/__tests__/pagedResponses'
 
 // Linhas, diálogos de criação, edição e exclusão da tela de produtos. Só o cliente da API é trocado;
 // os diálogos vão por teleport para o body, por isso os cliques neles vão pelo document.
@@ -68,6 +68,9 @@ const openDialog = () => {
 }
 const dialogButton = (label: string) =>
   [...openDialog().querySelectorAll<HTMLButtonElement>('button')].find(b => b.textContent!.trim() === label)!
+const dialogAlert = () => openDialog().querySelector('[role="alert"]')!.textContent!.trim()
+const DELETE_RULE =
+  'Esta ação não pode ser desfeita. Um produto com movimentos de estoque não pode ser excluído.'
 const dialogInput = (label: string) => {
   const field = [...openDialog().querySelectorAll('.v-field')].find(f => f.querySelector('label')!.textContent!.includes(label))!
   return new DOMWrapper(field.querySelector<HTMLInputElement>('input')!)
@@ -257,15 +260,72 @@ describe('ProductsView rows and dialogs', () => {
     expect(document.body.querySelector('.v-overlay--active')).toBeNull()
   })
 
-  it('keeps the confirmation open and logs when the delete fails', async () => {
-    api.deleteProduto.mockRejectedValue(new Error('Request failed with status code 409'))
+  it('keeps the confirmation open and shows why a product with movements is not deleted', async () => {
+    const reason = 'Não é possível excluir um produto que possui movimentos de estoque associados'
+    api.deleteProduto.mockRejectedValue(httpError(409, { message: reason }))
     await mountView()
 
     await click(rowButton(0, 1).element as HTMLElement)
+    expect(dialogAlert()).toBe(DELETE_RULE)
+
     await click(dialogButton('Excluir'))
 
     expect(console.error).toHaveBeenCalledWith('Erro ao excluir produto:', expect.any(Error))
     expect(openDialog().textContent).toContain('Confirmar Exclusão')
+    expect(dialogAlert()).toBe(reason)
+  })
+
+  it('hides the internal detail of an unexpected failure and forgets it on the next confirmation', async () => {
+    api.deleteProduto.mockRejectedValue(httpError(500, { message: 'Erro interno: coluna senha_hash' }))
+    await mountView()
+
+    await click(rowButton(0, 1).element as HTMLElement)
+    await click(dialogButton('Excluir'))
+    expect(dialogAlert()).toBe('Não foi possível concluir a exclusão.')
+
+    await click(dialogButton('Cancelar'))
+    await click(rowButton(2, 1).element as HTMLElement)
+    expect(openDialog().textContent).toContain('"Cadeira"')
+    expect(dialogAlert()).toBe(DELETE_RULE)
+  })
+
+  // O botão em carregamento só bloqueia o mouse: o Enter repetido chega ao clique, como o click() daqui
+  it('sends one delete and does not close until its answer arrives', async () => {
+    const request = pendingRequest<ReturnType<typeof okResponse<void>>>()
+    api.deleteProduto.mockReturnValue(request.promise)
+    await mountView()
+    await click(rowButton(0, 1).element as HTMLElement)
+
+    await click(dialogButton('Excluir'))
+    await click(dialogButton('Excluir'))
+    await click(dialogButton('Cancelar'))
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    await flushPromises()
+
+    expect(api.deleteProduto).toHaveBeenCalledExactlyOnceWith(1)
+    expect(openDialog().textContent).toContain('"Notebook"')
+
+    request.resolve(okResponse(undefined, 204))
+    await flushPromises()
+    expect(document.body.querySelector('.v-overlay--active')).toBeNull()
+  })
+
+  it('clears the refusal while it tries again', async () => {
+    const retry = pendingRequest<ReturnType<typeof okResponse<void>>>()
+    api.deleteProduto
+      .mockRejectedValueOnce(httpError(409, { message: 'Produto em uso' }))
+      .mockReturnValueOnce(retry.promise)
+    await mountView()
+    await click(rowButton(0, 1).element as HTMLElement)
+    await click(dialogButton('Excluir'))
+    expect(dialogAlert()).toBe('Produto em uso')
+
+    await click(dialogButton('Excluir'))
+    expect(dialogAlert()).toBe(DELETE_RULE)
+
+    retry.reject(httpError(409, { message: 'Produto em uso' }))
+    await flushPromises()
+    expect(dialogAlert()).toBe('Produto em uso')
   })
 
   it('does nothing on Excluir for a product without id', async () => {
