@@ -31,8 +31,8 @@ graph TB
         
         G --> H{"Sucesso?"}
         H -->|Sim| I["✅ Concluído"]
-        H -->|Não| J{"Tentativas<br/>< 3?"}
-        J -->|Sim| K["🔄 Retry"]
+        H -->|Não| J{"Recebida<br/>menos de 3 vezes?"}
+        J -->|Sim| K["🔄 Volta para a fila"]
         J -->|Não| L["💀 Dead Letter Queue<br/>(movimento-estoque-dlq)"]
         K --> G
     end
@@ -51,123 +51,59 @@ graph TB
 
 ## 🚨 Quando uma Mensagem vai para o DLQ?
 
-### 1. Erros Imediatos (Sem Retry)
+**O consumidor lança a exceção, e quem move a mensagem é o SQS.**
+
+1. O contêiner do Spring só apaga a mensagem da fila quando o listener termina sem erro.
+2. Se ele lança, a mensagem reaparece depois do *visibility timeout*.
+3. Depois da terceira recepção sem sucesso (`maxReceiveCount = 3`), a política de *redrive* da fila a move para a DLQ, que a guarda por 14 dias.
+
+A aplicação nunca escreve na DLQ. Capturar a exceção para "mandar para a DLQ" faria o contrário: o listener terminaria sem erro e a mensagem seria apagada.
+
+**Na fila de movimentos, vale para toda falha, inclusive as de negócio.** Pode parecer que repetir não adianta quando falta estoque, mas a fila não garante a ordem: a entrada que cobre a saída pode chegar depois dela.
+
+A fila de notificações ainda não segue a regra. O consumidor dela só escreve no log, e registra a própria falha em vez de lançá-la. Quem puser ali um envio de verdade tem de deixar a exceção subir.
+
+## 🔍 Cenários Práticos no Sistema VORTEX
+
+| Cenário | O que acontece |
+|---|---|
+| Saída de 100 unidades com 5 em estoque | Volta para a fila. Se uma entrada chegar nesse meio-tempo, a saída é gravada. Senão, vai para a DLQ |
+| Produto que não existe mais | Vai para a DLQ depois da terceira recepção |
+| Banco fora do ar por alguns segundos | Volta para a fila e é gravada na tentativa seguinte |
+| Entrada que passaria do saldo máximo | Vai para a DLQ depois da terceira recepção |
+
+Nada é gravado numa tentativa que falha: a transação é desfeita.
+
+## 🛠️ Implementação Técnica
+
+### O consumidor
 ```java
-// Exemplo no SqsConsumerService.java
-catch (EstoqueInsuficienteException e) {
-    message.setMotivoErro("Estoque insuficiente: " + e.getMessage());
-    enviarParaDLQ(message);  // ❌ Vai direto para DLQ
-}
-
-catch (ResourceNotFoundException e) {
-    message.setMotivoErro("Produto não encontrado: " + e.getMessage());
-    enviarParaDLQ(message);  // ❌ Vai direto para DLQ
-}
-```
-
-**Por que não tenta novamente?**
-- **Estoque Insuficiente**: Tentar novamente não resolve o problema
-- **Produto Não Encontrado**: O produto realmente não existe no banco
-
-### 2. Erros com Limite de Tentativas
-```java
-// Exemplo no SqsConsumerService.java
-catch (Exception e) {
-    // Incrementa contador de tentativas
-    if (message.getTentativas() >= 3) {
-        message.setMotivoErro("Número máximo de tentativas excedido: " + e.getMessage());
-        enviarParaDLQ(message);  // ❌ Após 3 tentativas
-    } else {
-        throw new RuntimeException("Erro temporário", e);  // 🔄 Tenta novamente
+@SqsListener("${sqs.queue.movimento-estoque}")
+@Transactional
+public void processarMovimentoEstoque(@Payload MovimentoEstoqueMessageDTO message) {
+    try {
+        // ... grava o movimento
+    } catch (RuntimeException e) {
+        throw new IllegalStateException("Movimento não processado. OperationId: " + message.getOperationId(), e);
     }
 }
 ```
 
-**Exemplos de erros temporários:**
-- Falha de conexão com banco de dados
-- Timeout de rede
-- Indisponibilidade temporária de serviços
-
-## 🔍 Cenários Práticos no Sistema VORTEX
-
-### Cenário 1: Produto Inexistente
-```json
-{
-  "operationId": "op-12345",
-  "tipoMovimentacao": "SAIDA",
-  "quantidadeMovimentada": 10,
-  "produtoId": 999999,  // ❌ Produto não existe
-  "tentativas": 1,
-  "motivoErro": "Produto não encontrado: Produto com ID 999999 não foi encontrado"
-}
-```
-**Resultado**: Vai direto para DLQ (não adianta tentar novamente)
-
-### Cenário 2: Estoque Insuficiente
-```json
-{
-  "operationId": "op-67890",
-  "tipoMovimentacao": "SAIDA",
-  "quantidadeMovimentada": 100,
-  "produtoId": 1,
-  "tentativas": 1,
-  "motivoErro": "Estoque insuficiente: Tentativa de retirar 100 unidades mas só há 5 em estoque"
-}
-```
-**Resultado**: Vai direto para DLQ (problema de negócio)
-
-### Cenário 3: Erro de Sistema (com Retry)
-```json
-{
-  "operationId": "op-11111",
-  "tipoMovimentacao": "ENTRADA",
-  "quantidadeMovimentada": 50,
-  "produtoId": 1,
-  "tentativas": 3,  // ❌ Máximo atingido
-  "motivoErro": "Número máximo de tentativas excedido: Connection timeout"
-}
-```
-**Resultado**: Vai para DLQ após 3 tentativas
-
-## 🛠️ Implementação Técnica
-
-### Configuração no application.properties
-```properties
-# Filas principais
-sqs.queue.movimento-estoque=vortex-movimento-estoque-queue
-sqs.queue.notificacao-estoque=vortex-notificacao-estoque-queue
-sqs.queue.auditoria=vortex-auditoria-queue
-
-# Dead Letter Queues
-sqs.dlq.movimento-estoque=vortex-movimento-estoque-dlq
-sqs.dlq.notificacao-estoque=vortex-notificacao-estoque-dlq
-sqs.dlq.auditoria=vortex-auditoria-dlq
+### A fila
+```hcl
+# infra/terraform/demo/messaging.tf
+redrive_policy = jsonencode({
+  deadLetterTargetArn = aws_sqs_queue.app_dlq[each.key].arn
+  maxReceiveCount     = local.max_receive_count # 3
+})
 ```
 
-### Método de Envio para DLQ
-```java
-/**
- * Envia mensagem para Dead Letter Queue em caso de falha.
- */
-private void enviarParaDLQ(MovimentoEstoqueMessageDTO message) {
-    log.error("Enviando mensagem para DLQ. OperationId: {}, Motivo: {}", 
-            message.getOperationId(), message.getMotivoErro());
-    
-    // Aqui você implementaria o envio para DLQ
-    // Por simplicidade, apenas logamos o erro
-    // Em produção, você enviaria para uma fila DLQ específica
-}
-```
+Numa fila criada à mão, sem essa política, a mensagem que falha volta sempre, até vencer a retenção.
 
-### DTO com Informações de Erro
-```java
-public class MovimentoEstoqueMessageDTO {
-    private String operationId;          // Para rastreamento
-    private Integer tentativas = 0;      // Contador de tentativas
-    private String motivoErro;           // Motivo da falha (para DLQ)
-    // ... outros campos
-}
-```
+### Como achar o motivo
+A mensagem na DLQ é a original, sem o motivo da falha. Ele está no log da aplicação, na linha com o mesmo `operationId`.
+
+Quando a falha vem de fora do consumidor, como o banco fora do ar, essa linha não existe. Procure pelo `MessageId` do SQS: o contêiner o escreve em toda falha, e a DLQ o conserva.
 
 ## 🎯 Benefícios do DLQ no Sistema VORTEX
 
@@ -203,29 +139,16 @@ public class MovimentoEstoqueMessageDTO {
 if (dlq_message_count > 10) {
     send_alert("DLQ com muitas mensagens - investigar problemas")
 }
-
-# Alerta para tipos específicos de erro
-if (error_type == "EstoqueInsuficiente" && count > 5) {
-    send_alert("Muitas tentativas de saída sem estoque - revisar processo")
-}
 ```
 
 ## 🔧 Boas Práticas Implementadas
 
-### 1. **Diferentes Estratégias por Tipo de Erro**
-- Erros de negócio: Direto para DLQ
-- Erros técnicos: Retry com limite
+### 1. **Uma Estratégia só para Toda Falha**
+- O consumidor lança, e o limite de tentativas é da fila
+- Nenhum contador dentro da mensagem: cada entrega traz o corpo original
 
-### 2. **Informações Detalhadas**
-- Motivo específico do erro
-- Número de tentativas
-- Timestamp de cada tentativa
-
-### 3. **Logs Estruturados**
-```java
-log.error("Enviando mensagem para DLQ. OperationId: {}, Motivo: {}", 
-        message.getOperationId(), message.getMotivoErro());
-```
+### 2. **Rastreio pelo `operationId`**
+- Está na mensagem, no log da falha e no log do sucesso
 
 ## 🚀 Casos de Uso para Análise do DLQ
 
@@ -255,7 +178,7 @@ public void reprocessarDLQ(String operationId) {
 
 1. **Protege o Sistema**: Evita que mensagens problemáticas travem todo o processamento
 2. **Preserva Dados**: Nenhuma informação é perdida, mesmo em caso de erro
-3. **Facilita Debugging**: Cada erro é documentado com detalhes específicos
+3. **Facilita Debugging**: O `operationId` leva da mensagem ao motivo, no log
 4. **Melhora Confiabilidade**: Sistema continua funcionando mesmo com falhas parciais
 5. **Permite Recuperação**: Mensagens podem ser reprocessadas após correção
 

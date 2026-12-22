@@ -1,14 +1,18 @@
 package br.com.vortex.application.config;
 
 import br.com.vortex.application.dto.MovimentoEstoqueDTO;
+import br.com.vortex.application.dto.MovimentoEstoqueMessageDTO;
 import br.com.vortex.application.model.enums.TipoMovimentacao;
+import br.com.vortex.application.repository.ProdutoRepository;
 import br.com.vortex.application.service.MovimentoEstoqueService;
 import br.com.vortex.application.service.ReposicaoService;
 import br.com.vortex.application.service.SqsConsumerService;
 import br.com.vortex.application.service.SqsProducerService;
 import io.awspring.cloud.sqs.listener.AbstractMessageListenerContainer;
+import io.awspring.cloud.sqs.listener.ContainerOptions;
 import io.awspring.cloud.sqs.listener.MessageListenerContainer;
 import io.awspring.cloud.sqs.listener.MessageListenerContainerRegistry;
+import io.awspring.cloud.sqs.listener.acknowledgement.handler.AcknowledgementMode;
 import io.awspring.cloud.sqs.operations.SqsOperations;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -25,6 +29,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -53,6 +58,12 @@ class SqsIntegrationWiringTest {
 
     @Autowired
     private ReposicaoService reposicaoService;
+
+    @Autowired
+    private SqsConsumerService sqsConsumerService;
+
+    @Autowired
+    private ProdutoRepository produtoRepository;
 
     @MockitoBean
     private SqsOperations sqsOperations;
@@ -84,6 +95,42 @@ class SqsIntegrationWiringTest {
         // Assíncrono: ainda sem ID, o movimento é gravado pelo consumidor da fila
         assertNull(resposta.getId());
         verify(sqsOperations, times(2)).send(any());
+    }
+
+    /** É o que faz a exceção do consumidor devolver a mensagem à fila: só a que terminou sem erro é apagada. */
+    @Test
+    void theQueueDeletesOnlyWhatWasProcessedWithoutError() {
+        assertEquals(Set.of(AcknowledgementMode.ON_SUCCESS), listenerRegistry.getListenerContainers().stream()
+                .map(container -> ((AbstractMessageListenerContainer<?, ?, ?>) container).getContainerOptions())
+                .map(ContainerOptions::getAcknowledgementMode)
+                .collect(Collectors.toSet()));
+    }
+
+    /** O consumidor como o Spring o monta, com a transação, a trava de linha e o banco de verdade. */
+    @Test
+    void theConsumerRecordsTheMovementOrThrowsAndRecordsNothing() {
+        int antes = saldoDoProduto2();
+        MovimentoEstoqueMessageDTO saidaMaiorQueOSaldo = mensagem(TipoMovimentacao.SAIDA, antes + 1);
+        assertThrows(IllegalStateException.class, () -> sqsConsumerService.processarMovimentoEstoque(saidaMaiorQueOSaldo));
+        assertEquals(antes, saldoDoProduto2());
+
+        sqsConsumerService.processarMovimentoEstoque(mensagem(TipoMovimentacao.ENTRADA, 3));
+        assertEquals(antes + 3, saldoDoProduto2());
+        sqsConsumerService.processarMovimentoEstoque(mensagem(TipoMovimentacao.SAIDA, 3));
+        assertEquals(antes, saldoDoProduto2());
+    }
+
+    private int saldoDoProduto2() {
+        return produtoRepository.findById(2L).orElseThrow().getQuantidadeEmEstoque();
+    }
+
+    private static MovimentoEstoqueMessageDTO mensagem(TipoMovimentacao tipo, int quantidade) {
+        MovimentoEstoqueMessageDTO mensagem = new MovimentoEstoqueMessageDTO();
+        mensagem.setOperationId("op-1");
+        mensagem.setProdutoId(2L);
+        mensagem.setTipoMovimentacao(tipo);
+        mensagem.setQuantidadeMovimentada(quantidade);
+        return mensagem;
     }
 
     /** A reposição precisa do id do movimento, que a fila não devolve: grava na hora mesmo com a fila ligada. */

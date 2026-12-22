@@ -42,6 +42,11 @@ public class SqsConsumerService {
     /**
      * Processa mensagens de movimento de estoque da fila SQS.
      *
+     * <p>Toda falha sobe, também a falta de estoque e o produto que não existe mais. O contêiner só apaga a mensagem
+     * quando este método volta sem erro, então engolir a falha perderia um movimento que a API já aceitou com 201. A
+     * mensagem volta para a fila, e a política de redrive a leva para a DLQ depois da terceira recepção sem sucesso.
+     * Repetir vale até na falta de estoque: a fila não garante a ordem, e a entrada que cobre a saída pode chegar depois.
+     *
      * @param message Mensagem com dados do movimento
      */
     @SqsListener("${sqs.queue.movimento-estoque}")
@@ -51,9 +56,6 @@ public class SqsConsumerService {
                 message.getOperationId(), message.getProdutoId(), message.getTipoMovimentacao());
 
         try {
-            // Incrementa contador de tentativas
-            message.setTentativas(message.getTentativas() + 1);
-            
             // Busca o produto
             Produto produto = produtoRepository.buscarParaAtualizar(message.getProdutoId())
                     .orElseThrow(() -> new ResourceNotFoundException("Produto", "id", message.getProdutoId()));
@@ -75,8 +77,13 @@ public class SqsConsumerService {
             // Salva o produto atualizado
             produtoRepository.save(produto);
 
-            // Salva o movimento
-            movimentoEstoqueRepository.save(movimento);
+            // Salva o movimento já no banco: o que ele só recusasse no commit cairia fora deste try, depois de os avisos
+            // abaixo terem saído, e cada nova tentativa os repetiria
+            movimentoEstoqueRepository.saveAndFlush(movimento);
+
+            if (message.getTipoMovimentacao() == TipoMovimentacao.SAIDA) {
+                avisarEstoqueBaixo(produto);
+            }
 
             // Envia auditoria
             sqsProducerService.enviarAuditoria(
@@ -91,31 +98,9 @@ public class SqsConsumerService {
             log.info("Movimento de estoque processado com sucesso. OperationId: {}, MovimentoId: {}", 
                     message.getOperationId(), movimento.getId());
 
-        } catch (EstoqueInsuficienteException e) {
-            log.error("Estoque insuficiente para processar movimento. OperationId: {}, Erro: {}", 
-                    message.getOperationId(), e.getMessage());
-            
-            message.setMotivoErro("Estoque insuficiente: " + e.getMessage());
-            enviarParaDLQ(message);
-            
-        } catch (ResourceNotFoundException e) {
-            log.error("Produto não encontrado para processar movimento. OperationId: {}, Erro: {}", 
-                    message.getOperationId(), e.getMessage());
-            
-            message.setMotivoErro("Produto não encontrado: " + e.getMessage());
-            enviarParaDLQ(message);
-            
-        } catch (Exception e) {
-            log.error("Erro inesperado ao processar movimento de estoque. OperationId: {}, Tentativas: {}, Erro: {}", 
-                    message.getOperationId(), message.getTentativas(), e.getMessage(), e);
-            
-            // Rejeita a mensagem se excedeu o número de tentativas
-            if (message.getTentativas() >= 3) {
-                message.setMotivoErro("Número máximo de tentativas excedido: " + e.getMessage());
-                enviarParaDLQ(message);
-            } else {
-                throw new RuntimeException("Erro temporário no processamento", e);
-            }
+        } catch (RuntimeException e) {
+            // Quem registra a falha é o contêiner. O operationId é o que liga esse log à mensagem que ficou na DLQ
+            throw new IllegalStateException("Movimento não processado. OperationId: " + message.getOperationId(), e);
         }
     }
 
@@ -153,7 +138,14 @@ public class SqsConsumerService {
                 .setScale(2, RoundingMode.HALF_UP);
         movimento.setValorVenda(valorVenda);
 
-        // Verifica se precisa notificar estoque baixo (exemplo: menos de 10 unidades)
+        log.debug("Saída processada. Produto: {}, Nova quantidade: {}, Valor venda: {}",
+                produto.getId(), produto.getQuantidadeEmEstoque(), valorVenda);
+    }
+
+    /**
+     * Notifica o estoque baixo (exemplo: menos de 10 unidades).
+     */
+    private void avisarEstoqueBaixo(Produto produto) {
         if (produto.getQuantidadeEmEstoque() < 10) {
             sqsProducerService.enviarNotificacaoEstoqueBaixo(
                     produto.getId(),
@@ -161,9 +153,6 @@ public class SqsConsumerService {
                     10
             );
         }
-
-        log.debug("Saída processada. Produto: {}, Nova quantidade: {}, Valor venda: {}", 
-                produto.getId(), produto.getQuantidadeEmEstoque(), valorVenda);
     }
 
     /**
@@ -226,17 +215,5 @@ public class SqsConsumerService {
 
         // O payload é String e o logback formata sem lançar, então não há falha a tratar aqui
         log.debug("Detalhes da auditoria: {}", payload);
-    }
-
-    /**
-     * Envia mensagem para Dead Letter Queue em caso de falha.
-     */
-    private void enviarParaDLQ(MovimentoEstoqueMessageDTO message) {
-        log.error("Enviando mensagem para DLQ. OperationId: {}, Motivo: {}", 
-                message.getOperationId(), message.getMotivoErro());
-        
-        // Aqui você implementaria o envio para DLQ
-        // Por simplicidade, apenas logamos o erro
-        // Em produção, você enviaria para uma fila DLQ específica
     }
 } 

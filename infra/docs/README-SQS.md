@@ -28,7 +28,7 @@ Both set `spring.cloud.aws.sqs.queue-not-found-strategy=fail`: Terraform creates
 
 - **Raw delivery:** the queue holds the event's own JSON, the same the Kafka listeners read. Nothing unwraps an SNS envelope.
 - **Filter policy:** the alerting queue receives `MOVIMENTO_ESTOQUE` only. A new consumer gets its own queue and subscription, never a share of another queue, because SQS gives each message to one consumer.
-- **Dead letter queue:** the alerting listener throws on an invalid payload and on a database failure. The container deletes a message only when the listener returns, so the message comes back. On the third receive it moves to the DLQ, kept for 14 days.
+- **Dead letter queue:** the alerting listener throws on an invalid payload and on a database failure. The container deletes a message only when the listener returns, so the message comes back. After the third failed receive it moves to the DLQ, kept for 14 days.
 - **One message at a time:** the alerting listener runs with `maxConcurrentMessages = 1` and `maxMessagesPerPoll = 1`. Its cooldown and withdrawal history assume one thread per product ([ADR 0017](../../docs/adr/0017-unusual-withdrawals-and-alert-delivery-from-the-database.md)).
 - **Only the topic writes to the alerting queue:** its queue policy allows `sqs:SendMessage` from the SNS service with the topic as `aws:SourceArn`.
 
@@ -41,3 +41,5 @@ SNS and SQS bill per request, inside the free tier, and cost nothing while idle.
 ## Asynchronous movements
 
 `SQS_PROCESSAMENTO_ASSINCRONO_ENABLED=true` sends movement commands to `vortex-movimento-estoque-queue` instead of writing them in the request. It is off by default and not part of the cloud setup. Its consumer writes the movement without publishing the movement event, so no alert comes from it.
+
+The consumer throws on every failure, a shortage and a missing product included, so the message comes back. The queue keeps no order: the entry that covers an exit may arrive after it. After the third failed receive the message moves to `vortex-movimento-estoque-dlq`. The reason stays in the log of the application service, next to the `operationId` of the message. When the failure comes from outside the consumer, as with the database down, the line only has the `MessageId` of SQS, which the DLQ keeps. Whoever sent the movement got a 201 and is not told.

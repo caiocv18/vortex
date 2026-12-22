@@ -1,6 +1,7 @@
 package br.com.vortex.application.service;
 
 import br.com.vortex.application.dto.MovimentoEstoqueMessageDTO;
+import br.com.vortex.application.exception.ResourceNotFoundException;
 import br.com.vortex.application.model.MovimentoEstoque;
 import br.com.vortex.application.model.Produto;
 import br.com.vortex.application.model.enums.TipoMovimentacao;
@@ -15,6 +16,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataIntegrityViolationException;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -22,6 +24,7 @@ import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -38,8 +41,8 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
- * O consumidor do SQS aplica a entrada e a saída ao estoque, recusa a saída sem saldo e o produto que não existe
- * (mensagem para a DLQ), devolve a falha inesperada para nova tentativa até a terceira, e os listeners de
+ * O consumidor do SQS aplica a entrada e a saída ao estoque e deixa subir toda falha, sem gravar nada: é a exceção que
+ * faz a mensagem voltar para a fila e, depois da terceira recepção sem sucesso, ir para a DLQ. Os listeners de
  * notificação e de auditoria nunca deixam uma falha escapar.
  */
 class SqsConsumerServiceCoverageTest {
@@ -80,7 +83,6 @@ class SqsConsumerServiceCoverageTest {
 
         service.processarMovimentoEstoque(message);
 
-        assertEquals(1, message.getTentativas());
         assertEquals(25, produto.getQuantidadeEmEstoque());
         verify(produtoRepository).save(produto);
         MovimentoEstoque movimento = savedMovement();
@@ -92,7 +94,6 @@ class SqsConsumerServiceCoverageTest {
         verify(producer).enviarAuditoria(eq("MOVIMENTO_PROCESSADO"), eq("MovimentoEstoque"), any(), eq("user-1"),
                 eq("Movimento ENTRADA processado com sucesso. Produto: 1, Quantidade: 5"));
         verify(producer, never()).enviarNotificacaoEstoqueBaixo(anyLong(), anyInt(), anyInt());
-        assertNull(message.getMotivoErro());
     }
 
     @Test
@@ -118,63 +119,56 @@ class SqsConsumerServiceCoverageTest {
 
         assertEquals(9, produto.getQuantidadeEmEstoque());
         verify(producer).enviarNotificacaoEstoqueBaixo(1L, 9, 10);
-        verify(movimentoRepository).save(any(MovimentoEstoque.class));
+        verify(movimentoRepository).saveAndFlush(any(MovimentoEstoque.class));
     }
 
     @Test
     void saidaOfTheWholeStockIsAccepted() {
         Produto produto = produto(4);
         when(produtoRepository.buscarParaAtualizar(1L)).thenReturn(Optional.of(produto));
-        MovimentoEstoqueMessageDTO message = message(TipoMovimentacao.SAIDA, 4);
 
-        service.processarMovimentoEstoque(message);
+        service.processarMovimentoEstoque(message(TipoMovimentacao.SAIDA, 4));
 
         assertEquals(0, produto.getQuantidadeEmEstoque());
-        assertNull(message.getMotivoErro());
         verify(producer).enviarNotificacaoEstoqueBaixo(1L, 0, 10);
         assertEquals(TipoMovimentacao.SAIDA, savedMovement().getTipoMovimentacao());
     }
 
-    /** A exceção sobe: a mensagem volta para a fila, e o redrive dela a leva para a DLQ depois das tentativas. */
     @Test
     void entradaAboveTheMaximumBalanceGoesBackToTheQueueAndSavesNothing() {
         Produto produto = produto(Integer.MAX_VALUE - 3);
         when(produtoRepository.buscarParaAtualizar(1L)).thenReturn(Optional.of(produto));
-        MovimentoEstoqueMessageDTO message = message(TipoMovimentacao.ENTRADA, 4);
 
-        RuntimeException erro = assertThrows(RuntimeException.class, () -> service.processarMovimentoEstoque(message));
+        Throwable causa = causeOfTheReturnToTheQueue(message(TipoMovimentacao.ENTRADA, 4));
 
         assertEquals("O saldo do produto ID 1 passaria do máximo. Em estoque: 2147483644, a somar: 4, máximo: 2147483647",
-                erro.getCause().getMessage());
+                causa.getMessage());
         assertEquals(Integer.MAX_VALUE - 3, produto.getQuantidadeEmEstoque());
         verify(produtoRepository, never()).save(any());
         verifyNoInteractions(movimentoRepository, producer);
     }
 
+    /** Engolir a recusa apagaria da fila um movimento que a API aceitou com 201. */
     @Test
-    void saidaWithoutEnoughStockGoesToTheDlqAndSavesNothing() {
+    void saidaWithoutEnoughStockGoesBackToTheQueueAndSavesNothing() {
         Produto produto = produto(3);
         when(produtoRepository.buscarParaAtualizar(1L)).thenReturn(Optional.of(produto));
-        MovimentoEstoqueMessageDTO message = message(TipoMovimentacao.SAIDA, 4);
 
-        assertDoesNotThrow(() -> service.processarMovimentoEstoque(message));
+        Throwable causa = causeOfTheReturnToTheQueue(message(TipoMovimentacao.SAIDA, 4));
 
-        assertEquals("Estoque insuficiente: Estoque insuficiente para o produto ID 1. Disponível: 3, Solicitado: 4",
-                message.getMotivoErro());
+        assertEquals("Estoque insuficiente para o produto ID 1. Disponível: 3, Solicitado: 4", causa.getMessage());
         assertEquals(3, produto.getQuantidadeEmEstoque());
         verify(produtoRepository, never()).save(any());
         verifyNoInteractions(movimentoRepository, producer);
-        assertLogged(Level.ERROR, "Enviando mensagem para DLQ. OperationId: op-1, Motivo: Estoque insuficiente: ");
     }
 
     @Test
-    void unknownProductGoesToTheDlq() {
+    void unknownProductGoesBackToTheQueue() {
         when(produtoRepository.buscarParaAtualizar(1L)).thenReturn(Optional.empty());
-        MovimentoEstoqueMessageDTO message = message(TipoMovimentacao.ENTRADA, 1);
 
-        assertDoesNotThrow(() -> service.processarMovimentoEstoque(message));
+        Throwable causa = causeOfTheReturnToTheQueue(message(TipoMovimentacao.ENTRADA, 1));
 
-        assertTrue(message.getMotivoErro().startsWith("Produto não encontrado: "), message.getMotivoErro());
+        assertInstanceOf(ResourceNotFoundException.class, causa);
         verify(produtoRepository, never()).save(any());
         verifyNoInteractions(movimentoRepository, producer);
     }
@@ -194,34 +188,26 @@ class SqsConsumerServiceCoverageTest {
     }
 
     @Test
-    void unexpectedFailureBeforeTheThirdAttemptIsRethrownForRetry() {
+    void unexpectedFailureGoesBackToTheQueueWithItsCause() {
         when(produtoRepository.buscarParaAtualizar(1L)).thenReturn(Optional.of(produto(20)));
-        IllegalStateException causa = new IllegalStateException("banco fora");
-        when(produtoRepository.save(any())).thenThrow(causa);
-        MovimentoEstoqueMessageDTO message = message(TipoMovimentacao.ENTRADA, 1);
-        message.setTentativas(1);
+        IllegalStateException bancoFora = new IllegalStateException("banco fora");
+        when(produtoRepository.save(any())).thenThrow(bancoFora);
 
-        RuntimeException failure = assertThrows(RuntimeException.class,
-                () -> service.processarMovimentoEstoque(message));
+        assertSame(bancoFora, causeOfTheReturnToTheQueue(message(TipoMovimentacao.ENTRADA, 1)));
 
-        assertEquals("Erro temporário no processamento", failure.getMessage());
-        assertSame(causa, failure.getCause());
-        assertEquals(2, message.getTentativas());
-        assertNull(message.getMotivoErro());
+        verifyNoInteractions(movimentoRepository, producer);
     }
 
+    /** A recusa do banco vem antes dos avisos: a cada nova tentativa eles sairiam de novo, de um movimento que não existe. */
     @Test
-    void unexpectedFailureOnTheThirdAttemptGoesToTheDlq() {
+    void saidaTheDatabaseRefusesSendsNoAlertAndNoAudit() {
         when(produtoRepository.buscarParaAtualizar(1L)).thenReturn(Optional.of(produto(20)));
-        when(produtoRepository.save(any())).thenThrow(new IllegalStateException("banco fora"));
-        MovimentoEstoqueMessageDTO message = message(TipoMovimentacao.ENTRADA, 1);
-        message.setTentativas(2);
+        DataIntegrityViolationException recusa = new DataIntegrityViolationException("recusado");
+        when(movimentoRepository.saveAndFlush(any())).thenThrow(recusa);
 
-        assertDoesNotThrow(() -> service.processarMovimentoEstoque(message));
+        assertSame(recusa, causeOfTheReturnToTheQueue(message(TipoMovimentacao.SAIDA, 11)));
 
-        assertEquals(3, message.getTentativas());
-        assertEquals("Número máximo de tentativas excedido: banco fora", message.getMotivoErro());
-        verifyNoInteractions(movimentoRepository, producer);
+        verifyNoInteractions(producer);
     }
 
     @Test
@@ -279,9 +265,16 @@ class SqsConsumerServiceCoverageTest {
         return message;
     }
 
+    /** A exceção leva o operationId, que é como se acha no log o motivo de uma mensagem da DLQ. */
+    private Throwable causeOfTheReturnToTheQueue(MovimentoEstoqueMessageDTO message) {
+        IllegalStateException erro = assertThrows(IllegalStateException.class, () -> service.processarMovimentoEstoque(message));
+        assertEquals("Movimento não processado. OperationId: op-1", erro.getMessage());
+        return erro.getCause();
+    }
+
     private MovimentoEstoque savedMovement() {
         ArgumentCaptor<MovimentoEstoque> captor = ArgumentCaptor.forClass(MovimentoEstoque.class);
-        verify(movimentoRepository).save(captor.capture());
+        verify(movimentoRepository).saveAndFlush(captor.capture());
         return captor.getValue();
     }
 
