@@ -45,6 +45,11 @@ Facts that shaped the design, as of 2026-11-19:
 - The observability stack costs about 1.4 GB beside the 0.65 GB of the light mode, so it must not run beside Airflow on the 6 GB WSL VM.
 - Unexposed paths under `/actuator/` answer 500, not 404, because `GlobalExceptionHandler` turns `NoResourceFoundException` into a generic error. That predates this change and is left for its own fix.
 
+## Amendment (2026-12-22): the Java agent does list Java 27
+
+- The Context and the first alternative say that the OpenTelemetry Java agent has no confirmed support for Java 27. That was already out of date on 2026-11-19: the agent's list of tested JVMs includes OpenJDK 27 since the release 2.32.0, of 2026-10-03 (2.31.0 did not have it).
+- The decision stands on the other reason: the agent would be a second instrumentation layer beside Micrometer Observation, which Spring MVC, Spring Security and the `RestClient` already feed. Nobody has run the agent with these services. Source: https://github.com/open-telemetry/opentelemetry-java-instrumentation/blob/v2.32.0/docs/supported-libraries.md.
+
 ## References
 
 - Spring Boot 4.1 reference, *Tracing* and *Observability*: https://docs.spring.io/spring-boot/reference/actuator/tracing.html
