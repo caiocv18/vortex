@@ -67,7 +67,7 @@ uv run ruff check . && uv run ruff format --check .
 uv run pytest
 ```
 
-The tests need no key and no cloud account, and the floor is 100% of lines and branches. On the first run, the DirectRunner of Beam 2.77 downloads Prism, the Go runner it hands the pipeline to, from the Apache Beam GitHub releases into `~/.apache_beam/cache/prism` (about 25 MB, 87 MB unpacked).
+The tests need no key and no cloud account, and the floor is 100% of lines and branches. On the first run, the DirectRunner of Beam 2.78 downloads Prism, the Go runner it hands the pipeline to, from the Apache Beam GitHub releases into `~/.apache_beam/cache/prism` (about 25 MB, 87 MB unpacked).
 
 To run the pipeline on the fixtures, create a key once and run it:
 

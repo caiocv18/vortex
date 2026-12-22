@@ -42,6 +42,20 @@ The changes also close advisories that never showed up as alerts, either because
 
 `npm audit` went from 18 findings to 0 in the inventory app and from 9 to 0 in the login app.
 
+## 2026-12-22
+
+### Dependabot
+
+| Alert | Package | Advisory | Manifest | Decision | Reason |
+|---|---|---|---|---|---|
+| 7 to 49 | `pillow` 12.3.0 | 43 advisories, all fixed in 13.0.0 | `data/pipeline` | Fixed | `apache-beam[gcp]` 2.78.0, the first one that accepts Pillow 13, and `uv lock --upgrade-package pillow` |
+| 50 to 53, 56, 57 | `cross-spawn` 7.0.6 | GHSA-ghv9-86vm-4v8m, GHSA-m6qr-m48x-3xhh and GHSA-w3gc-668g-rf8f, all fixed in 7.1.1 | both front ends | Fixed | 7.1.2 in the lockfiles, in the front-end pull request of the same day. Development dependency |
+| 54, 55 | `minimatch` 11.0.8 | GHSA-3924-r96c-gp9w, fixed in 11.0.10 | both front ends | Fixed | 11.0.13 in the lockfiles, in the same pull request. Development dependency |
+| 66 | `pillow` 13.0.0 | GHSA-rr9w-vmjp-9cg9 | `data/pipeline` | Dismissed: not used | Beam imports Pillow only in `apache_beam.ml` and its examples, and the pipeline opens no image. No fixed release yet. Reopen when the pipeline opens an image |
+| 62, 63, 64, 65 | `orjson` 3.13.0 | GHSA-gxwc-9pfr-x84p, GHSA-xx49-6mph-j9xm, GHSA-8w9h-qcf8-jg86, GHSA-x24x-6cph-g679 | `data/pipeline` | Dismissed: not used | Beam calls orjson only in `BigQueryWrapper.insert_rows` (streaming inserts), and the pipeline writes with `FILE_LOADS`. No fixed release yet. Reopen when a write method changes |
+
+Both packages are transitive, so the monthly version updates never move them: every Beam bump runs `uv lock --upgrade-package pillow --upgrade-package orjson`.
+
 ## Accepted risks
 
 ### Tokens in browser storage (alerts #8, #9, #10, #14, #15 and #16)

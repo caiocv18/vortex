@@ -271,6 +271,17 @@ Results (2026-12-04), four submissions, each fixing what the previous one showed
 - **The ttl did its job three times:** each stuck batch was cancelled at 10 minutes ("Batch cancelled for exceeding TTL"), and the script waited for `CANCELLED`, recorded the usage and emptied the bucket. The estimates add up to about US$ 0.07 for the day; the billing report confirms it hours later.
 - **No drift.** The apply created 19 resources and updated one description, then 3 grants; each following plan reported no changes.
 
+## Amendment (2026-12-22): Beam 2.78.0
+
+`data/pipeline` moves to `apache-beam[gcp]==2.78.0` (released on 2026-11-17), the first version that accepts Pillow 13. Beam 2.77.0 required `pillow<13`, so 43 Dependabot alerts on Pillow 12.3.0 had no fix to take, and the security update job failed on every new one. Facts checked on 2026-12-22 in the source of Beam 2.78.0:
+
+- It supports Python 3.11 to 3.14. The worker image for Python 3.12 is published with Pillow 13.0.0 and still has google-cloud-secret-manager 2.30.0, so the floor of that dependency stays.
+- No breaking change of the release reaches this pipeline: `dataflow.sh` names its own staging and temporary locations and never sets `--dataflow_endpoint`.
+- Beam now caps `google-cloud-bigtable` below 2.48.0, so it goes down to 2.47.0. The pipeline does not use it.
+- The Airflow image needs one override less: Airflow's 3.4.0 constraints already carry NumPy and Pillow versions that Beam 2.78.0 accepts, and only `google-cloud-bigtable` joins the list.
+
+No Dataflow job has run on 2.78.0 yet, and the Airflow image was resolved with the new overrides but not rebuilt.
+
 ## References
 
 - `data/pipeline/`: the pipeline, its tests and fixtures; `data/schemas/`: the table schemas, read by the tests and by Terraform; `data/policy_tags.json`: the tagged columns, read by both too.
