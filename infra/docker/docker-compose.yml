@@ -20,7 +20,7 @@ services:
     # Oracle Database Free 23ai (gvenzl): sem login no registry da Oracle e banco já criado na
     # imagem (faststart). O teto de 2 GB do Oracle Free vale só para SGA + PGA; o container
     # também conta a memória privada dos processos de fundo e do listener, daí a folga no mem_limit.
-    image: gvenzl/oracle-free:23.26.3-slim-faststart
+    image: gvenzl/oracle-free:23.26.4-slim-faststart
     container_name: vortex-db
     environment:
       ORACLE_PASSWORD: "${ORACLE_PASSWORD:?defina ORACLE_PASSWORD (senha de SYS e SYSTEM, 12+ caracteres aleatórios, ex. openssl rand -hex 24)}"

@@ -51,6 +51,7 @@ There was no release, and the four modules disagreed on their own version: `0.0.
 By December 2026, 18 Dependabot pull requests were open and 11 were red. The logs showed why the rule "each major in its own pull request" does not scale here: while a group pull request is open, Dependabot defers every other update of that ecosystem, so one stale group hides the rest.
 
 - A major that needs a migration goes into `ignore` in `.github/dependabot.yml`, with the reason and a review date. Today: TypeScript 7, Quarkus 4, PostgreSQL 19 and springdoc 3.2.1 (a patch that carries the swagger 3.0 major), all for 2027-03-01.
+- What moves by hand or exists in no registry is ignored in every version: `pyspark` follows the Spark of the Dataproc runtime, patches included, and `airflow-local` is built on the machine (the lookup on Docker Hub answered 401 and failed the whole `docker-compose` job).
 - Everything else keeps the original rule: minor and patch grouped, other majors alone.
 - The cost is that only the date in the file reminds anyone of a held major. Security updates do not follow `update-types`, so a vulnerable version still raises its pull request.
 

@@ -7,7 +7,7 @@ name: vortex-rabbitmq
 
 services:
   rabbitmq:
-    image: rabbitmq:4.4.0-management-alpine
+    image: rabbitmq:4.4.1-management-alpine
     hostname: rabbitmq
     container_name: vortex-rabbitmq
     ports:
@@ -34,7 +34,7 @@ services:
       start_period: 20s
 
   rabbitmq-tools:
-    image: rabbitmq:4.4.0-management-alpine
+    image: rabbitmq:4.4.1-management-alpine
     container_name: vortex-rabbitmq-tools
     profiles: ["tools"]
     depends_on:

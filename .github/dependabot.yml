@@ -68,7 +68,8 @@ updates:
         exclude-patterns: ['apache-beam*']
 
   # The Spark batch (data/spark). pyspark stays pinned to the Spark of the Dataproc runtime that
-  # data/scripts/dataproc.sh asks for, so it moves by hand, together with --version
+  # data/scripts/dataproc.sh asks for, so it moves by hand, together with --version. Patches are held too:
+  # runtime 4.0.1 runs Spark 4.2.0 while PyPI already has 4.2.1
   - package-ecosystem: uv
     directory: /data/spark
     schedule:
@@ -83,7 +84,6 @@ updates:
         update-types: [minor, patch]
     ignore:
       - dependency-name: pyspark
-        update-types: [version-update:semver-minor, version-update:semver-major]
 
   # The kill-switch function (data/kill-switch). requirements.txt is exported from its uv.lock and data.yml
   # fails when the two diverge, so Dependabot leaves it alone; a pull request that moves one of the two direct
@@ -178,6 +178,9 @@ updates:
         update-types: [minor, patch]
     labels: [dependencies, docker_compose, arquitetura-sem-mudanca]
     ignore:
+      # Built on the machine by data/airflow/docker-compose.yaml and in no registry: Docker Hub answers 401, and
+      # that error turned the whole job red
+      - dependency-name: airflow-local
       - dependency-name: nginx
         versions: ['>= 1.31, < 1.32']
       # A PostgreSQL major changes the data directory and docs/arquitetura. Review on 2027-03-01

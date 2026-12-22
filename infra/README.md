@@ -52,15 +52,15 @@ infra/
 | Serviço | Imagem | mem_limit |
 |---------|--------|-----------|
 | PostgreSQL (auth) | `postgres:18.6-alpine` | 256m |
-| nginx estático (modo leve) | `nginx:1.30.6-alpine` | 32m |
+| nginx estático (modo leve) | `nginx:1.30.9-alpine` | 32m |
 | Kafka | `apache/kafka-native:4.4.0` (GraalVM, KRaft, sem ZooKeeper) | 384m |
-| Kafka UI (profile `ui`) | `kafbat/kafka-ui:v1.5.0` | 384m |
-| Kafka Connect, Schema Registry, ksqlDB, ferramentas (profiles) | `confluentinc/cp-*:8.4.0` | 384m a 768m |
-| RabbitMQ | `rabbitmq:4.4.0-management-alpine` | 256m |
-| Oracle | `gvenzl/oracle-free:23.26.3-slim-faststart` | 3g (o teto de 2 GB do Oracle Free cobre só SGA e PGA) |
+| Kafka UI (profile `ui`) | `kafbat/kafka-ui:v1.5.1` | 384m |
+| Kafka Connect, Schema Registry, ksqlDB, ferramentas (profiles) | `confluentinc/cp-*:8.4.1` | 384m a 768m |
+| RabbitMQ | `rabbitmq:4.4.1-management-alpine` | 256m |
+| Oracle | `gvenzl/oracle-free:23.26.4-slim-faststart` | 3g (o teto de 2 GB do Oracle Free cobre só SGA e PGA) |
 | Backends (build) | `eclipse-temurin:27-jdk` | |
 | Backends (runtime) | `eclipse-temurin:27-jre-alpine` | 768m (app) / 512m (auth) |
-| Frontends (build / runtime) | `node:26.13.0-alpine` / `nginxinc/nginx-unprivileged:1.30.6-alpine` (UID 101, porta 8080) | 32m |
+| Frontends (build / runtime) | `node:26.14.0-alpine` / `nginxinc/nginx-unprivileged:1.30.6-alpine` (UID 101, porta 8080) | 32m |
 
 ## 🚀 Scripts Disponíveis
 
@@ -238,7 +238,7 @@ docker exec vortex-rabbitmq rabbitmq-diagnostics status
 ## 🗄️ Oracle Database
 
 ### Configuração
-- Imagem: `gvenzl/oracle-free:23.26.3-slim-faststart` (Oracle Database Free 23ai, sem login no registry)
+- Imagem: `gvenzl/oracle-free:23.26.4-slim-faststart` (Oracle Database Free 23ai, sem login no registry)
 - Porta: 1521
 - Serviço (PDB): FREEPDB1
 - Usuário da aplicação: vortex_user (`APP_USER`), com a senha de `ORACLE_APP_USER_PASSWORD` na primeira subida do volume, obrigatória e sem padrão

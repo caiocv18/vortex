@@ -2,7 +2,7 @@
 
 # 1) Build stage: Node.js para build da aplicação
 # Node 26: vitest 5, jsdom 31, npm-run-all2 9 e vite 8 não aceitam mais o Node 20 (EOL)
-FROM node:26.13.0-alpine AS build
+FROM node:26.14.0-alpine AS build
 
 WORKDIR /app
 
