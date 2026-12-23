@@ -137,6 +137,19 @@ As seguintes tabelas são criadas automaticamente pelo Hibernate:
    - valor_venda
    - produto_id (FK)
 
+4. **reposicao** (reposições pedidas por agentes, pelo MCP)
+   - id (SEQUENCE: reposicao_seq)
+   - chave_idempotencia (única)
+   - produto_id e movimento_id (sem FK)
+   - quantidade
+   - justificativa
+   - usuario
+   - criada_em
+
+5. **operacao_processada** (mensagens da fila de movimentos que já foram gravadas)
+   - operation_id (chave primária)
+   - processada_em
+
 ## Dados de Teste
 
 O perfil `prd` (Oracle) começa sem dados. Os 10 tipos, 20 produtos e 20 movimentos de exemplo existem no H2 (`import.sql`, perfis padrão e `dev`) e no PostgreSQL (migração Flyway `V2__seed_demo_data.sql`, perfil `postgres`).

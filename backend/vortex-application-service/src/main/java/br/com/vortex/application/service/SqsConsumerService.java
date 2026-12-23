@@ -14,6 +14,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.messaging.handler.annotation.Header;
 import org.springframework.messaging.handler.annotation.Payload;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -47,6 +48,8 @@ public class SqsConsumerService {
      * mensagem volta para a fila, e a política de redrive a leva para a DLQ depois da terceira recepção sem sucesso.
      * Repetir vale até na falta de estoque: a fila não garante a ordem, e a entrada que cobre a saída pode chegar depois.
      *
+     * <p>O SQS também pode entregar de novo uma mensagem que deu certo. Essa termina aqui sem gravar nada, e sai da fila.
+     *
      * @param message Mensagem com dados do movimento
      */
     @SqsListener("${sqs.queue.movimento-estoque}")
@@ -56,13 +59,25 @@ public class SqsConsumerService {
                 message.getOperationId(), message.getProdutoId(), message.getTipoMovimentacao());
 
         try {
+            // Um id vazio valeria para todas as mensagens sem id: só a primeira seria gravada
+            if (!StringUtils.hasText(message.getOperationId())) {
+                throw new IllegalArgumentException("Mensagem sem operationId");
+            }
+
+            LocalDateTime agora = LocalDateTime.now(BusinessTime.ZONE);
+            if (movimentoEstoqueRepository.marcarOperacao(message.getOperationId(), agora) == 0) {
+                // A mensagem inteira: ela sai da fila aqui, e este é o único registro do que trazia
+                log.warn("Mensagem repetida, descartada: a operação já foi processada. {}", message);
+                return;
+            }
+
             // Busca o produto
             Produto produto = produtoRepository.buscarParaAtualizar(message.getProdutoId())
                     .orElseThrow(() -> new ResourceNotFoundException("Produto", "id", message.getProdutoId()));
 
             // Cria o movimento de estoque
             MovimentoEstoque movimento = new MovimentoEstoque();
-            movimento.setDataMovimento(LocalDateTime.now(BusinessTime.ZONE));
+            movimento.setDataMovimento(agora);
             movimento.setTipoMovimentacao(message.getTipoMovimentacao());
             movimento.setQuantidadeMovimentada(message.getQuantidadeMovimentada());
             movimento.setProduto(produto);

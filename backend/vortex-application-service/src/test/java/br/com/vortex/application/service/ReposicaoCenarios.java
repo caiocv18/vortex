@@ -329,7 +329,7 @@ abstract class ReposicaoCenarios {
         return movimento;
     }
 
-    private static List<Callable<Object>> vezes(int n, Callable<Object> acao) {
+    static List<Callable<Object>> vezes(int n, Callable<Object> acao) {
         return Collections.nCopies(n, acao);
     }
 
@@ -339,7 +339,7 @@ abstract class ReposicaoCenarios {
     }
 
     /** Larga todas juntas e devolve, na ordem, o resultado ou a exceção de cada uma. */
-    private static List<Object> emParalelo(List<Callable<Object>> acoes) throws InterruptedException {
+    static List<Object> emParalelo(List<Callable<Object>> acoes) throws InterruptedException {
         CyclicBarrier largada = new CyclicBarrier(acoes.size());
         try (ExecutorService executor = Executors.newFixedThreadPool(acoes.size())) {
             List<Future<Object>> futuros = executor.invokeAll(acoes.stream().<Callable<Object>>map(acao -> () -> {

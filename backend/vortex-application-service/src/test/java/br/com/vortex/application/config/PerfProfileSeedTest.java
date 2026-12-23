@@ -59,7 +59,7 @@ class PerfProfileSeedTest extends PostgresContainerSupport {
     @Test
     void flywayAppliesThePerfSeedAfterTheDemoMigrations() {
         assertEquals(PERF_DATABASE, jdbc.queryForObject("SELECT current_database()", String.class));
-        assertEquals(List.of("1", "2", "3", "1000"), jdbc.queryForList(
+        assertEquals(List.of("1", "2", "3", "4", "1000"), jdbc.queryForList(
                 "SELECT version FROM flyway_schema_history WHERE success ORDER BY installed_rank", String.class));
     }
 

@@ -38,7 +38,7 @@ import static org.mockito.Mockito.when;
 
 /**
  * O perfil {@code postgres} sozinho (sem o {@code test}, que traria o H2) contra um PostgreSQL 18 real: o Flyway
- * cria o esquema (V1 e V3) e semeia (V2), o Hibernate valida, e a API grava e lê pela porta HTTP com a cadeia de
+ * cria o esquema (V1, V3 e V4) e semeia (V2), o Hibernate valida, e a API grava e lê pela porta HTTP com a cadeia de
  * segurança real. Só o validate-token do serviço de autorização é simulado (o token é o nome do papel).
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
@@ -98,7 +98,7 @@ class PostgresProfileIntegrationTest extends PostgresContainerSupport {
 
         assertEquals("PostgreSQL", product);
         assertEquals(18, major);
-        assertEquals(List.of("1", "2", "3"), jdbc.queryForList(
+        assertEquals(List.of("1", "2", "3", "4"), jdbc.queryForList(
                 "SELECT version FROM flyway_schema_history WHERE success AND version IS NOT NULL ORDER BY installed_rank",
                 String.class));
     }

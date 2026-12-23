@@ -23,6 +23,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import software.amazon.awssdk.services.sqs.SqsAsyncClient;
 
 import java.util.Set;
+import java.util.UUID;
 import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -110,13 +111,21 @@ class SqsIntegrationWiringTest {
     @Test
     void theConsumerRecordsTheMovementOrThrowsAndRecordsNothing() {
         int antes = saldoDoProduto2();
-        MovimentoEstoqueMessageDTO saidaMaiorQueOSaldo = mensagem(TipoMovimentacao.SAIDA, antes + 1);
-        assertThrows(IllegalStateException.class, () -> sqsConsumerService.processarMovimentoEstoque(saidaMaiorQueOSaldo));
+        MovimentoEstoqueMessageDTO saida = mensagem(TipoMovimentacao.SAIDA, antes + 1);
+        assertThrows(IllegalStateException.class, () -> sqsConsumerService.processarMovimentoEstoque(saida));
         assertEquals(antes, saldoDoProduto2());
 
-        sqsConsumerService.processarMovimentoEstoque(mensagem(TipoMovimentacao.ENTRADA, 3));
+        MovimentoEstoqueMessageDTO entrada = mensagem(TipoMovimentacao.ENTRADA, 3);
+        sqsConsumerService.processarMovimentoEstoque(entrada);
         assertEquals(antes + 3, saldoDoProduto2());
-        sqsConsumerService.processarMovimentoEstoque(mensagem(TipoMovimentacao.SAIDA, 3));
+        // Entregue de novo, não soma outra vez
+        sqsConsumerService.processarMovimentoEstoque(entrada);
+        assertEquals(antes + 3, saldoDoProduto2());
+        // A saída que falhou não ficou marcada: a transação do consumidor desfez a marca, e agora ela é gravada
+        sqsConsumerService.processarMovimentoEstoque(saida);
+        assertEquals(2, saldoDoProduto2());
+
+        sqsConsumerService.processarMovimentoEstoque(mensagem(TipoMovimentacao.ENTRADA, antes - 2));
         assertEquals(antes, saldoDoProduto2());
     }
 
@@ -126,7 +135,7 @@ class SqsIntegrationWiringTest {
 
     private static MovimentoEstoqueMessageDTO mensagem(TipoMovimentacao tipo, int quantidade) {
         MovimentoEstoqueMessageDTO mensagem = new MovimentoEstoqueMessageDTO();
-        mensagem.setOperationId("op-1");
+        mensagem.setOperationId(UUID.randomUUID().toString());
         mensagem.setProdutoId(2L);
         mensagem.setTipoMovimentacao(tipo);
         mensagem.setQuantidadeMovimentada(quantidade);
