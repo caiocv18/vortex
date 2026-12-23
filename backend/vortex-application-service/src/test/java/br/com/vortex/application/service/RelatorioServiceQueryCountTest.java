@@ -107,12 +107,15 @@ class RelatorioServiceQueryCountTest extends PostgresContainerSupport {
                 SELECT p.id, p.descricao,
                        (SELECT SUM(m.quantidade_movimentada) FROM movimento_estoque m
                          WHERE m.produto_id = p.id AND m.tipo_movimentacao = 'SAIDA') AS unidades,
+                       (SELECT SUM(m.valor_venda * m.quantidade_movimentada) FROM movimento_estoque m
+                         WHERE m.produto_id = p.id AND m.tipo_movimentacao = 'SAIDA') AS receita,
                        (SELECT SUM(m.valor_venda * m.quantidade_movimentada)
                                - SUM(p.valor_fornecedor * m.quantidade_movimentada) FROM movimento_estoque m
                          WHERE m.produto_id = p.id AND m.tipo_movimentacao = 'SAIDA') AS lucro
                   FROM produto p ORDER BY p.id""",
                 (rs, i) -> new LucroPorProdutoDTO(rs.getLong("id"), rs.getString("descricao"),
                         rs.getLong("unidades"),
+                        rs.getBigDecimal("receita") == null ? BigDecimal.ZERO : rs.getBigDecimal("receita"),
                         rs.getBigDecimal("lucro") == null ? BigDecimal.ZERO : rs.getBigDecimal("lucro")));
 
         assertEquals(2_000, esperado.size());
@@ -139,9 +142,8 @@ class RelatorioServiceQueryCountTest extends PostgresContainerSupport {
         jdbc.update("INSERT INTO produto (id, descricao, valor_fornecedor, quantidade_em_estoque, tipo_produto_id)"
                 + " VALUES (900001, 'Never sold', 12.50, 7, 4)");
 
-        LucroPorProdutoDTO lucro = relatorioService.gerarRelatorioLucroPorProduto().stream()
-                .filter(dto -> dto.getId() == 900001L).findFirst().orElseThrow();
-        assertEquals(new LucroPorProdutoDTO(900001L, "Never sold", 0L, BigDecimal.ZERO), lucro);
+        LucroPorProdutoDTO lucro = profitOf(900001L);
+        assertEquals(new LucroPorProdutoDTO(900001L, "Never sold", 0L, BigDecimal.ZERO, BigDecimal.ZERO), lucro);
 
         ProdutoPorTipoDTO porTipo = relatorioService.gerarRelatorioProdutosPorTipo(4L).stream()
                 .filter(dto -> dto.getId() == 900001L).findFirst().orElseThrow();
@@ -158,10 +160,33 @@ class RelatorioServiceQueryCountTest extends PostgresContainerSupport {
                     + " valor_venda, produto_id) VALUES (?, CURRENT_TIMESTAMP, 'SAIDA', 2147483647, 13.50, 900002)", id);
         }
 
-        LucroPorProdutoDTO lucro = relatorioService.gerarRelatorioLucroPorProduto().stream()
-                .filter(dto -> dto.getId() == 900002L).findFirst().orElseThrow();
+        LucroPorProdutoDTO lucro = profitOf(900002L);
 
-        assertEquals(new LucroPorProdutoDTO(900002L, "Best seller", 4294967294L, new BigDecimal("15032385529.00")), lucro);
+        assertEquals(new LucroPorProdutoDTO(900002L, "Best seller", 4294967294L, new BigDecimal("57982058469.00"),
+                new BigDecimal("15032385529.00")), lucro);
+    }
+
+    /** O preço fica na saída, e o custo é o de hoje: quando ele muda, só o lucro muda. */
+    @Test
+    void aNewSupplierPriceChangesTheProfitAndNotTheRevenue() {
+        jdbc.update("INSERT INTO produto (id, descricao, valor_fornecedor, quantidade_em_estoque, tipo_produto_id)"
+                + " VALUES (900003, 'Repriced', 10.00, 0, 4)");
+        jdbc.update("INSERT INTO movimento_estoque (id, data_movimento, tipo_movimentacao, quantidade_movimentada,"
+                + " valor_venda, produto_id) VALUES (900003, CURRENT_TIMESTAMP, 'SAIDA', 4, 13.50, 900003)");
+        assertEquals(repriced("14.00"), profitOf(900003L));
+
+        jdbc.update("UPDATE produto SET valor_fornecedor = 15.00 WHERE id = 900003");
+
+        assertEquals(repriced("-6.00"), profitOf(900003L));
+    }
+
+    private static LucroPorProdutoDTO repriced(String lucro) {
+        return new LucroPorProdutoDTO(900003L, "Repriced", 4L, new BigDecimal("54.00"), new BigDecimal(lucro));
+    }
+
+    private LucroPorProdutoDTO profitOf(Long produtoId) {
+        return relatorioService.gerarRelatorioLucroPorProduto().stream()
+                .filter(dto -> dto.getId().equals(produtoId)).findFirst().orElseThrow();
     }
 
     private long statementsOf(Supplier<?> report) {

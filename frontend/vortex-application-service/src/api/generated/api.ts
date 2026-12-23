@@ -40,6 +40,10 @@ export interface LucroPorProdutoDTO {
      */
     'lucroTotal'?: number;
     /**
+     * Receita total: a soma do que cada saída vendeu, com o preço gravado nela
+     */
+    'receitaTotal'?: number;
+    /**
      * Total de unidades vendidas
      */
     'totalUnidadesVendidas'?: number;
@@ -990,7 +994,7 @@ export class ProdutosApi extends BaseAPI {
 export const RelatriosApiAxiosParamCreator = function (configuration?: Configuration) {
     return {
         /**
-         * Retorna uma lista com ID/descrição do produto, total de unidades vendidas e lucro total
+         * Retorna uma lista com ID/descrição do produto, total de unidades vendidas, receita total e lucro total
          * @summary Gera relatório de lucro por produto
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -1066,7 +1070,7 @@ export const RelatriosApiFp = function(configuration?: Configuration) {
     const localVarAxiosParamCreator = RelatriosApiAxiosParamCreator(configuration)
     return {
         /**
-         * Retorna uma lista com ID/descrição do produto, total de unidades vendidas e lucro total
+         * Retorna uma lista com ID/descrição do produto, total de unidades vendidas, receita total e lucro total
          * @summary Gera relatório de lucro por produto
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -1100,7 +1104,7 @@ export const RelatriosApiFactory = function (configuration?: Configuration, base
     const localVarFp = RelatriosApiFp(configuration)
     return {
         /**
-         * Retorna uma lista com ID/descrição do produto, total de unidades vendidas e lucro total
+         * Retorna uma lista com ID/descrição do produto, total de unidades vendidas, receita total e lucro total
          * @summary Gera relatório de lucro por produto
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -1126,7 +1130,7 @@ export const RelatriosApiFactory = function (configuration?: Configuration, base
  */
 export class RelatriosApi extends BaseAPI {
     /**
-     * Retorna uma lista com ID/descrição do produto, total de unidades vendidas e lucro total
+     * Retorna uma lista com ID/descrição do produto, total de unidades vendidas, receita total e lucro total
      * @summary Gera relatório de lucro por produto
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}

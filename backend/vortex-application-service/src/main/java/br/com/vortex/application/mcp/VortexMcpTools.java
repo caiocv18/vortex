@@ -101,9 +101,9 @@ public class VortexMcpTools {
     }
 
     @McpTool(name = "relatorio_lucro_por_produto", title = "Relatório de lucro por produto",
-            description = "Unidades vendidas e lucro em reais de cada produto, em todo o histórico. O lucro usa o "
-                    + "custo atual do fornecedor, não o da época da venda. Traz todos os produtos, sem limite, "
-                    + "inclusive os que nunca venderam (zero).",
+            description = "Unidades vendidas, receita e lucro em reais de cada produto, em todo o histórico. A receita "
+                    + "usa o preço de cada venda, e o lucro usa o custo atual do fornecedor, não o da época da venda. "
+                    + "Traz todos os produtos, sem limite, inclusive os que nunca venderam (zero).",
             annotations = @McpTool.McpAnnotations(readOnlyHint = true, destructiveHint = false, idempotentHint = true,
                     openWorldHint = false))
     public Lucros relatorioLucroPorProduto() {

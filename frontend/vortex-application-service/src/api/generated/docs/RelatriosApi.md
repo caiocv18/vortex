@@ -10,7 +10,7 @@ All URIs are relative to *http://localhost:8080/api*
 # **gerarRelatorioLucroPorProduto**
 > LucroPorProdutoDTO gerarRelatorioLucroPorProduto()
 
-Retorna uma lista com ID/descrição do produto, total de unidades vendidas e lucro total
+Retorna uma lista com ID/descrição do produto, total de unidades vendidas, receita total e lucro total
 
 ### Example
 

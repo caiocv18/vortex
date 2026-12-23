@@ -25,6 +25,9 @@ public class LucroPorProdutoDTO {
     @Schema(description = "Total de unidades vendidas", example = "15")
     private Long totalUnidadesVendidas;
 
+    @Schema(description = "Receita total: a soma do que cada saída vendeu, com o preço gravado nela", example = "28928.55")
+    private BigDecimal receitaTotal;
+
     @Schema(description = "Lucro total", example = "7500.00")
     private BigDecimal lucroTotal;
 }

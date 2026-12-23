@@ -52,6 +52,10 @@ export const useReportStore = defineStore('report', {
   },
 
   getters: {
+    totalRevenue: (state) => {
+      return state.profitByProduct.reduce((total, item) => total + (item.receitaTotal || 0), 0)
+    },
+
     totalProfit: (state) => {
       return state.profitByProduct.reduce((total, item) => total + (item.lucroTotal || 0), 0)
     },

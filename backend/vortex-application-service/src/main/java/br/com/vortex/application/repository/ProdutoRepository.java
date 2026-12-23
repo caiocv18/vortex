@@ -38,7 +38,7 @@ public interface ProdutoRepository extends JpaRepository<Produto, Long> {
     Optional<Produto> buscarParaAtualizar(@Param("id") Long id);
 
     /**
-     * O relatório de lucro inteiro numa consulta: cada produto com as unidades e o lucro das suas saídas.
+     * O relatório de lucro inteiro numa consulta: cada produto com as unidades, a receita e o lucro das suas saídas.
      *
      * <p>O filtro {@code SAIDA} fica no {@code ON} do {@code LEFT JOIN}, não no {@code WHERE}: no {@code WHERE} ele
      * tiraria do resultado o produto que nunca vendeu, que tem de sair com zero. O lucro é a soma das vendas menos a
@@ -51,6 +51,7 @@ public interface ProdutoRepository extends JpaRepository<Produto, Long> {
             SELECT new br.com.vortex.application.dto.LucroPorProdutoDTO(
                        p.id, p.descricao,
                        COALESCE(SUM(m.quantidadeMovimentada), 0L),
+                       COALESCE(SUM(m.valorVenda * m.quantidadeMovimentada), 0),
                        COALESCE(SUM(m.valorVenda * m.quantidadeMovimentada), 0)
                            - COALESCE(SUM(p.valorFornecedor * m.quantidadeMovimentada), 0))
               FROM Produto p
