@@ -5,6 +5,7 @@ import br.com.vortex.application.exception.ResourceNotFoundException;
 import br.com.vortex.application.model.TipoProduto;
 import br.com.vortex.application.repository.ProdutoRepository;
 import br.com.vortex.application.repository.TipoProdutoRepository;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Sort;
@@ -38,6 +39,7 @@ public class TipoProdutoService {
      * @return DTO do tipo de produto criado
      */
     @Transactional
+    @CacheEvict(value = "produto-types", allEntries = true)
     public TipoProdutoDTO criar(TipoProdutoDTO tipoProdutoDTO) {
         TipoProduto tipoProduto = new TipoProduto();
         tipoProduto.setNome(tipoProdutoDTO.getNome());
@@ -90,6 +92,7 @@ public class TipoProdutoService {
      * @throws ResourceNotFoundException se o tipo de produto não for encontrado
      */
     @Transactional
+    @CacheEvict(value = "produto-types", allEntries = true)
     public TipoProdutoDTO atualizar(Long id, TipoProdutoDTO tipoProdutoDTO) {
         TipoProduto tipoProduto = tipoProdutoRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException(TIPO_PRODUTO, "id", id));
@@ -109,6 +112,7 @@ public class TipoProdutoService {
      * @throws DataIntegrityViolationException se houver produtos associados ao tipo de produto
      */
     @Transactional
+    @CacheEvict(value = "produto-types", allEntries = true)
     public void excluir(Long id) {
         TipoProduto tipoProduto = tipoProdutoRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException(TIPO_PRODUTO, "id", id));

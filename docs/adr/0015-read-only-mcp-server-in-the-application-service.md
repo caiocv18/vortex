@@ -46,6 +46,10 @@ Facts that shaped this decision, as of 2026-12-15:
 - The cache behind `GET /api/produtos/{id}` keeps its staleness; this record does not fix it.
 - A Spring Boot minor upgrade now waits for the matching Spring AI line. `swagger-annotations-jakarta` is pinned to the version springdoc asks for, because Maven would pick Spring AI's older one.
 
+## Amendment (2026-12-22): a stock movement clears the cached product
+
+Every movement now clears the product it changed, and every write of a product type clears the types. The balance behind `GET /api/produtos/{id}` is stale in two cases only, for up to the 30 minutes of its time to live: the clear failed because Redis was down, or a read that raced the movement stored the balance it had just read. `consultar_saldo` still reads the database.
+
 ## References
 
 - [Roles and permissions](../security/roles.md)

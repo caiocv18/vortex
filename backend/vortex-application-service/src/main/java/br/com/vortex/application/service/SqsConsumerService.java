@@ -11,6 +11,7 @@ import br.com.vortex.application.repository.MovimentoEstoqueRepository;
 import br.com.vortex.application.repository.ProdutoRepository;
 import io.awspring.cloud.sqs.annotation.SqsListener;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.messaging.handler.annotation.Header;
 import org.springframework.messaging.handler.annotation.Payload;
 import org.springframework.transaction.annotation.Transactional;
@@ -45,6 +46,7 @@ public class SqsConsumerService {
      * @param message Mensagem com dados do movimento
      */
     @SqsListener("${sqs.queue.movimento-estoque}")
+    @CacheEvict(value = "produtos", key = "#message.produtoId")
     @Transactional
     public void processarMovimentoEstoque(@Payload MovimentoEstoqueMessageDTO message) {
         log.info("Processando movimento de estoque assíncrono. OperationId: {}, Produto: {}, Tipo: {}", 

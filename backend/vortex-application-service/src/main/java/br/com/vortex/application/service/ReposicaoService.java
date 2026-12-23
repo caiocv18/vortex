@@ -11,6 +11,7 @@ import br.com.vortex.application.model.enums.TipoMovimentacao;
 import br.com.vortex.application.repository.MovimentoEstoqueRepository;
 import br.com.vortex.application.repository.ReposicaoRepository;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -62,6 +63,7 @@ public class ReposicaoService {
      * @throws ReposicaoRecusadaException se a chamada tem de ser corrigida antes de repetir
      * @throws ResourceNotFoundException se o produto não for encontrado
      */
+    @CacheEvict(value = "produtos", key = "#produtoId")
     public ReposicaoDTO repor(Long produtoId, Integer quantidade, String justificativa, String chaveIdempotencia,
                               String usuario) {
         if (quantidade < 1 || quantidade > maxQuantidade) {

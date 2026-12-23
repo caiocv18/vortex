@@ -46,7 +46,8 @@ public class ProdutoService {
      * @throws ResourceNotFoundException se o tipo de produto não for encontrado
      */
     @Transactional
-    @CacheEvict(value = "produtos", allEntries = true)
+    // Num banco em memória os ids recomeçam a cada partida, e o Redis ainda guarda os produtos da anterior
+    @CacheEvict(value = "produtos", key = "#result.id")
     public ProdutoDTO criar(ProdutoDTO produtoDTO) {
         log.debug("Iniciando criação de produto: {}", produtoDTO.getDescricao());
         
@@ -107,8 +108,9 @@ public class ProdutoService {
     }
 
     /**
-     * Lê o saldo de um produto direto do banco. Não passa pelo cache {@code produtos} de {@link #buscarPorId}:
-     * nenhum movimento o invalida, então com o Redis ligado o saldo dali pode estar velho até o TTL.
+     * Lê o saldo de um produto direto do banco. Não passa pelo cache {@code produtos} de {@link #buscarPorId}: cada
+     * movimento o limpa, mas o saldo dali ainda fica velho até o TTL se a limpeza falhar ou se uma leitura simultânea ao
+     * movimento guardar o que tinha acabado de ler.
      *
      * @param id ID do produto
      * @return saldo atual
@@ -131,7 +133,7 @@ public class ProdutoService {
      * @throws ResourceNotFoundException se o produto ou o tipo de produto não for encontrado
      */
     @Transactional
-    @CacheEvict(value = {"produtos", "produto-types"}, key = "#id")
+    @CacheEvict(value = "produtos", key = "#id")
     public ProdutoDTO atualizar(Long id, ProdutoDTO produtoDTO) {
         log.debug("Iniciando atualização do produto ID: {}", id);
         
@@ -169,7 +171,7 @@ public class ProdutoService {
      * @throws DataIntegrityViolationException se houver movimentos de estoque associados ao produto
      */
     @Transactional
-    @CacheEvict(value = {"produtos", "produto-types"}, key = "#id")
+    @CacheEvict(value = "produtos", key = "#id")
     public void excluir(Long id) {
         log.debug("Iniciando exclusão do produto ID: {}", id);
         

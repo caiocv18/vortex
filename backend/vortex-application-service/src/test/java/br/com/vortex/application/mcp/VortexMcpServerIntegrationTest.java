@@ -1,7 +1,6 @@
 package br.com.vortex.application.mcp;
 
 import br.com.vortex.application.config.BusinessTime;
-import br.com.vortex.application.dto.MovimentoEstoqueDTO;
 import br.com.vortex.application.model.MovimentoEstoque;
 import br.com.vortex.application.model.Produto;
 import br.com.vortex.application.model.Reposicao;
@@ -10,7 +9,6 @@ import br.com.vortex.application.repository.MovimentoEstoqueRepository;
 import br.com.vortex.application.repository.ProdutoRepository;
 import br.com.vortex.application.repository.ReposicaoRepository;
 import br.com.vortex.application.service.AuthServiceClient;
-import br.com.vortex.application.service.MovimentoEstoqueService;
 import br.com.vortex.application.service.ProdutoService;
 import br.com.vortex.application.service.RelatorioService;
 import io.modelcontextprotocol.client.McpClient;
@@ -107,8 +105,6 @@ class VortexMcpServerIntegrationTest {
     private int porta;
     @Autowired
     private ProdutoService produtoService;
-    @Autowired
-    private MovimentoEstoqueService movimentoEstoqueService;
     @Autowired
     private ProdutoRepository produtoRepository;
     @Autowired
@@ -234,19 +230,18 @@ class VortexMcpServerIntegrationTest {
         assertThat(saldo.propertyNames()).containsExactlyInAnyOrder("produtoId", "descricao", "quantidadeEmEstoque");
     }
 
+    /** O saldo muda por fora dos serviços, que limpariam o cache: é o que sobra dele quando o Redis cai na hora de limpar. */
     @Test
-    void oSaldoAcompanhaOMovimentoMesmoComOCacheLigado() {
+    void oSaldoVemDoBancoMesmoComOCacheVelho() {
         int antes = produtoService.buscarPorId(3L).getQuantidadeEmEstoque();
         assertThat(ler("consultar_saldo", Map.of("produtoId", 3)).path("quantidadeEmEstoque").asInt()).isEqualTo(antes);
 
-        MovimentoEstoqueDTO entrada = new MovimentoEstoqueDTO();
-        entrada.setProdutoId(3L);
-        entrada.setTipoMovimentacao(TipoMovimentacao.ENTRADA);
-        entrada.setQuantidadeMovimentada(7);
-        movimentoEstoqueService.criar(entrada, "mcp-test");
+        Produto produto = produtoRepository.findById(3L).orElseThrow();
+        produto.setQuantidadeEmEstoque(antes + 7);
+        produtoRepository.save(produto);
 
         assertThat(produtoService.buscarPorId(3L).getQuantidadeEmEstoque())
-                .as("o cache tem de estar ligado, ou este teste não prova nada").isEqualTo(antes);
+                .as("o cache tem de estar ligado e velho, ou este teste não prova nada").isEqualTo(antes);
         assertThat(ler("consultar_saldo", Map.of("produtoId", 3)).path("quantidadeEmEstoque").asInt())
                 .isEqualTo(antes + 7);
     }
