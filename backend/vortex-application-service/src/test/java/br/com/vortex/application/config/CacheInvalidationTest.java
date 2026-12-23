@@ -259,6 +259,7 @@ class CacheInvalidationTest {
     @Test
     void oMovimentoDaFilaLimpaOProdutoDele() {
         MovimentoEstoqueMessageDTO mensagem = new MovimentoEstoqueMessageDTO();
+        mensagem.setOperationId("op-1");
         mensagem.setProdutoId(1L);
         mensagem.setTipoMovimentacao(TipoMovimentacao.ENTRADA);
         mensagem.setQuantidadeMovimentada(3);
