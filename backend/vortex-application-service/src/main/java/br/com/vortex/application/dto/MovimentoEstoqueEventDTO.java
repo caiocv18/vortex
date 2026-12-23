@@ -40,12 +40,12 @@ public class MovimentoEstoqueEventDTO extends KafkaEventDTO {
     private Integer quantidadeMovimentada;
     
     /**
-     * Valor da venda (para saídas)
+     * Valor de venda de uma unidade (para saídas)
      */
     private BigDecimal valorVenda;
     
     /**
-     * Valor do fornecedor
+     * Valor do fornecedor de uma unidade: o do cadastro do produto na hora do movimento
      */
     private BigDecimal valorFornecedor;
     
@@ -65,7 +65,7 @@ public class MovimentoEstoqueEventDTO extends KafkaEventDTO {
     private LocalDateTime dataMovimento;
     
     /**
-     * Lucro da operação (para saídas)
+     * Lucro da saída inteira: (valorVenda - valorFornecedor) * quantidadeMovimentada
      */
     private BigDecimal lucro;
     

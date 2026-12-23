@@ -61,15 +61,18 @@ class KafkaProducerServiceTest {
         when(kafkaTemplate.send(anyString(), anyString(), any())).thenReturn(new CompletableFuture<>());
     }
 
+    /** Os valores do evento são de uma unidade. Descontar o custo de todas do preço de uma fazia da venda um prejuízo. */
     @Test
-    void saleMovementCarriesTheProfit() {
-        MovimentoEstoque saida = movimento(TipoMovimentacao.SAIDA, new BigDecimal("50.00"));
+    void saleMovementCarriesTheProfitOfAllItsUnits() {
+        MovimentoEstoque saida = movimento(TipoMovimentacao.SAIDA, new BigDecimal("1.62"));
 
         service.publicarMovimentoEstoque(saida, produto(), 60, "alice");
 
         MovimentoEstoqueEventDTO event = assertInstanceOf(MovimentoEstoqueEventDTO.class, sent("movimentos", "produto-7"));
-        // 50 de venda menos 10 unidades a 1,20
-        assertEquals(new BigDecimal("38.00"), event.getLucro());
+        // 10 unidades compradas a 1,20 e vendidas a 1,62
+        assertEquals(new BigDecimal("1.62"), event.getValorVenda());
+        assertEquals(new BigDecimal("1.20"), event.getValorFornecedor());
+        assertEquals(new BigDecimal("4.20"), event.getLucro());
     }
 
     @Test

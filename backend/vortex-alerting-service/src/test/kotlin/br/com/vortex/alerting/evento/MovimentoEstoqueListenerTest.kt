@@ -30,7 +30,7 @@ class MovimentoEstoqueListenerTest {
          "sessionId":null,"userId":null,"metadata":null,"movimentoId":42,"produtoId":7,
          "produtoDescricao":"Caneta","tipoMovimentacao":"SAIDA","quantidadeMovimentada":9,"valorVenda":30.00,
          "valorFornecedor":12.50,"estoqueAnterior":12,"estoqueAtual":3,"dataMovimento":"2026-12-08T07:00:00",
-         "lucro":17.50,"tipoProduto":"Papelaria"}
+         "lucro":157.50,"tipoProduto":"Papelaria"}
         """.trimIndent()
 
     private val movimento = Movimento(42, 7, "Caneta", 12, 3, quantidadeSaida = 9)
