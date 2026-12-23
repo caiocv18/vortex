@@ -151,7 +151,7 @@ abstract class MovimentoRepetidoCenarios {
             return "sem erro";
         }));
 
-        assertThat(resultados).allSatisfy(r -> assertThat(r).isInstanceOf(IllegalStateException.class));
+        assertThat(resultados).hasSize(6).allSatisfy(r -> assertThat(r).isInstanceOf(IllegalStateException.class));
         entregar(mensagem(TipoMovimentacao.ENTRADA, 10));
         entregar(saida);
         assertThat(saldo()).isEqualTo(5);
