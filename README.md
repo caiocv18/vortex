@@ -78,7 +78,7 @@ cd backend/vortex-application-service && ./mvnw spring-boot:run -Dspring-boot.ru
 cd frontend/vortex-application-service && npm ci && npm run dev
 ```
 
-The authorization service signs its tokens with an RSA key pair that stays out of git. The launcher creates it; to create it by hand, run the two `openssl` commands in [the service's README](backend/vortex-authorization-service/README.md#chaves-rsa-do-jwt) once, before the first `quarkus:dev`. The `dev` profile keeps the application service on H2 with a local cache, so it needs neither Oracle nor Redis.
+The authorization service signs its tokens with an RSA key pair that stays out of git. The launcher creates it; to create it by hand, run the key block of [the service's README](backend/vortex-authorization-service/README.md#chaves-rsa-do-jwt) once, from inside `backend/vortex-authorization-service`, before the first `quarkus:dev`. The `dev` profile keeps the application service on H2 with a local cache, so it needs neither Oracle nor Redis.
 
 ## Security
 

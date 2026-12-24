@@ -56,7 +56,7 @@ def target_schema(spark: SparkSession, table: str) -> StructType:
 
 def write_target(aggregate: DataFrame, table: str) -> None:
     # One partition, one write stream. The direct write opens a stream per partition and commits them all
-    # at the end: with 200 partitions the first batch opened 839 streams in 9 minutes and never committed
+    # at the end: one batch opened 839 streams in 9 minutes, and the ttl cut it before the commit (ADR 0008)
     (
         aggregate.coalesce(1)
         .write.format("bigquery")

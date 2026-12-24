@@ -55,6 +55,11 @@ Facts that shaped the design, as of 2026-11-14:
 - The data volume takes its zone from `availability_zone_id`, not from the subnet, so a subnet replaced in the same zone id leaves the volume alone. Changing the zone id replaces both, and the volume cannot be replaced without first removing `prevent_destroy`.
 - The clone takes the default branch, so an instance launched before this change reached `master` has no `infra/cloud` in `/opt/vortex`; its log says so, and the next launch fixes it.
 
+## Amendment (2026-12-22): the T4g trial runs until the end of 2027
+
+- AWS extended the free trial. The EC2 FAQ, read on 2026-12-22, gives 2027-12-31 as the last day, where the Context and the Consequences above say 2026-12-31. The terms are the same: up to 750 hours a month of `t4g.small`, added up across Regions, without the surplus CPU credits.
+- The rest of the cost does not change: the public IPv4 address, the disks and any surplus CPU credits, as in the Consequences above. The deadline of the plan B, a `t3.small`, moves to the end of 2027. Source: https://aws.amazon.com/ec2/faqs/, section on the T4g free trial.
+
 ## References
 
 - `infra/terraform/demo/`: the stack.

@@ -230,7 +230,7 @@ Every `#checkov:skip` in the code states why the control does not pay for itself
 | State bucket (a few KB, a few requests per run) | cents |
 | Budget | free (the first two budgets cost nothing) |
 | Demo data volume (5 GiB gp3, always there) | US$ 0.40 |
-| Demo instance (`t4g.small`), only while on | instance hours free under the T4g trial until 2026-12-31, then about US$ 0.017/hour; CPU above the baseline not earned back before stop or terminate costs US$ 0.04 per vCPU-hour (unlimited credits, not covered by the trial) |
+| Demo instance (`t4g.small`), only while on | instance hours free under the T4g trial until 2027-12-31, then about US$ 0.017/hour; CPU above the baseline not earned back before stop or terminate costs US$ 0.04 per vCPU-hour (unlimited credits, not covered by the trial) |
 | Demo public IPv4 address and 10 GiB root volume, only while on | US$ 0.005/hour plus about US$ 0.001/hour |
 | Site distributions and their function | free within the CloudFront always free tier (1 TB out, 10 million requests and 2 million function invocations a month) |
 | Site alias records (A, AAAA, HTTPS) | free: Route 53 does not charge alias queries to CloudFront |

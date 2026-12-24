@@ -104,6 +104,19 @@ Facts that shaped the decision, as of 2026-12-08:
 - **Required check:** `alerting-service` was already in the master ruleset's required checks when this
   amendment was written.
 
+## Amendment (2026-12-22): a logout does not reach an access token already issued
+
+- The amendment of 2026-12-10 says that a logout applies on the next request. It does not. The
+  `validate-token` endpoint checks the signature, the issuer, the expiry and that the user exists and is
+  active, and answers with the roles of the database. A deactivated user and a role change do apply on the
+  next request; a logout only revokes the refresh token, so an access token issued before it keeps working
+  until it expires, 15 minutes after it was issued, plus the 60 seconds of clock skew that the check
+  tolerates. This holds for the application service too, which makes the same call.
+- The choice between the two checks does not change: a check by signature alone would also delay the
+  deactivated user and the role change.
+- Making a logout immediate would take a list of revoked tokens, or a session id that `validate-token` looks
+  up. Neither is decided.
+
 ## References
 
 - `backend/vortex-alerting-service/` (code, `pom.xml`, `Dockerfile`)

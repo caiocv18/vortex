@@ -21,8 +21,8 @@ import java.time.Duration
  * only access tokens (a refresh token has no `email`, and carries `type: refresh`) and refuses `active: false`.
  *
  * Fails closed: with no key, or an unreadable one, every token is invalid. What it cannot see is the server's
- * state (logout, a user deactivated or a role changed after the token was issued), so it only stands in while
- * the auth service is down, for at most the access token's lifetime (15 minutes).
+ * state (a user deactivated or a role changed after the token was issued), so it only stands in while the auth
+ * service is down, for at most the access token's lifetime (15 minutes).
  *
  * @param chavePublica the auth service's RSA public key; `null` refuses every token
  * @param emissor issuer required in `iss`; blank means [EMISSOR_PADRAO]
