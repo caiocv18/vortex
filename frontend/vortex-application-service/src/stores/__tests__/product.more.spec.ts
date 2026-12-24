@@ -73,25 +73,25 @@ describe('product store (errors and races)', () => {
     expect(store.items.map(p => p.id)).toEqual([3])
   })
 
-  it('records the error and rethrows when creating fails, without reloading', async () => {
+  it('rethrows a failed create without reloading, and does not take it for a failed list', async () => {
     api.createProduto.mockRejectedValue(new Error('Request failed with status code 400'))
     const store = useProductStore()
 
     await expect(store.createProduct(produto(0))).rejects.toThrow('status code 400')
 
-    expect(store.error).toBe('Request failed with status code 400')
+    expect(store.error).toBeNull()
     expect(store.loading).toBe(false)
     expect(api.findAllProdutos).not.toHaveBeenCalled()
   })
 
-  it('records the error and rethrows when updating fails, without reloading', async () => {
+  it('rethrows a failed update without reloading, and does not take it for a failed list', async () => {
     api.updateProduto.mockRejectedValue(new Error('Request failed with status code 404'))
     const store = useProductStore()
 
     await expect(store.updateProduct(9, produto(9))).rejects.toThrow('status code 404')
 
     expect(api.updateProduto).toHaveBeenCalledWith(9, produto(9))
-    expect(store.error).toBe('Request failed with status code 404')
+    expect(store.error).toBeNull()
     expect(store.loading).toBe(false)
     expect(api.findAllProdutos).not.toHaveBeenCalled()
   })
@@ -105,11 +105,11 @@ describe('product store (errors and races)', () => {
     expect(store.error).toBeNull()
   })
 
-  it('records the error and rethrows when the product by id fails', async () => {
+  it('rethrows when the product by id fails', async () => {
     api.findProdutoById.mockRejectedValue(new Error('Request failed with status code 404'))
     const store = useProductStore()
 
     await expect(store.getProductById(7)).rejects.toThrow('status code 404')
-    expect(store.error).toBe('Request failed with status code 404')
+    expect(store.error).toBeNull()
   })
 })

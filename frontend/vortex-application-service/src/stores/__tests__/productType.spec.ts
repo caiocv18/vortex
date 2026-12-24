@@ -72,6 +72,40 @@ describe('productType store', () => {
     expect(store.loading).toBe(false)
   })
 
+  it('forgets the failure of the list only when the list loads', async () => {
+    const store = await storeWith(tipo(1))
+    api.findAllTiposProduto.mockRejectedValueOnce(new Error('Network Error'))
+    await store.fetchProductTypes()
+    api.createTipoProduto.mockResolvedValue(okResponse(tipo(9, 'Novo'), 201))
+
+    await store.createProductType({ nome: 'Novo' })
+    expect(store.error).toBe('Network Error')
+
+    await store.fetchProductTypes()
+    expect(store.error).toBeNull()
+  })
+
+  // Uma busca pendurada numa tela falha por tempo esgotado depois de a tela seguinte já ter a lista
+  it('ignores the answer and the failure of an older search', async () => {
+    const answers: Array<{ resolve: (v: unknown) => void; reject: (e: unknown) => void }> = []
+    const list = api.findAllTiposProduto as unknown as { mockImplementation: (f: () => Promise<unknown>) => void }
+    list.mockImplementation(() => new Promise((resolve, reject) => answers.push({ resolve, reject })))
+    const store = useProductTypeStore()
+    const searches = [store.fetchProductTypes(), store.fetchProductTypes(), store.fetchProductTypes()]
+
+    answers[0]!.reject(new Error('timeout'))
+    answers[1]!.resolve(okResponse([tipo(1)]))
+    await Promise.all(searches.slice(0, 2))
+    expect(store.productTypes).toEqual([])
+    expect(store.loading).toBe(true)
+
+    answers[2]!.resolve(okResponse([tipo(2)]))
+    await searches[2]
+    expect(store.productTypes).toEqual([tipo(2)])
+    expect(store.error).toBeNull()
+    expect(store.loading).toBe(false)
+  })
+
   it('appends the created type and returns it', async () => {
     const store = await storeWith(tipo(1))
     api.createTipoProduto.mockResolvedValue(okResponse(tipo(9, 'Novo'), 201))
@@ -84,14 +118,14 @@ describe('productType store', () => {
     expect(store.loading).toBe(false)
   })
 
-  it('keeps the error and rethrows when the create fails', async () => {
+  it('rethrows a failed create, and does not take it for a failed list', async () => {
     const store = await storeWith(tipo(1))
     const failure = new Error('Bad Request')
     api.createTipoProduto.mockRejectedValue(failure)
 
     await expect(store.createProductType({ nome: 'X' })).rejects.toBe(failure)
 
-    expect(store.error).toBe('Bad Request')
+    expect(store.error).toBeNull()
     expect(store.productTypes).toHaveLength(1)
     expect(store.loading).toBe(false)
   })
@@ -118,14 +152,14 @@ describe('productType store', () => {
     expect(store.productTypes).toEqual([tipo(1)])
   })
 
-  it('keeps the error and rethrows when the update fails', async () => {
+  it('rethrows a failed update, and does not take it for a failed list', async () => {
     const store = await storeWith(tipo(1))
     const failure = new Error('Conflict')
     api.updateTipoProduto.mockRejectedValue(failure)
 
     await expect(store.updateProductType(1, tipo(1, 'Y'))).rejects.toBe(failure)
 
-    expect(store.error).toBe('Conflict')
+    expect(store.error).toBeNull()
     expect(store.productTypes).toEqual([tipo(1)])
     expect(store.loading).toBe(false)
   })
@@ -141,14 +175,14 @@ describe('productType store', () => {
     expect(store.loading).toBe(false)
   })
 
-  it('keeps the list and rethrows when the delete fails', async () => {
+  it('keeps the list and rethrows a failed delete, and does not take it for a failed list', async () => {
     const store = await storeWith(tipo(1))
     const failure = new Error('In use')
     api.deleteTipoProduto.mockRejectedValue(failure)
 
     await expect(store.deleteProductType(1)).rejects.toBe(failure)
 
-    expect(store.error).toBe('In use')
+    expect(store.error).toBeNull()
     expect(store.productTypes).toEqual([tipo(1)])
     expect(store.loading).toBe(false)
   })
@@ -158,18 +192,16 @@ describe('productType store', () => {
     ['createProductType', () => api.createTipoProduto, (s: ReturnType<typeof useProductTypeStore>) => s.createProductType({ nome: 'N' })],
     ['updateProductType', () => api.updateTipoProduto, (s: ReturnType<typeof useProductTypeStore>) => s.updateProductType(1, tipo(1))],
     ['deleteProductType', () => api.deleteTipoProduto, (s: ReturnType<typeof useProductTypeStore>) => s.deleteProductType(1)],
-  ] as const)('%s clears the previous error and loads while the call is pending', async (_name, method, run) => {
+  ] as const)('%s loads while the call is pending', async (_name, method, run) => {
     let resolve!: (value: unknown) => void
     ;(method() as unknown as { mockReturnValue: (v: unknown) => void }).mockReturnValue(
       new Promise(r => { resolve = r })
     )
     const store = useProductTypeStore()
-    store.error = 'old failure'
 
     const pending = run(store)
 
     expect(store.loading).toBe(true)
-    expect(store.error).toBeNull()
     resolve(okResponse(tipo(1)))
     await pending
     expect(store.loading).toBe(false)
@@ -184,12 +216,12 @@ describe('productType store', () => {
     expect(store.error).toBeNull()
   })
 
-  it('keeps the error and rethrows when the lookup by id fails', async () => {
+  it('rethrows when the lookup by id fails', async () => {
     const failure = new Error('Not Found')
     api.findTipoProdutoById.mockRejectedValue(failure)
     const store = useProductTypeStore()
 
     await expect(store.getProductTypeById(4)).rejects.toBe(failure)
-    expect(store.error).toBe('Not Found')
+    expect(store.error).toBeNull()
   })
 })

@@ -1,12 +1,10 @@
 import { describe, it, expect, beforeEach, afterEach, vi, type MockInstance } from 'vitest'
-import { flushPromises } from '@vue/test-utils'
 import { createLogger } from '@/utils/logger'
 
 type ConsoleMethod = 'debug' | 'info' | 'warn' | 'error'
 
 describe('logger', () => {
   let spies: Record<ConsoleMethod, MockInstance<(...args: unknown[]) => void>>
-  let fetchMock: MockInstance<typeof fetch>
 
   beforeEach(() => {
     vi.stubEnv('PROD', false)
@@ -17,14 +15,11 @@ describe('logger', () => {
       warn: vi.spyOn(console, 'warn').mockImplementation(() => undefined),
       error: vi.spyOn(console, 'error').mockImplementation(() => undefined),
     }
-    fetchMock = vi.fn<typeof fetch>().mockResolvedValue(new Response(null, { status: 204 }))
-    vi.stubGlobal('fetch', fetchMock)
   })
 
   afterEach(() => {
     vi.restoreAllMocks()
     vi.unstubAllEnvs()
-    vi.unstubAllGlobals()
   })
 
   function logEverything(source = 'Test') {
@@ -68,53 +63,13 @@ describe('logger', () => {
     )
   })
 
-  it('keeps development logs out of the remote endpoint', async () => {
-    vi.stubEnv('VITE_LOG_LEVEL', 'DEBUG')
-
-    logEverything()
-    await flushPromises()
-
-    expect(fetchMock).not.toHaveBeenCalled()
-  })
-
-  it('in production prints only errors and sends them to /api/logs', async () => {
+  it('in production prints only errors, whatever VITE_LOG_LEVEL says', () => {
     vi.stubEnv('PROD', true)
     vi.stubEnv('VITE_LOG_LEVEL', 'DEBUG')
 
     logEverything('Prod')
-    await flushPromises()
 
     expect(printed()).toEqual(['error'])
-    expect(fetchMock).toHaveBeenCalledExactlyOnceWith('/api/logs', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: expect.any(String),
-    })
-    const body: unknown = JSON.parse(String(fetchMock.mock.calls[0]![1]!.body))
-    expect(body).toMatchObject({ level: 3, source: 'Prod', message: 'error message' })
-  })
-
-  it('never sends a warning to the remote endpoint, even when production starts after the logger', async () => {
-    vi.stubEnv('VITE_LOG_LEVEL', 'WARN')
-    const logger = createLogger('Late')
-    vi.stubEnv('PROD', true)
-
-    logger.warn('warn message')
-    await flushPromises()
-
-    expect(spies.warn).toHaveBeenCalledTimes(1)
-    expect(fetchMock).not.toHaveBeenCalled()
-  })
-
-  it('falls back to the console when the remote endpoint fails', async () => {
-    vi.stubEnv('PROD', true)
-    const failure = new TypeError('Failed to fetch')
-    fetchMock.mockRejectedValue(failure)
-
-    createLogger('Prod').error('error message')
-    await flushPromises()
-
-    expect(spies.error).toHaveBeenLastCalledWith('Failed to send log to remote:', failure)
   })
 
   it('logs API calls with and without the status code', () => {

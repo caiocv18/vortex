@@ -1,12 +1,17 @@
 import { defineStore } from 'pinia'
 import { tiposProdutoApi, type TipoProdutoDTO } from '@/api'
 import type { AxiosError } from 'axios'
+import { ignoreAlreadyGone } from '@/utils/apiError'
 
 interface ProductTypeState {
   productTypes: TipoProdutoDTO[]
   loading: boolean
+  // Por que a última busca da lista falhou. Falha de gravação não entra aqui: quem gravou a recebe e a mostra no diálogo
   error: string | null
 }
+
+// Só a resposta da última busca vale: a falha de uma antiga não põe o aviso de lista velha sobre a lista nova
+let latestFetch = 0
 
 export const useProductTypeStore = defineStore('productType', {
   state: (): ProductTypeState => ({
@@ -18,15 +23,18 @@ export const useProductTypeStore = defineStore('productType', {
   actions: {
     async fetchProductTypes() {
       console.log('fetchProductTypes: iniciando busca...')
+      const request = ++latestFetch
       this.loading = true
-      this.error = null
       try {
         console.log('fetchProductTypes: chamando API...')
         const response = await tiposProdutoApi.findAllTiposProduto()
         console.log('fetchProductTypes: resposta recebida:', response)
+        if (request !== latestFetch) return
         this.productTypes = Array.isArray(response.data) ? response.data : [response.data]
+        this.error = null
         console.log('fetchProductTypes: tipos de produto carregados:', this.productTypes)
       } catch (error) {
+        if (request !== latestFetch) return
         const axiosError = error as AxiosError
         this.error = axiosError.message
         console.error('fetchProductTypes: erro ao buscar tipos de produto:', error)
@@ -37,20 +45,16 @@ export const useProductTypeStore = defineStore('productType', {
           config: axiosError.config
         })
       } finally {
-        this.loading = false
+        if (request === latestFetch) this.loading = false
       }
     },
 
     async createProductType(productType: TipoProdutoDTO) {
       this.loading = true
-      this.error = null
       try {
         const response = await tiposProdutoApi.createTipoProduto(productType)
         this.productTypes.push(response.data)
         return response.data
-      } catch (error) {
-        this.error = (error as AxiosError).message
-        throw error
       } finally {
         this.loading = false
       }
@@ -58,7 +62,6 @@ export const useProductTypeStore = defineStore('productType', {
 
     async updateProductType(id: number, productType: TipoProdutoDTO) {
       this.loading = true
-      this.error = null
       try {
         const response = await tiposProdutoApi.updateTipoProduto(id, productType)
         const index = this.productTypes.findIndex(pt => pt.id === id)
@@ -66,9 +69,6 @@ export const useProductTypeStore = defineStore('productType', {
           this.productTypes[index] = response.data
         }
         return response.data
-      } catch (error) {
-        this.error = (error as AxiosError).message
-        throw error
       } finally {
         this.loading = false
       }
@@ -76,26 +76,17 @@ export const useProductTypeStore = defineStore('productType', {
 
     async deleteProductType(id: number) {
       this.loading = true
-      this.error = null
       try {
-        await tiposProdutoApi.deleteTipoProduto(id)
+        await tiposProdutoApi.deleteTipoProduto(id).catch(ignoreAlreadyGone)
         this.productTypes = this.productTypes.filter(pt => pt.id !== id)
-      } catch (error) {
-        this.error = (error as AxiosError).message
-        throw error
       } finally {
         this.loading = false
       }
     },
 
     async getProductTypeById(id: number) {
-      try {
-        const response = await tiposProdutoApi.findTipoProdutoById(id)
-        return response.data
-      } catch (error) {
-        this.error = (error as AxiosError).message
-        throw error
-      }
+      const response = await tiposProdutoApi.findTipoProdutoById(id)
+      return response.data
     }
   }
 })

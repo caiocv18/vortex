@@ -335,6 +335,10 @@ test.describe('Application Integration Tests', () => {
         }
       }
       
+      // Com a busca terminada, o aviso de lista velha é o sinal de que ela falhou
+      await expect(page.locator('.v-data-table-progress')).toHaveCount(0)
+      await expect(page.getByText('Não foi possível carregar a lista')).toHaveCount(0)
+
       // Verifica se a tabela tem a estrutura correta
       await expect(page.locator('.v-data-table thead')).toBeVisible()
       await expect(page.locator('.v-data-table tbody')).toBeVisible()

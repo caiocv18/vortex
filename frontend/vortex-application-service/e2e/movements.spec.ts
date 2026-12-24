@@ -174,9 +174,9 @@ test.describe('Movements Page', () => {
 
     // Preenche a quantidade
     await page.getByLabel('Quantidade').fill('10')
-    
-    // Clica em Criar
-    await page.click('button:has-text("Criar")')
+
+    // Envia com o Enter do campo. O clique em Criar já é coberto pela validação
+    await page.getByLabel('Quantidade').press('Enter')
     
     // Aguarda o diálogo fechar
     await expect(page.locator('.v-dialog .v-card')).toBeHidden()

@@ -116,10 +116,10 @@ test.describe('Products Page', () => {
     const firstOption = page.getByRole('listbox').getByRole('option').first()
     await expect(firstOption).toBeVisible()
     await firstOption.click()
-    
-    // Clica em Criar
-    await page.click('button:has-text("Criar")')
-    
+
+    // Envia com o Enter de um campo. O clique em Criar já é coberto pela validação
+    await page.getByLabel('Valor do Fornecedor').press('Enter')
+
     // Aguarda o diálogo fechar
     await expect(page.locator('.v-dialog .v-card')).toBeHidden()
   })

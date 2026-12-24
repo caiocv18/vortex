@@ -3,6 +3,7 @@ import { ref, computed, onBeforeUnmount, watch } from 'vue'
 import { useMovementStore } from '@/stores/movement'
 import { useProductStore } from '@/stores/product'
 import { gotNoAnswer, noAnswerMessage, refusalMessage } from '@/utils/apiError'
+import StaleListAlert from '@/components/StaleListAlert.vue'
 import { useForm } from 'vee-validate'
 import * as yup from 'yup'
 import type { MovimentoEstoque, ProdutoDTO } from '@/api'
@@ -281,6 +282,8 @@ const formatDate = (date: string | undefined) => {
 
     <v-row>
       <v-col cols="12">
+        <!-- Fora do card, que corta o que passa dele e não deixaria o aviso acompanhar a rolagem -->
+        <StaleListAlert v-if="movementStore.error" :loading="movementStore.loading" @reload="movementStore.fetchMovements()" />
         <v-card>
           <v-card-title>
             <v-row class="align-center">
@@ -386,7 +389,7 @@ const formatDate = (date: string | undefined) => {
           <span class="text-headline-small">{{ editMode ? 'Editar' : 'Nova' }} Movimentação</span>
         </v-card-title>
         <v-card-text>
-          <v-form @submit.prevent="onSubmit">
+          <v-form id="movement-form" @submit.prevent="onSubmit">
             <!-- no-filter: a lista já vem filtrada do servidor -->
             <v-autocomplete
               v-model="produtoId"
@@ -447,11 +450,13 @@ const formatDate = (date: string | undefined) => {
         <v-card-actions>
           <v-spacer></v-spacer>
           <v-btn variant="text" :disabled="sending" @click="closeDialog">Cancelar</v-btn>
-          <!-- tabindex: em carregamento o v-btn sai da ordem do Tab mesmo focado, e o foco iria para fora do diálogo -->
+          <!-- type e form: sem um botão de envio, o Enter não manda um formulário de mais de um campo.
+               tabindex: em carregamento o v-btn sai da ordem do Tab mesmo focado, e o foco iria para fora do diálogo -->
           <v-btn
+            type="submit"
+            form="movement-form"
             color="primary"
             variant="elevated"
-            @click="onSubmit"
             :loading="sending"
             tabindex="0"
           >

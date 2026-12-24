@@ -120,6 +120,21 @@ describe('ProductTypesView', () => {
     expect(rows()[1]).toContain('Móveis')
   })
 
+  it('warns when the list could not be loaded, and loads it on request', async () => {
+    await mountView()
+    expect(wrapper!.find('.v-alert').exists()).toBe(false)
+    wrapper!.unmount()
+
+    api.findAllTiposProduto.mockRejectedValueOnce(lostAnswer())
+    wrapper = mount(ProductTypesView, { global: { plugins: [createPinia(), createVuetify()] } })
+    await flushPromises()
+    expect(wrapper.find('.v-alert').text()).toContain('Não foi possível carregar a lista')
+
+    await click(wrapper.find('.v-alert button').element as HTMLElement)
+    expect(rows()).toHaveLength(2)
+    expect(wrapper.find('.v-alert').exists()).toBe(false)
+  })
+
   it('filters the rows by name, ignoring case, and skips types without a name', async () => {
     // nome é obrigatório no contrato, mas a tela se protege de um registro sem ele
     await mountView([...types(), { id: 3 } as TipoProdutoDTO])
@@ -280,7 +295,7 @@ describe('ProductTypesView', () => {
     await click(dialogButton('Criar'))
     expect(dialogAlert()).toBe(
       'O servidor não respondeu, e a lista está desatualizada. '
-        + 'O tipo de produto pode ter sido gravado: recarregue a página e procure por ele antes de tentar de novo.',
+        + 'O tipo de produto pode ter sido gravado: recarregue a lista e procure por ele antes de tentar de novo.',
     )
   })
 
@@ -411,6 +426,19 @@ describe('ProductTypesView', () => {
     expect(activeDialog()).toBeNull()
   })
 
+  // A resposta da primeira exclusão se perdeu, ou outra pessoa excluiu antes
+  it('takes a type that is already gone as deleted', async () => {
+    api.deleteTipoProduto.mockRejectedValue(httpError(404, { message: 'não encontrado', errorCode: 'RESOURCE_NOT_FOUND' }))
+    await mountView()
+    await rowButtons(0)[1]!.trigger('click')
+    await flushPromises()
+
+    await click(dialogButton('Excluir'))
+
+    expect(activeDialog()).toBeNull()
+    expect(rows()).toHaveLength(1)
+  })
+
   it('keeps the confirmation open and shows why a type with products is not deleted', async () => {
     const reason = 'Não é possível excluir um tipo de produto que possui produtos associados'
     api.deleteTipoProduto.mockRejectedValue(httpError(409, { message: reason }))
@@ -461,7 +489,7 @@ describe('ProductTypesView', () => {
     await click(dialogButton('Excluir'))
     expect(dialogAlert()).toBe(
       'O servidor não respondeu, e a lista está desatualizada. '
-        + 'O tipo de produto pode ter sido excluído: recarregue a página e confira a lista antes de tentar de novo.',
+        + 'O tipo de produto pode ter sido excluído: recarregue a lista e confira a lista antes de tentar de novo.',
     )
   })
 

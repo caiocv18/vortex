@@ -76,37 +76,37 @@ describe('movement store (errors and races)', () => {
     expect(store.items.map(m => m.id)).toEqual([4])
   })
 
-  it('records the error and rethrows when creating fails, without reloading', async () => {
+  it('rethrows a failed create without reloading, and does not take it for a failed list', async () => {
     api.createMovimento.mockRejectedValue(new Error('Request failed with status code 400'))
     const store = useMovementStore()
 
     await expect(store.createMovement(movimento(0))).rejects.toThrow('status code 400')
 
-    expect(store.error).toBe('Request failed with status code 400')
+    expect(store.error).toBeNull()
     expect(store.loading).toBe(false)
     expect(api.findAllMovimentos).not.toHaveBeenCalled()
   })
 
-  it('records the error and rethrows when updating fails, without reloading', async () => {
+  it('rethrows a failed update without reloading, and does not take it for a failed list', async () => {
     api.updateMovimento.mockRejectedValue(new Error('Request failed with status code 409'))
     const store = useMovementStore()
 
     await expect(store.updateMovement(3, movimento(3))).rejects.toThrow('status code 409')
 
     expect(api.updateMovimento).toHaveBeenCalledWith(3, movimento(3))
-    expect(store.error).toBe('Request failed with status code 409')
+    expect(store.error).toBeNull()
     expect(store.loading).toBe(false)
     expect(api.findAllMovimentos).not.toHaveBeenCalled()
   })
 
-  it('records the error and rethrows when deleting fails, without reloading', async () => {
+  it('rethrows a failed delete without reloading, and does not take it for a failed list', async () => {
     api.deleteMovimento.mockRejectedValue(new Error('Request failed with status code 500'))
     const store = useMovementStore()
 
     await expect(store.deleteMovement(3)).rejects.toThrow('status code 500')
 
     expect(api.deleteMovimento).toHaveBeenCalledWith(3)
-    expect(store.error).toBe('Request failed with status code 500')
+    expect(store.error).toBeNull()
     expect(store.loading).toBe(false)
     expect(api.findAllMovimentos).not.toHaveBeenCalled()
   })

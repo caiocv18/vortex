@@ -160,6 +160,66 @@ describe('ProductsView rows and dialogs', () => {
     expect(document.body.querySelector('.v-overlay--active')).toBeNull()
   })
 
+  // A gravação deu certo e só a lista falhou: o diálogo fecha, e a página antiga não pode passar por atual
+  it('warns that the page is old when it could not be reloaded after a save, and reloads it on request', async () => {
+    api.createProduto.mockResolvedValue(okResponse({ ...completo, id: 50 }, 201))
+    await mountView()
+    expect(wrapper!.find('.v-alert').exists()).toBe(false)
+    await fillNewProduct()
+    api.findAllProdutos.mockRejectedValueOnce(lostAnswer())
+
+    await click(dialogButton('Criar'))
+    expect(document.body.querySelector('.v-overlay--active')).toBeNull()
+    expect(rows()).toHaveLength(3)
+    expect(wrapper!.find('.v-alert').text()).toContain('Não foi possível carregar a lista')
+
+    // Enquanto a lista não chega, o que está na tela continua velho, e o botão guarda o foco
+    const reload = pendingRequest<ReturnType<typeof pagedResponse<ProdutoDTO>>>()
+    api.findAllProdutos.mockReturnValueOnce(reload.promise)
+    await click(wrapper!.find('.v-alert button').element as HTMLElement)
+    expect(wrapper!.find('.v-alert').exists()).toBe(true)
+    expect(wrapper!.find<HTMLButtonElement>('.v-alert button').element.tabIndex).toBe(0)
+
+    reload.resolve(pagedResponse([completo]))
+    await flushPromises()
+    expect(rows()).toHaveLength(1)
+    expect(wrapper!.find('.v-alert').exists()).toBe(false)
+  })
+
+  // Sem os tipos o nome vira N/A e o formulário não tem o que escolher
+  it('warns when only the types could not be loaded, and reloads just them', async () => {
+    typesApi.findAllTiposProduto.mockRejectedValueOnce(lostAnswer())
+    await mountView()
+    expect(cells(0)).toContain('N/A')
+    expect(wrapper!.find('.v-alert').text()).toContain('Não foi possível carregar a lista')
+
+    await click(wrapper!.find('.v-alert button').element as HTMLElement)
+
+    expect(cells(0)).toContain('Eletrônicos')
+    expect(wrapper!.find('.v-alert').exists()).toBe(false)
+    expect(api.findAllProdutos).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not take a refused save for a failed list', async () => {
+    api.createProduto.mockRejectedValue(httpError(409, { message: 'Recusado' }))
+    await mountView()
+    await fillNewProduct()
+
+    await click(dialogButton('Criar'))
+
+    expect(dialogAlerts()).toEqual(['Recusado'])
+    expect(wrapper!.find('.v-alert').exists()).toBe(false)
+  })
+
+  // O Enter de um campo aciona o botão de envio do formulário, e o jsdom não simula essa parte: a prova dela é o e2e
+  it('has a submit button tied to the form, which lies outside of it', async () => {
+    await mountView()
+    await click(rowButton(0, 0).element as HTMLElement)
+
+    expect(dialogButton('Salvar').type).toBe('submit')
+    expect(dialogButton('Salvar').form).toBe(openDialog().querySelector('form'))
+  })
+
   it('does not create a product while the form is invalid', async () => {
     await mountView()
     await click(wrapper!.findAll('.v-card-title button').find(b => b.text() === 'Novo Produto')!.element as HTMLElement)
@@ -257,7 +317,7 @@ describe('ProductsView rows and dialogs', () => {
     await click(dialogButton('Criar'))
     expect(dialogAlerts()).toEqual([
       'O servidor não respondeu, e a lista está desatualizada. '
-        + 'O produto pode ter sido gravado: recarregue a página e procure por ele antes de tentar de novo.',
+        + 'O produto pode ter sido gravado: recarregue a lista e procure por ele antes de tentar de novo.',
     ])
   })
 
@@ -390,6 +450,19 @@ describe('ProductsView rows and dialogs', () => {
     expect(document.body.querySelector('.v-overlay--active')).toBeNull()
   })
 
+  // A resposta da primeira exclusão se perdeu, ou outra pessoa excluiu antes
+  it('takes a product that is already gone as deleted, and reloads the page', async () => {
+    api.deleteProduto.mockRejectedValue(httpError(404, { message: 'não encontrado', errorCode: 'RESOURCE_NOT_FOUND' }))
+    await mountView()
+    await click(rowButton(0, 1).element as HTMLElement)
+    api.findAllProdutos.mockResolvedValue(pagedResponse([vazio]))
+
+    await click(dialogButton('Excluir'))
+
+    expect(document.body.querySelector('.v-overlay--active')).toBeNull()
+    expect(rows()).toHaveLength(1)
+  })
+
   it('keeps the confirmation open and shows why a product with movements is not deleted', async () => {
     const reason = 'Não é possível excluir um produto que possui movimentos de estoque associados'
     api.deleteProduto.mockRejectedValue(httpError(409, { message: reason }))
@@ -435,7 +508,7 @@ describe('ProductsView rows and dialogs', () => {
     await click(dialogButton('Excluir'))
     expect(dialogAlert()).toBe(
       'O servidor não respondeu, e a lista está desatualizada. '
-        + 'O produto pode ter sido excluído: recarregue a página e confira a lista antes de tentar de novo.',
+        + 'O produto pode ter sido excluído: recarregue a lista e confira a lista antes de tentar de novo.',
     )
   })
 

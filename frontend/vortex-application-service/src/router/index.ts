@@ -35,10 +35,7 @@ router.beforeEach(async (to, from) => {
   
   console.log('[Router] Navigation to:', to.path)
   console.log('[Router] From:', from.path)
-  
-  // Update page title
-  document.title = `${to.meta.title || 'Vortex'} - Sistema de Estoque`
-  
+
   // Check if route requires authentication
   const requiresAuth = to.meta.requiresAuth !== false
   
@@ -81,6 +78,12 @@ router.beforeEach(async (to, from) => {
   }
 
   return true
+})
+
+// Só depois de a navegação valer: o voltar do navegador com um diálogo aberto fecha o diálogo e cancela a navegação, e o
+// título ficaria o da página em que não se entrou
+router.afterEach((to, _from, failure) => {
+  if (!failure) document.title = `${to.meta.title || 'Vortex'} - Sistema de Estoque`
 })
 
 export default router

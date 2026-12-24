@@ -27,6 +27,22 @@ describe('router guard on a public route', () => {
     vi.restoreAllMocks()
   })
 
+  // O v-dialog aberto cancela assim o voltar do navegador
+  it('keeps the title of the page when the navigation is cancelled', async () => {
+    const open = (name: string) =>
+      router.addRoute({ path: `/${name}`, name, component: { render: () => null }, meta: { title: name, requiresAuth: false } })
+    open('fica')
+    open('cancelada')
+    await router.push('/fica')
+    const release = router.beforeEach(() => false)
+
+    await router.push('/cancelada')
+    release()
+
+    expect(router.currentRoute.value.name).toBe('fica')
+    expect(document.title).toBe('fica - Sistema de Estoque')
+  })
+
   it('lets a visitor without tokens into a route that does not require auth', async () => {
     router.addRoute({
       path: '/publica',

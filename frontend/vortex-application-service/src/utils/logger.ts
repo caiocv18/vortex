@@ -77,26 +77,6 @@ class Logger {
     }
   }
 
-  private async logToRemote(entry: LogEntry): Promise<void> {
-    if (!import.meta.env.PROD || entry.level < LogLevel.ERROR) {
-      return // Only send errors to remote in production
-    }
-
-    try {
-      // Send critical errors to monitoring service
-      await fetch('/api/logs', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(entry)
-      })
-    } catch (error) {
-      // Fallback: log to console if remote logging fails
-      console.error('Failed to send log to remote:', error)
-    }
-  }
-
   debug(message: string, data?: unknown): void {
     if (!this.shouldLog(LogLevel.DEBUG)) return
     
@@ -116,8 +96,6 @@ class Logger {
     
     const entry = this.createLogEntry(LogLevel.WARN, message, data)
     this.logToConsole(entry)
-    // Fire-and-forget: logToRemote handles its own failures
-    void this.logToRemote(entry)
   }
 
   error(message: string, data?: unknown): void {
@@ -125,7 +103,6 @@ class Logger {
     
     const entry = this.createLogEntry(LogLevel.ERROR, message, data)
     this.logToConsole(entry)
-    void this.logToRemote(entry)
   }
 
   // Utility methods for common scenarios

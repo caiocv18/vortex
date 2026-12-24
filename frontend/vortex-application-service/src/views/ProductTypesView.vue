@@ -5,6 +5,7 @@ import { useForm } from 'vee-validate'
 import * as yup from 'yup'
 import type { TipoProdutoDTO } from '@/api'
 import { gotNoAnswer, noAnswerMessage, refusalMessage } from '@/utils/apiError'
+import StaleListAlert from '@/components/StaleListAlert.vue'
 
 const productTypeStore = useProductTypeStore()
 
@@ -140,6 +141,8 @@ const deleteProductType = async () => {
 
     <v-row>
       <v-col cols="12">
+        <!-- Fora do card, que corta o que passa dele e não deixaria o aviso acompanhar a rolagem -->
+        <StaleListAlert v-if="productTypeStore.error" :loading="productTypeStore.loading" @reload="productTypeStore.fetchProductTypes()" />
         <v-card>
           <v-card-title>
             <v-row class="align-center">

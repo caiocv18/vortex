@@ -17,6 +17,13 @@ export function refusalMessage(error: unknown, generic: string): string {
   return generic
 }
 
+/** Deleting what is already gone is not a failure: an earlier answer got lost, or someone else deleted it first. */
+export function ignoreAlreadyGone(error: unknown): void {
+  const alreadyGone =
+    isAxiosError<{ errorCode?: string } | undefined>(error) && error.response?.data?.errorCode === 'RESOURCE_NOT_FOUND'
+  if (!alreadyGone) throw error
+}
+
 /**
  * The request left and nobody knows if the server carried it out: no answer came (timeout, connection lost), or a proxy
  * answered in its place after losing the server halfway (502, 504).
@@ -31,6 +38,6 @@ export function gotNoAnswer(error: unknown): boolean {
  */
 export function noAnswerMessage(outcome: string, check: string, listError: string | null): string {
   return listError
-    ? `O servidor não respondeu, e a lista está desatualizada. ${outcome}: recarregue a página e ${check} antes de tentar de novo.`
+    ? `O servidor não respondeu, e a lista está desatualizada. ${outcome}: recarregue a lista e ${check} antes de tentar de novo.`
     : `O servidor não respondeu. ${outcome}: ${check} antes de tentar de novo.`
 }

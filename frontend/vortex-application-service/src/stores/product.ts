@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { produtosApi, type ProdutoDTO } from '@/api'
 import type { AxiosError } from 'axios'
+import { ignoreAlreadyGone } from '@/utils/apiError'
 import {
   AUTOCOMPLETE_SIZE,
   DEFAULT_ITEMS_PER_PAGE,
@@ -19,6 +20,7 @@ interface ProductState {
   sortBy: SortItem[]
   q: string
   loading: boolean
+  // Por que a última busca da lista falhou. Falha de gravação não entra aqui: quem gravou a recebe e a mostra no diálogo
   error: string | null
 }
 
@@ -54,7 +56,6 @@ export const useProductStore = defineStore('product', {
 
       const request = ++latestFetch
       this.loading = true
-      this.error = null
       try {
         const response = await produtosApi.findAllProdutos(
           toQueryText(this.q),
@@ -65,6 +66,7 @@ export const useProductStore = defineStore('product', {
         if (request !== latestFetch) return
         this.items = response.data.content
         this.totalItems = response.data.page.totalElements
+        this.error = null
       } catch (error) {
         if (request !== latestFetch) return
         this.error = (error as AxiosError).message
@@ -88,14 +90,10 @@ export const useProductStore = defineStore('product', {
     // Depois de criar, a página corrente é recarregada do servidor: um push local quebraria a contagem
     async createProduct(product: ProdutoDTO) {
       this.loading = true
-      this.error = null
       try {
         const response = await produtosApi.createProduto(product)
         await this.fetchProducts()
         return response.data
-      } catch (error) {
-        this.error = (error as AxiosError).message
-        throw error
       } finally {
         this.loading = false
       }
@@ -103,14 +101,10 @@ export const useProductStore = defineStore('product', {
 
     async updateProduct(id: number, product: ProdutoDTO) {
       this.loading = true
-      this.error = null
       try {
         const response = await produtosApi.updateProduto(id, product)
         await this.fetchProducts()
         return response.data
-      } catch (error) {
-        this.error = (error as AxiosError).message
-        throw error
       } finally {
         this.loading = false
       }
@@ -119,29 +113,20 @@ export const useProductStore = defineStore('product', {
     // Se a exclusão esvaziou a última página, volta uma página
     async deleteProduct(id: number) {
       this.loading = true
-      this.error = null
       try {
-        await produtosApi.deleteProduto(id)
+        await produtosApi.deleteProduto(id).catch(ignoreAlreadyGone)
         await this.fetchProducts()
         if (this.items.length === 0 && this.page > 1) {
           await this.fetchProducts({ page: this.page - 1 })
         }
-      } catch (error) {
-        this.error = (error as AxiosError).message
-        throw error
       } finally {
         this.loading = false
       }
     },
 
     async getProductById(id: number) {
-      try {
-        const response = await produtosApi.findProdutoById(id)
-        return response.data
-      } catch (error) {
-        this.error = (error as AxiosError).message
-        throw error
-      }
+      const response = await produtosApi.findProdutoById(id)
+      return response.data
     }
   }
 })
