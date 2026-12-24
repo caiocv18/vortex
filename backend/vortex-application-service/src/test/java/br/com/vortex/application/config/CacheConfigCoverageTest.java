@@ -6,9 +6,6 @@ import org.springframework.data.redis.cache.RedisCache;
 import org.springframework.data.redis.cache.RedisCacheConfiguration;
 import org.springframework.data.redis.cache.RedisCacheManager;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
-import org.springframework.data.redis.connection.RedisPassword;
-import org.springframework.data.redis.connection.RedisStandaloneConfiguration;
-import org.springframework.data.redis.connection.jedis.JedisConnectionFactory;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.data.redis.serializer.RedisSerializer;
 import org.springframework.data.redis.serializer.SerializationException;
@@ -28,31 +25,12 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.mock;
 
 /**
- * A conexão do {@link CacheConfig} (senha só quando configurada, sem abrir conexão) e o ramo do validador
- * polimórfico para tipos de {@code java.util}: mapas passam, um {@code java.util} que não é coleção nem mapa não.
+ * Os caches do {@link CacheConfig}, sem abrir conexão, e o ramo do validador polimórfico para tipos de
+ * {@code java.util}: mapas passam, um {@code java.util} que não é coleção nem mapa não.
  */
 class CacheConfigCoverageTest {
 
     private final RedisSerializer<Object> serializer = CacheConfig.jsonRedisSerializer();
-
-    @Test
-    void connectionFactoryUsesTheConfiguredPassword() {
-        RedisStandaloneConfiguration configuration = standaloneConfiguration("redis-test-only");
-
-        assertEquals("cache.internal", configuration.getHostName());
-        assertEquals(6380, configuration.getPort());
-        assertEquals(RedisPassword.of("redis-test-only"), configuration.getPassword());
-    }
-
-    @Test
-    void connectionFactoryLeavesAnEmptyPasswordUnset() {
-        assertEquals(RedisPassword.none(), standaloneConfiguration("").getPassword());
-    }
-
-    @Test
-    void connectionFactoryLeavesAMissingPasswordUnset() {
-        assertEquals(RedisPassword.none(), standaloneConfiguration(null).getPassword());
-    }
 
     @Test
     void roundTripsAJavaUtilMap() {
@@ -117,15 +95,5 @@ class CacheConfigCoverageTest {
 
     private static Duration ttl(RedisCacheConfiguration configuration) {
         return configuration.getTtlFunction().getTimeToLive("chave", "valor");
-    }
-
-    private static RedisStandaloneConfiguration standaloneConfiguration(String password) {
-        CacheConfig config = new CacheConfig();
-        ReflectionTestUtils.setField(config, "redisHost", "cache.internal");
-        ReflectionTestUtils.setField(config, "redisPort", 6380);
-        ReflectionTestUtils.setField(config, "redisPassword", password);
-
-        JedisConnectionFactory factory = (JedisConnectionFactory) config.redisConnectionFactory();
-        return factory.getStandaloneConfiguration();
     }
 }

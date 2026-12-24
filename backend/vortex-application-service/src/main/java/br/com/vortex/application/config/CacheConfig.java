@@ -4,15 +4,17 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.cache.CacheManager;
+import org.springframework.cache.annotation.CachingConfigurer;
 import org.springframework.cache.annotation.EnableCaching;
+import org.springframework.cache.interceptor.CacheErrorHandler;
+import org.springframework.cache.interceptor.LoggingCacheErrorHandler;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Primary;
+import org.springframework.core.NestedExceptionUtils;
 import org.springframework.data.redis.cache.RedisCacheConfiguration;
 import org.springframework.data.redis.cache.RedisCacheManager;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
-import org.springframework.data.redis.connection.RedisStandaloneConfiguration;
-import org.springframework.data.redis.connection.jedis.JedisConnectionFactory;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.data.redis.serializer.GenericJacksonJsonRedisSerializer;
 import org.springframework.data.redis.serializer.RedisSerializationContext;
@@ -28,16 +30,18 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Supplier;
 
+// O cache fica por fora da transação: limpo antes do commit, uma leitura simultânea guardaria de novo o valor velho
 @Configuration
-@EnableCaching
+@EnableCaching(order = 0)
 @Slf4j
 @ConditionalOnProperty(
     value = "spring.cache.type",
     havingValue = "redis",
     matchIfMissing = false
 )
-public class CacheConfig {
+public class CacheConfig implements CachingConfigurer {
 
     /**
      * Prefixo das chaves do cache. Na migração para o Jackson 3 o JSON gravado mudou (o tipo vai em
@@ -51,30 +55,25 @@ public class CacheConfig {
             String.class, Boolean.class, Character.class, Byte.class, Short.class, Integer.class,
             Long.class, Float.class, Double.class, BigDecimal.class, BigInteger.class);
 
-    @Value("${spring.data.redis.host:localhost}")
-    private String redisHost;
-
-    @Value("${spring.data.redis.port:6379}")
-    private int redisPort;
-
-    @Value("${spring.data.redis.password:}")
-    private String redisPassword;
-
     @Value("${spring.cache.redis.time-to-live:600000}")
     private long defaultTtl;
 
-    @Bean
-    public RedisConnectionFactory redisConnectionFactory() {
-        RedisStandaloneConfiguration config = new RedisStandaloneConfiguration();
-        config.setHostName(redisHost);
-        config.setPort(redisPort);
-
-        if (redisPassword != null && !redisPassword.isEmpty()) {
-            config.setPassword(redisPassword);
-        }
-
-        log.info("Configuring Redis connection to {}:{}", redisHost, redisPort);
-        return new JedisConnectionFactory(config);
+    /**
+     * O cache é só um atalho para o banco. Com o Redis fora do ar a leitura vai ao banco e a gravação responde o que ele
+     * respondeu; o padrão do Spring devolvia a falha do Redis, e a gravação virava 500 com a mudança já salva. O que
+     * não pôde ser limpo fica velho até o TTL, se o Redis voltar com os dados.
+     *
+     * <p>O aviso no log leva o motivo, que o do Spring não traz: senha errada sairia igual a Redis fora do ar.
+     */
+    @Override
+    public CacheErrorHandler errorHandler() {
+        return new LoggingCacheErrorHandler() {
+            @Override
+            protected void logCacheError(Supplier<String> aviso, RuntimeException falha) {
+                super.logCacheError(
+                        () -> aviso.get() + ": " + NestedExceptionUtils.getMostSpecificCause(falha).getMessage(), falha);
+            }
+        };
     }
 
     @Bean

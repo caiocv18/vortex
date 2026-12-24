@@ -12,6 +12,7 @@ import br.com.vortex.application.repository.MovimentoEstoqueRepository;
 import br.com.vortex.application.repository.ProdutoRepository;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
@@ -28,6 +29,10 @@ import static br.com.vortex.application.repository.MovimentoEstoqueSpecification
 
 /**
  * Serviço para operações relacionadas a MovimentoEstoque.
+ *
+ * <p>O produto guardado no cache leva o saldo, então toda gravação daqui o limpa. A edição pode mexer em dois produtos,
+ * e a exclusão só recebe o id do movimento: as duas limpam todos. {@link #criarNaHora} não limpa, porque roda dentro da
+ * transação de quem a chama: é essa classe que limpa, depois do commit.
  */
 @Service
 public class MovimentoEstoqueService {
@@ -67,6 +72,7 @@ public class MovimentoEstoqueService {
      * @throws ResourceNotFoundException se o produto não for encontrado
      * @throws EstoqueInsuficienteException se não houver estoque suficiente para uma saída
      */
+    @CacheEvict(value = "produtos", key = "#movimentoEstoqueDTO.produtoId")
     @Transactional
     public MovimentoEstoqueDTO criar(MovimentoEstoqueDTO movimentoEstoqueDTO, String usuarioId) {
         // Se processamento assíncrono estiver habilitado, envia para SQS
@@ -269,6 +275,7 @@ public class MovimentoEstoqueService {
      * @throws ResourceNotFoundException se o movimento de estoque ou o produto não for encontrado
      * @throws EstoqueInsuficienteException se não houver estoque suficiente para uma saída
      */
+    @CacheEvict(value = "produtos", allEntries = true)
     @Transactional
     public MovimentoEstoqueDTO atualizar(Long id, MovimentoEstoqueDTO movimentoEstoqueDTO) {
         travarProdutos(id, movimentoEstoqueDTO.getProdutoId());
@@ -332,6 +339,7 @@ public class MovimentoEstoqueService {
      * @param id ID do movimento de estoque
      * @throws ResourceNotFoundException se o movimento de estoque não for encontrado
      */
+    @CacheEvict(value = "produtos", allEntries = true)
     @Transactional
     public void excluir(Long id) {
         travarProdutos(id, null);

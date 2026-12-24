@@ -7,6 +7,7 @@ import br.com.vortex.application.exception.ResourceNotFoundException;
 import br.com.vortex.application.model.TipoProduto;
 import br.com.vortex.application.repository.ProdutoRepository;
 import br.com.vortex.application.repository.TipoProdutoRepository;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.OptimisticLockingFailureException;
@@ -42,6 +43,7 @@ public class TipoProdutoService {
      * @throws ResourceAlreadyExistsException se já houver um tipo de produto com o nome
      */
     @Transactional
+    @CacheEvict(value = "produto-types", allEntries = true)
     public TipoProdutoDTO criar(TipoProdutoDTO tipoProdutoDTO) {
         String nome = tipoProdutoDTO.getNome();
         if (tipoProdutoRepository.existsByNome(nome)) {
@@ -98,6 +100,7 @@ public class TipoProdutoService {
      * @throws ResourceAlreadyExistsException se outro tipo de produto já tiver o nome
      */
     @Transactional
+    @CacheEvict(value = "produto-types", allEntries = true)
     public TipoProdutoDTO atualizar(Long id, TipoProdutoDTO tipoProdutoDTO) {
         TipoProduto tipoProduto = tipoProdutoRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException(TIPO_PRODUTO, "id", id));
@@ -143,6 +146,7 @@ public class TipoProdutoService {
      * @throws ResourceInUseException se houver produtos associados ao tipo de produto
      */
     @Transactional
+    @CacheEvict(value = "produto-types", allEntries = true)
     public void excluir(Long id) {
         TipoProduto tipoProduto = tipoProdutoRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException(TIPO_PRODUTO, "id", id));

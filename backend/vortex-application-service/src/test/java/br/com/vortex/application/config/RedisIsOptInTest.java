@@ -3,8 +3,13 @@ package br.com.vortex.application.config;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.boot.autoconfigure.AutoConfigurations;
+import org.springframework.boot.data.redis.autoconfigure.DataRedisAutoConfiguration;
 import org.springframework.boot.test.context.ConfigDataApplicationContextInitializer;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.data.redis.connection.jedis.JedisConnectionFactory;
+
+import java.time.Duration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -34,8 +39,20 @@ class RedisIsOptInTest {
                 .run(context -> assertThat(context).hasSingleBean(CacheConfig.class));
     }
 
+    /** O prazo da biblioteca é de 2 segundos por acesso, e a fila por uma conexão do pool nem prazo tem. */
+    @Test
+    void aRedisThatDoesNotAnswerIsGivenUpQuickly() {
+        withProfiles("prd").withSystemProperties("spring.cache.type=redis").run(context -> {
+            JedisConnectionFactory factory = context.getBean(JedisConnectionFactory.class);
+            assertThat(factory.getClientConfiguration().getConnectTimeout()).isEqualTo(Duration.ofMillis(500));
+            assertThat(factory.getClientConfiguration().getReadTimeout()).isEqualTo(Duration.ofMillis(500));
+            assertThat(factory.getPoolConfig().getMaxWaitDuration()).isEqualTo(Duration.ofMillis(500));
+        });
+    }
+
     private static ApplicationContextRunner withProfiles(String profiles) {
         return new ApplicationContextRunner()
+                .withConfiguration(AutoConfigurations.of(DataRedisAutoConfiguration.class))
                 .withInitializer(new ConfigDataApplicationContextInitializer())
                 .withPropertyValues("spring.profiles.active=" + profiles)
                 .withUserConfiguration(CacheConfig.class);
