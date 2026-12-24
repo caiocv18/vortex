@@ -1321,7 +1321,7 @@ wait_for_kafka() {
         # Container saudável (healthcheck do compose: listener aberto)...
         # ...e o listener do host respondendo. A imagem nativa não traz as CLIs do Kafka.
         if docker ps --filter "name=vortex-kafka" --filter "health=healthy" --format "$DOCKER_NAMES_FORMAT" | grep -q "$KAFKA_CONTAINER" \
-            && (exec 3<>/dev/tcp/127.0.0.1/9092) 2>/dev/null; then
+            && (exec 3</dev/tcp/127.0.0.1/9092) 2>/dev/null; then
             print_color $GREEN "✅ Kafka broker está respondendo em localhost:9092!"
             return 0
         fi

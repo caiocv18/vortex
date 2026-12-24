@@ -62,7 +62,7 @@ while [[ $attempt -le $max_attempts ]]; do
     if docker ps --filter "name=vortex-kafka-simple" --filter "health=healthy" --format '{{.Names}}' | grep -q "vortex-kafka-simple"; then
         print_color $GREEN "✅ Kafka está saudável!"
 
-        if (exec 3<>/dev/tcp/127.0.0.1/9092) 2>/dev/null; then
+        if (exec 3</dev/tcp/127.0.0.1/9092) 2>/dev/null; then
             print_color $GREEN "✅ Kafka broker está respondendo em localhost:9092!"
             break
         fi

@@ -145,7 +145,7 @@ fi
 print_header "🔌 TESTE DE CONECTIVIDADE"
 
 print_color $YELLOW "Testando o listener do host (localhost:9092)..."
-if (exec 3<>/dev/tcp/127.0.0.1/9092) 2>/dev/null; then
+if (exec 3</dev/tcp/127.0.0.1/9092) 2>/dev/null; then
     print_color $GREEN "✅ Kafka aceita conexões em localhost:9092"
 else
     print_color $RED "❌ Kafka não aceita conexões em localhost:9092"
