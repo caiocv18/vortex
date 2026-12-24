@@ -67,6 +67,7 @@ class SqsConsumerServiceCoverageTest {
         produtoRepository = mock(ProdutoRepository.class);
         producer = mock(SqsProducerService.class);
         service = new SqsConsumerService(movimentoRepository, produtoRepository, producer);
+        when(movimentoRepository.marcarOperacao(eq("op-1"), any())).thenReturn(1);
     }
 
     @AfterEach
@@ -145,7 +146,7 @@ class SqsConsumerServiceCoverageTest {
                 causa.getMessage());
         assertEquals(Integer.MAX_VALUE - 3, produto.getQuantidadeEmEstoque());
         verify(produtoRepository, never()).save(any());
-        verifyNoInteractions(movimentoRepository, producer);
+        assertNoMovementAndNoMessage();
     }
 
     /** Engolir a recusa apagaria da fila um movimento que a API aceitou com 201. */
@@ -159,7 +160,7 @@ class SqsConsumerServiceCoverageTest {
         assertEquals("Estoque insuficiente para o produto ID 1. Disponível: 3, Solicitado: 4", causa.getMessage());
         assertEquals(3, produto.getQuantidadeEmEstoque());
         verify(produtoRepository, never()).save(any());
-        verifyNoInteractions(movimentoRepository, producer);
+        assertNoMovementAndNoMessage();
     }
 
     @Test
@@ -170,7 +171,7 @@ class SqsConsumerServiceCoverageTest {
 
         assertInstanceOf(ResourceNotFoundException.class, causa);
         verify(produtoRepository, never()).save(any());
-        verifyNoInteractions(movimentoRepository, producer);
+        assertNoMovementAndNoMessage();
     }
 
     @Test
@@ -195,7 +196,20 @@ class SqsConsumerServiceCoverageTest {
 
         assertSame(bancoFora, causeOfTheReturnToTheQueue(message(TipoMovimentacao.ENTRADA, 1)));
 
-        verifyNoInteractions(movimentoRepository, producer);
+        assertNoMovementAndNoMessage();
+    }
+
+    /** Terminar sem erro é o que tira a mensagem repetida da fila. */
+    @Test
+    void repeatedMessageEndsWithoutTouchingTheStock() {
+        when(movimentoRepository.marcarOperacao(eq("op-1"), any())).thenReturn(0);
+
+        service.processarMovimentoEstoque(message(TipoMovimentacao.SAIDA, 11));
+
+        verifyNoInteractions(produtoRepository);
+        assertNoMovementAndNoMessage();
+        assertLogged(Level.WARN, "Mensagem repetida, descartada: a operação já foi processada. "
+                + "MovimentoEstoqueMessageDTO(operationId=op-1, ");
     }
 
     /** A recusa do banco vem antes dos avisos: a cada nova tentativa eles sairiam de novo, de um movimento que não existe. */
@@ -270,6 +284,11 @@ class SqsConsumerServiceCoverageTest {
         IllegalStateException erro = assertThrows(IllegalStateException.class, () -> service.processarMovimentoEstoque(message));
         assertEquals("Movimento não processado. OperationId: op-1", erro.getMessage());
         return erro.getCause();
+    }
+
+    private void assertNoMovementAndNoMessage() {
+        verify(movimentoRepository, never()).saveAndFlush(any());
+        verifyNoInteractions(producer);
     }
 
     private MovimentoEstoque savedMovement() {

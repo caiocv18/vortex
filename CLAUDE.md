@@ -157,7 +157,7 @@ npm run test:coverage         # Coverage report
   - `service/`: Business logic and messaging integration
   - `repository/`: JPA data access
   - `dto/`: Data transfer objects
-  - `model/`: JPA entities (Produto, TipoProduto, MovimentoEstoque)
+  - `model/`: JPA entities (Produto, TipoProduto, MovimentoEstoque, Reposicao, OperacaoProcessada)
   - `config/`: Configuration classes (CORS, messaging, OpenAPI, Security)
   - `factory/`: Message broker factory pattern
 - **Authorization**: every `/api/**` handler (except `/api/test/**`) needs a `@PreAuthorize`, normally through `@CanRead`, `@CanWrite` or `@AdminOnly` in `config/security/`. The CRUD controllers carry `@CanWrite` on the class and `@CanRead` on each GET, so an unannotated new handler requires write access. `EndpointAuthorizationCoverageTest` encodes the matrix: it fails on a handler without `@PreAuthorize`, on one an authenticated user with no role passes, on a route missing from the matrix, and on any role passing or refused against it, so a new `/api` route needs a row in `docs/security/roles.md` and in its `expectedRoles()`. A validation response without `roles` grants no authority (403), never a default role. The roles themselves are seeded by the auth service's Flyway `V5__Seed_default_roles.sql`; its `import.sql` loads in tests only, so a role added there alone never reaches dev, leve or prd
@@ -336,7 +336,7 @@ npm run test:coverage         # Coverage report
 - **Migrations**: 
   - Authorization service: Flyway, files in `src/main/resources/db/migration/`
   - Main application on H2: Hibernate `create-drop` plus `import.sql`; Flyway is off in the base profile
-  - Main application on PostgreSQL: Flyway `db/migration/postgres/V1__create_inventory_schema.sql` (schema) and `V2__seed_demo_data.sql` (the `import.sql` demo data, applied once on a new database) and `V3__create_reposicao.sql`, then Hibernate `validate`. Never move the seed to an `afterMigrate` callback: it would run on every boot and bring back seeded movements the demo deleted without their stock effect. To restart the demo from scratch, recreate the database. The seed's `setval` only moves a sequence forward (backwards would reissue ids already used). `spring.jpa.defer-datasource-initialization=false` there, or `validate` may run before the tables exist. A model change needs a new `V<n>__*.sql`; `validate` checks tables, columns and types, never CHECK, UNIQUE or foreign keys
+  - Main application on PostgreSQL: Flyway `db/migration/postgres/V1__create_inventory_schema.sql` (schema) and `V2__seed_demo_data.sql` (the `import.sql` demo data, applied once on a new database), `V3__create_reposicao.sql` and `V4__create_operacao_processada.sql`, then Hibernate `validate`. Never move the seed to an `afterMigrate` callback: it would run on every boot and bring back seeded movements the demo deleted without their stock effect. To restart the demo from scratch, recreate the database. The seed's `setval` only moves a sequence forward (backwards would reissue ids already used). `spring.jpa.defer-datasource-initialization=false` there, or `validate` may run before the tables exist. A model change needs a new `V<n>__*.sql`; `validate` checks tables, columns and types, never CHECK, UNIQUE or foreign keys
   - SQL files: SonarCloud does not analyze `.sql` (`sonar.plsql.file.suffixes` matches no file, ADR 0010); review them by hand
 
 ### Type Safety

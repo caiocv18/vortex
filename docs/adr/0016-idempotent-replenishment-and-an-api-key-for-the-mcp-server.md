@@ -50,6 +50,10 @@ Facts that shaped this decision, as of 2026-12-15:
 
 The product screen stopped sending it. It only showed the balance, and sending it back could erase a replenishment made while the dialog was open. A client that still sends the balance overwrites it, as before.
 
+## Amendment (2026-12-22): the movement queue recognizes a repeated message
+
+The asynchronous mode (`SQS_PROCESSAMENTO_ASSINCRONO_ENABLED`) has the same problem: SQS delivers at least once. Its consumer records each `operationId` in its own table, `operacao_processada`, in the transaction of the movement and with no link to it, so the mark also survives the deletion of the movement. It differs from the replenishment in two ways. It keeps only the id, because the application creates a new one for each movement. And a repeated message ends without an error, which is what takes it out of the queue; the log keeps its content.
+
 ## References
 
 - [ADR 0015](0015-read-only-mcp-server-in-the-application-service.md)

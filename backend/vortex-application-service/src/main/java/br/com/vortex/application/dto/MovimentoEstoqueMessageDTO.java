@@ -18,7 +18,7 @@ import java.time.LocalDateTime;
 public class MovimentoEstoqueMessageDTO {
     
     /**
-     * Identificador único da operação para rastreamento.
+     * Identifica a operação. O consumidor grava cada id uma vez só, então é um por movimento, com até 36 caracteres.
      */
     private String operationId;
     

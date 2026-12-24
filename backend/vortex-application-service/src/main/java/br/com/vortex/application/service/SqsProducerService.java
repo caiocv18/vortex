@@ -41,7 +41,7 @@ public class SqsProducerService {
      */
     public void enviarMovimentoEstoque(MovimentoEstoqueMessageDTO message) {
         try {
-            // Gera ID único para rastreamento
+            // Um id por operação: é por ele que o consumidor reconhece a mensagem repetida
             if (message.getOperationId() == null) {
                 message.setOperationId(UUID.randomUUID().toString());
             }

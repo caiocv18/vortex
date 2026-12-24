@@ -10,6 +10,7 @@ import org.springframework.data.jpa.domain.Specification;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -84,6 +85,22 @@ public interface MovimentoEstoqueRepository extends JpaRepository<MovimentoEstoq
      */
     @Query(value = "SELECT produto_id FROM movimento_estoque WHERE id = :id FOR UPDATE", nativeQuery = true)
     Optional<Long> travarEBuscarProdutoId(@Param("id") Long id);
+
+    /**
+     * Marca uma operação da fila como já processada, na transação de quem grava o movimento dela: se ele falhar, a marca
+     * sai junto. Duas entregas simultâneas não passam as duas, porque a segunda espera o fim da primeira.
+     *
+     * <p>Só o PostgreSQL tem o {@code ON CONFLICT}. No H2 e no Oracle o Hibernate absorve a violação da chave, e antes
+     * disso a escreve no log em WARN: numa repetida, é o esperado.
+     *
+     * @param operationId id da operação, que toda entrega da mesma mensagem repete
+     * @param processadaEm quando
+     * @return 1 se marcou agora, 0 se a operação já tinha sido processada
+     */
+    @Modifying
+    @Query("INSERT INTO OperacaoProcessada (operationId, processadaEm) VALUES (:operationId, :processadaEm)"
+            + " ON CONFLICT DO NOTHING")
+    int marcarOperacao(@Param("operationId") String operationId, @Param("processadaEm") LocalDateTime processadaEm);
 
     /**
      * As saídas de um produto a partir de uma data, somadas e contadas no banco.
