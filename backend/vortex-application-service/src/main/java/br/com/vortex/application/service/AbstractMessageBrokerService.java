@@ -161,11 +161,10 @@ public abstract class AbstractMessageBrokerService implements MessageBrokerServi
         event.setTipoProduto(produto.getTipoProduto().getNome());
         event.setUserId(userId);
 
-        // Calcular lucro para saídas
+        // Os dois valores são de uma unidade, e o lucro é da saída inteira, como no relatório de lucro
         if (movimento.getTipoMovimentacao() == TipoMovimentacao.SAIDA && movimento.getValorVenda() != null) {
-            BigDecimal custoTotal = produto.getValorFornecedor()
-                    .multiply(BigDecimal.valueOf(movimento.getQuantidadeMovimentada()));
-            event.setLucro(movimento.getValorVenda().subtract(custoTotal));
+            event.setLucro(movimento.getValorVenda().subtract(produto.getValorFornecedor())
+                    .multiply(BigDecimal.valueOf(movimento.getQuantidadeMovimentada())));
         }
         return event;
     }
