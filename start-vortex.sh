@@ -1901,9 +1901,23 @@ build_app_frontend_if_needed() {
         "VITE_AUTH_SERVICE_URL=$FRONT_VITE_AUTH_SERVICE_URL"
 }
 
+# Endereço do frontend principal: 5173 no nginx estático e no Vite; o vite preview (modo dev com prd) usa a 4173
+main_frontend_url() {
+    if [[ "$RUN_MODE" != "leve" && "$ENVIRONMENT" == "prd" ]]; then
+        echo "http://localhost:4173"
+    else
+        echo "http://localhost:5173"
+    fi
+}
+
+# VITE_MAIN_APP_URL é para onde o login volta e a única origem que ele aceita. Vai só quando o launcher sobe o app: sem
+# ele (-c backend), o app roda à mão, e o login aceita qualquer um dos endereços locais (authRedirect.ts).
 build_auth_frontend_if_needed() {
-    build_frontend_if_needed "auth-frontend" "Frontend de autorização" "$AUTH_FRONTEND_DIR" \
-        "VITE_API_URL=$FRONT_VITE_API_URL"
+    local vite_env=("VITE_API_URL=$FRONT_VITE_API_URL")
+    if [[ "$RUN_FRONTEND" == "true" ]]; then
+        vite_env+=("VITE_MAIN_APP_URL=$(main_frontend_url)")
+    fi
+    build_frontend_if_needed "auth-frontend" "Frontend de autorização" "$AUTH_FRONTEND_DIR" "${vite_env[@]}"
 }
 
 # Modo leve: todos os builds antes de subir qualquer JVM, um de cada vez (pico de RAM menor)
@@ -2672,10 +2686,8 @@ show_memory_table() {
 
 # Resumo final: URLs, modo e memória
 show_final_summary() {
-    local front_url="http://localhost:5173"
-    if [[ "$RUN_MODE" != "leve" && "$ENVIRONMENT" == "prd" ]]; then
-        front_url="http://localhost:4173"
-    fi
+    local front_url
+    front_url=$(main_frontend_url)
     local mode_desc="leve (jars + cache AOT, frontends no nginx estático)"
     if [[ "$RUN_MODE" == "dev" ]]; then
         mode_desc="dev (hot reload: Maven + Vite)"

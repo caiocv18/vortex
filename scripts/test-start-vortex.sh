@@ -6,6 +6,7 @@
 #   - as chaves RSA do JWT do auth (gera quando falta, nunca sobrescreve, move do local antigo);
 #   - o JWT_SECRET e as senhas do Oracle do prd, e os valores neutros dos "down";
 #   - a chave pública e o emissor passados ao backend principal;
+#   - o endereço do app principal que entra no build do login;
 #   - o aviso do volume antigo do PostgreSQL do auth.
 # Cada grupo roda numa pasta temporária, apagada no fim.
 # Uso: bash scripts/test-start-vortex.sh   (sai com 1 se algum teste falhar)
@@ -314,6 +315,26 @@ check "AUTH_JWT_PUBLIC_KEY_LOCATION aponta para a publicKey.pem do módulo de au
 check "AUTH_JWT_ISSUER padrão é o emissor padrão do auth" test "${APP_AUTH_ENV[1]}" = "AUTH_JWT_ISSUER=vortex-auth-service"
 JWT_ISSUER="emissor-x" app_auth_env
 check "AUTH_JWT_ISSUER segue o JWT_ISSUER do auth" test "${APP_AUTH_ENV[1]}" = "AUTH_JWT_ISSUER=emissor-x"
+
+# ----------------------------------------------------------------------------
+echo "== login: para onde ele volta depois da senha"
+# O build falso imprime só as variáveis VITE_* que o launcher passaria ao npm run build
+login_build_env() {
+    (
+        build_frontend_if_needed() { shift 3; printf '%s\n' "$@"; }
+        RUN_MODE="$1" ENVIRONMENT="$2" RUN_FRONTEND="$3" build_auth_frontend_if_needed
+    )
+}
+login_returns_to() {
+    local url="$1"
+    shift
+    grep -qxF "VITE_MAIN_APP_URL=$url" <<< "$(login_build_env "$@")"
+}
+check "modo leve no dev: volta para a 5173, do nginx estático" login_returns_to "http://localhost:5173" leve dev true
+check "modo leve no prd: também" login_returns_to "http://localhost:5173" leve prd true
+check "modo dev no prd: volta para a 4173, do vite preview" login_returns_to "http://localhost:4173" dev prd true
+check "sem o app (-c backend), o build não fixa endereço: o app roda à mão, em qualquer porta local" \
+    test "$(login_build_env dev prd false)" = "VITE_API_URL=http://localhost:8081"
 
 # ----------------------------------------------------------------------------
 echo "== PostgreSQL do auth: aviso do volume antigo"

@@ -51,7 +51,7 @@
 2. **Redirecionamento**: Se não autenticado → `http://localhost:3001/login`
 3. **Login**: React frontend se comunica com `http://localhost:8081/api/auth`
 4. **Autenticação**: Quarkus backend valida credenciais e gera JWT
-5. **Callback**: Retorna para `http://localhost:5173` com tokens JWT
+5. **Callback**: Retorna com os tokens JWT para a página de onde a pessoa saiu, na `5173`, na `4173` (preview) ou na `3000` (Docker). O login que o launcher compila aceita só a porta do app que ele subiu
 6. **Sessão Ativa**: Vue.js armazena tokens e acessa `http://localhost:8080/api`
 7. **Refresh**: Tokens são renovados automaticamente via `http://localhost:8081/api/auth/refresh`
 

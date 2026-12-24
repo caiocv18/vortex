@@ -124,6 +124,8 @@ cd infra/docker
 docker compose -f docker-compose.full.yml up -d
 ```
 
+O app abre na `http://localhost:3000` e manda quem não entrou para o login, que não faz parte desta stack: suba também os Serviços de Autenticação, abaixo. O mesmo vale para as duas stacks com mensageria.
+
 ### Stack com Kafka Integrado
 ```bash
 cd infra/docker
@@ -166,7 +168,7 @@ cd infra/docker
 docker compose -f docker-compose.rabbitmq.yml up -d rabbitmq
 ```
 
-### nginx estático do modo leve (precisa dos dist/ compilados)
+### nginx estático do modo leve (precisa dos dist/ que o modo leve compila)
 ```bash
 cd infra/docker
 docker compose -f docker-compose.leve.yml up -d vortex-static

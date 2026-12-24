@@ -468,8 +468,8 @@ Todos os eventos são auditados via messaging:
 
 ### Headers de Segurança
 ```yaml
-quarkus.http.cors=true
-quarkus.http.cors.origins=http://localhost:3001,http://localhost:5173
+quarkus.http.cors.enabled=true
+quarkus.http.cors.origins=${CORS_ALLOWED_ORIGINS:http://localhost:3001,http://localhost:5173,http://localhost:4173,http://localhost:3000}
 quarkus.http.cors.headers=accept,authorization,content-type,x-requested-with
 quarkus.http.cors.methods=GET,POST,PUT,DELETE,OPTIONS
 ```

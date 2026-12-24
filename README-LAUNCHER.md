@@ -139,7 +139,7 @@ Cada artefato tem um carimbo (hash do conteúdo):
 
 O build roda só quando o carimbo muda ou o artefato some: `./mvnw -B -q clean package -DskipTests` em cada backend e `npm run build` em cada frontend, um por vez. O `npm ci` roda só se o `node_modules` não existe ou o `package-lock.json` mudou. O `.env.local` do tema só é reescrito quando o conteúdo muda; reescrever sempre faria todo build rodar de novo.
 
-As URLs que entram no build dos frontends ficam no topo do launcher (`FRONT_VITE_*`): o navegador chama os backends direto em `http://localhost:8080/api` e `http://localhost:8081`, sem proxy.
+As URLs que entram no build dos frontends ficam no topo do launcher (`FRONT_VITE_*`): o navegador chama os backends direto em `http://localhost:8080/api` e `http://localhost:8081`, sem proxy. O login leva também o `VITE_MAIN_APP_URL`, com o endereço do app que o launcher sobe (`5173`, ou `4173` com `-e prd -r dev`): é para lá que ele volta, e só para lá. Com `-c backend` o app roda à mão, e o login aceita a `5173`, a `4173` e a `3000`.
 
 ## ⚠️ WSL: fechar o último terminal desliga tudo
 

@@ -159,6 +159,17 @@ describe('getReturnUrl e rememberReturnUrl (?returnUrl= da aplicação Vue)', ()
   });
 
   it.each([
+    ['vite preview', 'http://localhost:4173/products?page=2'],
+    ['container', 'http://localhost:3000/products?page=2'],
+  ])('volta para a aplicação Vue no %s, de onde a pessoa saiu', (_, returnUrl) => {
+    visit(loginPageWithReturnUrl(returnUrl));
+    rememberReturnUrl();
+
+    expect(getReturnUrl()).toBe(returnUrl);
+    expect(sessionStorage.getItem(RETURN_URL_STORAGE_KEY)).toBe(returnUrl);
+  });
+
+  it.each([
     'https://evil.example/roubar',
     'http://localhost:5173.evil.example/',
     'http://localhost:5173@evil.example/',
@@ -166,7 +177,9 @@ describe('getReturnUrl e rememberReturnUrl (?returnUrl= da aplicação Vue)', ()
     '/movements',
     'javascript:alert(document.cookie)',
     'http://localhost:5174/',
+    'http://localhost:30001/',
     'https://localhost:5173/',
+    'https://localhost:3000/',
     'http://127.0.0.1:5173/',
     'http://localhost:3001/login',
     '',
@@ -182,6 +195,15 @@ describe('getReturnUrl e rememberReturnUrl (?returnUrl= da aplicação Vue)', ()
     visit(loginPageWithReturnUrl('http://ana:segredo@localhost:5173/movements#authData=antigo'));
 
     expect(getReturnUrl()).toBe('http://localhost:5173/movements');
+  });
+
+  it('com VITE_MAIN_APP_URL, como na nuvem, nenhum endereço local é aceito', () => {
+    vi.stubEnv('VITE_MAIN_APP_URL', 'https://vortex.example');
+
+    for (const local of ['http://localhost:5173/', 'http://localhost:4173/', 'http://localhost:3000/']) {
+      visit(loginPageWithReturnUrl(local));
+      expect(getReturnUrl()).toBe('https://vortex.example');
+    }
   });
 
   it('VITE_MAIN_APP_URL troca o destino padrão e a origem aceita', () => {
@@ -203,6 +225,10 @@ describe('getReturnUrl e rememberReturnUrl (?returnUrl= da aplicação Vue)', ()
 
     expect(getMainAppUrl()).toBe('http://localhost:5173');
     expect(warn).toHaveBeenCalled();
+
+    // Um build mal configurado não passa a aceitar os outros endereços locais
+    visit(loginPageWithReturnUrl('http://localhost:3000/products'));
+    expect(getReturnUrl()).toBe('http://localhost:5173');
   });
 
   it('guarda o ?returnUrl= aceito para quando a navegação interna perde a query', () => {

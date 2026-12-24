@@ -50,6 +50,10 @@ Facts that shaped the design, as of 2026-11-14:
 - A new account can be held for verification before its first distribution ("Your account must be verified before you can add new CloudFront resources"); the apply then fails until AWS Support clears the account.
 - Cost: inside the always free tier, CloudFront and the function cost nothing; Route 53 does not charge the alias queries; ACM certificates are free; the buckets hold a few megabytes. The first 1,000 invalidation paths of each month are free.
 
+## Amendment (2026-12-22): where the login app returns to in a local build
+
+The login app still accepts `returnUrl` only on the origin it was built with, and `scripts/publicar-fronts.sh` always gives it one. A build without `VITE_MAIN_APP_URL`, which nothing publishes, used to accept a single address, port 5173, so nobody could sign in when the inventory app ran in its container (3000) or under `vite preview` (4173). Such a build now accepts these three exact origins, and the authorization service accepts calls from them. `start-vortex.sh` builds the login with the address of the app it starts, so there it is a single origin again.
+
 ## References
 
 - `infra/terraform/site/`: the stack, with `spa-rewrite.js` and `modules/spa/`.
