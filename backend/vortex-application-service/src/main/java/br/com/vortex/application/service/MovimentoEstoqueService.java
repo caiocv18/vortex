@@ -154,7 +154,7 @@ public class MovimentoEstoqueService {
         // Lógica específica para cada tipo de movimentação
         if (movimentoEstoqueDTO.getTipoMovimentacao() == TipoMovimentacao.ENTRADA) {
             // Para ENTRADA, incrementa o estoque e não define valor de venda
-            produto.setQuantidadeEmEstoque(produto.getQuantidadeEmEstoque() + movimentoEstoqueDTO.getQuantidadeMovimentada());
+            produto.somarAoSaldo(movimentoEstoqueDTO.getQuantidadeMovimentada());
             movimentoEstoque.setValorVenda(null);
         } else if (movimentoEstoqueDTO.getTipoMovimentacao() == TipoMovimentacao.SAIDA) {
             // Para SAIDA, verifica se há estoque suficiente
@@ -236,7 +236,7 @@ public class MovimentoEstoqueService {
         if (tipo != null) {
             filtro = filtro.and(doTipo(tipo));
         }
-        String trecho = q == null ? "" : q.strip();
+        String trecho = TextoDeBusca.trecho(q);
         if (!trecho.isEmpty()) {
             filtro = filtro.and(comDescricaoDoProdutoContendo(trecho));
         }
@@ -278,33 +278,31 @@ public class MovimentoEstoqueService {
         Produto produto = produtoRepository.findById(movimentoEstoqueDTO.getProdutoId())
                 .orElseThrow(() -> new ResourceNotFoundException(PRODUTO, "id", movimentoEstoqueDTO.getProdutoId()));
         
-        // Reverte o efeito do movimento original no produto que o recebeu, que a troca pode ter deixado de ser o do DTO.
-        // Sem save: ele veio carregado com o movimento, e o Hibernate grava a mudança no commit
+        // O estorno do movimento antigo é no produto que o recebeu, que a troca pode ter deixado de ser o do DTO
         Produto produtoOriginal = movimentoEstoque.getProduto();
-        Integer saldoOriginal = produtoOriginal.getQuantidadeEmEstoque();
-        if (movimentoEstoque.getTipoMovimentacao() == TipoMovimentacao.ENTRADA) {
-            produtoOriginal.setQuantidadeEmEstoque(produtoOriginal.getQuantidadeEmEstoque() - movimentoEstoque.getQuantidadeMovimentada());
-        } else if (movimentoEstoque.getTipoMovimentacao() == TipoMovimentacao.SAIDA) {
-            produtoOriginal.setQuantidadeEmEstoque(produtoOriginal.getQuantidadeEmEstoque() + movimentoEstoque.getQuantidadeMovimentada());
+        boolean mesmoProduto = produtoOriginal.getId().equals(produto.getId());
+        long estorno = -efeitoNoSaldo(movimentoEstoque.getTipoMovimentacao(), movimentoEstoque.getQuantidadeMovimentada());
+        long efeitoNovo = efeitoNoSaldo(movimentoEstoqueDTO.getTipoMovimentacao(), movimentoEstoqueDTO.getQuantidadeMovimentada());
+
+        // No mesmo produto, uma entrada nova pode repor o que o estorno da antiga tira; uma saída só tira mais
+        recusarEntradaJaUsada(produtoOriginal, mesmoProduto ? estorno + Math.max(efeitoNovo, 0) : estorno, movimentoEstoque);
+        long disponivel = mesmoProduto ? produto.getQuantidadeEmEstoque() + estorno : produto.getQuantidadeEmEstoque();
+        if (disponivel + efeitoNovo < 0) {
+            throw new EstoqueInsuficienteException(produto.getId(), disponivel, movimentoEstoqueDTO.getQuantidadeMovimentada());
         }
-        
-        // Aplica o efeito do novo movimento no estoque
+
+        if (mesmoProduto) {
+            // Numa conta só: separado, o estorno de uma saída passaria do máximo antes de a saída nova descontar
+            produto.somarAoSaldo(estorno + efeitoNovo);
+        } else {
+            // O antigo dispensa o save: veio carregado com o movimento, e o Hibernate grava a mudança no commit
+            produtoOriginal.somarAoSaldo(estorno);
+            produto.somarAoSaldo(efeitoNovo);
+        }
+
         if (movimentoEstoqueDTO.getTipoMovimentacao() == TipoMovimentacao.ENTRADA) {
-            produto.setQuantidadeEmEstoque(produto.getQuantidadeEmEstoque() + movimentoEstoqueDTO.getQuantidadeMovimentada());
             movimentoEstoque.setValorVenda(null);
         } else if (movimentoEstoqueDTO.getTipoMovimentacao() == TipoMovimentacao.SAIDA) {
-            // Uma saída só tira mais: se a entrada antiga já não se desfaz, o motivo é ela, e não o saldo negativo que sobrou
-            recusarSaldoNegativo(produtoOriginal, saldoOriginal, movimentoEstoque);
-            // Verifica se há estoque suficiente
-            if (produto.getQuantidadeEmEstoque() < movimentoEstoqueDTO.getQuantidadeMovimentada()) {
-                throw new EstoqueInsuficienteException(
-                        produto.getId(), 
-                        produto.getQuantidadeEmEstoque(), 
-                        movimentoEstoqueDTO.getQuantidadeMovimentada());
-            }
-            
-            produto.setQuantidadeEmEstoque(produto.getQuantidadeEmEstoque() - movimentoEstoqueDTO.getQuantidadeMovimentada());
-            
             // Calcula o valor de venda como valorFornecedor * 1.35
             BigDecimal valorVenda = produto.getValorFornecedor()
                     .multiply(new BigDecimal("1.35"))
@@ -313,9 +311,6 @@ public class MovimentoEstoqueService {
             movimentoEstoque.setValorVenda(valorVenda);
         }
         
-        // Só aqui: no mesmo produto, o efeito novo pode repor o que o antigo tirou
-        recusarSaldoNegativo(produtoOriginal, saldoOriginal, movimentoEstoque);
-
         // Atualiza os dados do movimento
         movimentoEstoque.setTipoMovimentacao(movimentoEstoqueDTO.getTipoMovimentacao());
         movimentoEstoque.setQuantidadeMovimentada(movimentoEstoqueDTO.getQuantidadeMovimentada());
@@ -343,17 +338,11 @@ public class MovimentoEstoqueService {
         MovimentoEstoque movimentoEstoque = movimentoEstoqueRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException(MOVIMENTO_ESTOQUE, "id", id));
         
-        Produto produto = movimentoEstoque.getProduto();
-        Integer saldoAnterior = produto.getQuantidadeEmEstoque();
-        
         // Reverte o efeito do movimento no estoque
-        if (movimentoEstoque.getTipoMovimentacao() == TipoMovimentacao.ENTRADA) {
-            produto.setQuantidadeEmEstoque(produto.getQuantidadeEmEstoque() - movimentoEstoque.getQuantidadeMovimentada());
-        } else if (movimentoEstoque.getTipoMovimentacao() == TipoMovimentacao.SAIDA) {
-            produto.setQuantidadeEmEstoque(produto.getQuantidadeEmEstoque() + movimentoEstoque.getQuantidadeMovimentada());
-        }
-        
-        recusarSaldoNegativo(produto, saldoAnterior, movimentoEstoque);
+        Produto produto = movimentoEstoque.getProduto();
+        long estorno = -efeitoNoSaldo(movimentoEstoque.getTipoMovimentacao(), movimentoEstoque.getQuantidadeMovimentada());
+        recusarEntradaJaUsada(produto, estorno, movimentoEstoque);
+        produto.somarAoSaldo(estorno);
 
         // Salva o produto atualizado
         produtoRepository.save(produto);
@@ -362,12 +351,20 @@ public class MovimentoEstoqueService {
         movimentoEstoqueRepository.delete(movimentoEstoque);
     }
 
-    /** Uma entrada que já foi vendida não se desfaz. A exceção desfaz a transação, e o saldo fica como estava. */
-    private static void recusarSaldoNegativo(Produto produto, Integer saldoAnterior, MovimentoEstoque desfeito) {
-        if (produto.getQuantidadeEmEstoque() < 0) {
+    /** Quanto o movimento soma ao saldo: a entrada soma, a saída tira, e um sem tipo não mexe. */
+    private static long efeitoNoSaldo(TipoMovimentacao tipo, Integer quantidade) {
+        if (tipo == null) {
+            return 0;
+        }
+        return tipo == TipoMovimentacao.ENTRADA ? quantidade : -quantidade;
+    }
+
+    /** Uma entrada que já foi vendida não se desfaz. */
+    private static void recusarEntradaJaUsada(Produto produto, long mudanca, MovimentoEstoque entrada) {
+        if (produto.getQuantidadeEmEstoque() + mudanca < 0) {
             throw new EstoqueInsuficienteException(String.format(
                     "Esta entrada já foi usada. Quantidade da entrada: %d, em estoque: %d",
-                    desfeito.getQuantidadeMovimentada(), saldoAnterior));
+                    entrada.getQuantidadeMovimentada(), produto.getQuantidadeEmEstoque()));
         }
     }
 

@@ -340,6 +340,11 @@ class VortexMcpServerIntegrationTest {
     }
 
     @Test
+    void buscaComCaractereNuloDizOQueCorrigir() {
+        assertThat(erro("listar_movimentos", Map.of("q", "a\0b"))).contains("'q' não pode ter o caractere nulo");
+    }
+
+    @Test
     void erroInesperadoVoltaSoComUmIdQueEstaNoLog(CapturedOutput saida) {
         doThrow(new IllegalArgumentException("SELECT segredo FROM produto", new IllegalStateException("ORA-00942")))
                 .when(relatorioService).gerarRelatorioProdutosPorTipo(424_242L);
@@ -452,6 +457,24 @@ class VortexMcpServerIntegrationTest {
 
             assertThat(resultado.isError()).isTrue();
             assertThat(texto(resultado)).contains("entre 1 e 1000 unidades", "1001");
+        }
+    }
+
+    @Test
+    void aReposicaoAcimaDoSaldoMaximoDizOsNumeros() {
+        Produto produto = produtoRepository.findById(16L).orElseThrow();
+        int antes = produto.getQuantidadeEmEstoque();
+        produto.setQuantidadeEmEstoque(Integer.MAX_VALUE);
+        produtoRepository.save(produto);
+        try (McpSyncClient cliente = conectar("USER")) {
+            McpSchema.CallToolResult resultado = chamar(cliente, "propor_reposicao", Map.of("produtoId", 16,
+                    "quantidade", 1, "justificativa", "teste", "chaveIdempotencia", "acima-do-maximo"));
+
+            assertThat(resultado.isError()).isTrue();
+            assertThat(texto(resultado)).contains("O saldo do produto ID 16 passaria do máximo", "a somar: 1");
+        } finally {
+            produto.setQuantidadeEmEstoque(antes);
+            produtoRepository.save(produto);
         }
     }
 

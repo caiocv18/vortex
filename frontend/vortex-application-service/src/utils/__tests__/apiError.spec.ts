@@ -10,14 +10,17 @@ describe('refusalMessage', () => {
     expect(refusalMessage(httpError(409, { message: 'Produto em uso' }), GENERIC)).toBe('Produto em uso')
   })
 
-  it('shows how much stock there is when a movement asks for more', () => {
-    const shortage = { message: 'Disponível: 3, Solicitado: 10', errorCode: 'ESTOQUE_INSUFICIENTE' }
-    expect(refusalMessage(httpError(400, shortage), GENERIC)).toBe('Disponível: 3, Solicitado: 10')
+  it.each([
+    ['there is less stock than a movement asks for', 'ESTOQUE_INSUFICIENTE', 'Disponível: 3, Solicitado: 10'],
+    ['the balance would pass its maximum', 'SALDO_ACIMA_DO_MAXIMO', 'Em estoque: 2147483647, a somar: 1'],
+  ])('shows the numbers when %s', (_, errorCode, message) => {
+    expect(refusalMessage(httpError(400, { message, errorCode }), GENERIC)).toBe(message)
   })
 
   it.each([
     ['a 500 with the exception text', httpError(500, { message: 'Erro interno: coluna senha_hash' })],
     ['any other 400', httpError(400, { message: 'Erro de validação', errorCode: 'VALIDATION_ERROR' })],
+    ['a 400 without a code', httpError(400, { message: 'Bad Request' })],
     ['a 400 without a body', httpError(400, undefined)],
     ['a 403', httpError(403, { message: 'Access Denied' })],
     ['a 404', httpError(404, { message: "TipoProduto não encontrado com id: '9'" })],

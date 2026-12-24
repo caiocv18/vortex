@@ -13,7 +13,7 @@ public class EstoqueInsuficienteException extends RuntimeException {
         super(message);
     }
 
-    public EstoqueInsuficienteException(Long produtoId, Integer quantidadeDisponivel, Integer quantidadeSolicitada) {
+    public EstoqueInsuficienteException(Long produtoId, long quantidadeDisponivel, long quantidadeSolicitada) {
         super(String.format("Estoque insuficiente para o produto ID %d. Disponível: %d, Solicitado: %d", 
                 produtoId, quantidadeDisponivel, quantidadeSolicitada));
     }

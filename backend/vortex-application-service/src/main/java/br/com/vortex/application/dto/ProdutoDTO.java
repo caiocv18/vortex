@@ -4,6 +4,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
@@ -27,6 +28,7 @@ public class ProdutoDTO {
 
     @NotBlank(message = "A descrição do produto é obrigatória")
     @Size(min = 1, max = 255, message = "A descrição do produto deve ter de 1 a 255 caracteres")
+    @Pattern(regexp = SemCaractereNulo.REGEX, message = "A descrição do produto não pode ter o caractere nulo")
     @Schema(description = "Descrição do produto", example = "Smartphone Samsung Galaxy S21", required = true)
     private String descricao;
 

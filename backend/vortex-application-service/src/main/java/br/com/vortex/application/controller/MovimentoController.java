@@ -49,7 +49,7 @@ public class MovimentoController {
     @ApiResponses(value = {
             @ApiResponse(responseCode = "201", description = "Movimento de estoque criado com sucesso",
                     content = @Content(mediaType = "application/json", schema = @Schema(implementation = MovimentoEstoqueDTO.class))),
-            @ApiResponse(responseCode = "400", description = "Dados inválidos fornecidos ou estoque insuficiente",
+            @ApiResponse(responseCode = "400", description = "Dados inválidos, estoque insuficiente ou saldo acima do máximo",
                     content = @Content),
             @ApiResponse(responseCode = "404", description = "Produto não encontrado",
                     content = @Content)
@@ -90,7 +90,7 @@ public class MovimentoController {
                     + "produto (contém, sem diferenciar maiúsculas) e o tipo pela movimentação; ausentes, não filtram.")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Operação bem-sucedida"),
-            @ApiResponse(responseCode = "400", description = "Tipo de movimentação inválido ou ordenação por propriedade inexistente",
+            @ApiResponse(responseCode = "400", description = "Tipo de movimentação inválido, ordenação por propriedade inexistente ou q com caractere nulo",
                     content = @Content)
     })
     public ResponseEntity<PagedModel<MovimentoEstoqueDTO>> buscar(
@@ -141,7 +141,7 @@ public class MovimentoController {
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Movimento de estoque atualizado com sucesso",
                     content = @Content(mediaType = "application/json", schema = @Schema(implementation = MovimentoEstoqueDTO.class))),
-            @ApiResponse(responseCode = "400", description = "Dados inválidos fornecidos ou estoque insuficiente",
+            @ApiResponse(responseCode = "400", description = "Dados inválidos, estoque insuficiente ou saldo acima do máximo",
                     content = @Content),
             @ApiResponse(responseCode = "404", description = "Movimento de estoque ou produto não encontrado",
                     content = @Content)
@@ -168,7 +168,7 @@ public class MovimentoController {
     @ApiResponses(value = {
             @ApiResponse(responseCode = "204", description = "Movimento de estoque excluído com sucesso",
                     content = @Content),
-            @ApiResponse(responseCode = "400", description = "A exclusão deixaria o estoque do produto negativo",
+            @ApiResponse(responseCode = "400", description = "A exclusão deixaria o estoque do produto negativo ou acima do máximo",
                     content = @Content),
             @ApiResponse(responseCode = "404", description = "Movimento de estoque não encontrado",
                     content = @Content)

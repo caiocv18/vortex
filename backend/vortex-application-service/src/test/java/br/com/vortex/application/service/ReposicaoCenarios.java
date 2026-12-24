@@ -5,6 +5,7 @@ import br.com.vortex.application.dto.ReposicaoDTO;
 import br.com.vortex.application.exception.EstoqueInsuficienteException;
 import br.com.vortex.application.exception.ReposicaoRecusadaException;
 import br.com.vortex.application.exception.ResourceNotFoundException;
+import br.com.vortex.application.exception.SaldoAcimaDoMaximoException;
 import br.com.vortex.application.model.Produto;
 import br.com.vortex.application.model.enums.TipoMovimentacao;
 import br.com.vortex.application.repository.ProdutoRepository;
@@ -232,6 +233,25 @@ abstract class ReposicaoCenarios {
         assertThat(saldo(produtoId)).isEqualTo(SALDO_INICIAL);
     }
 
+    /** O PostgreSQL recusaria o texto, e o agente receberia um erro interno sem saber o que corrigir. */
+    @Test
+    void oTextoComCaractereNuloEhRecusado() {
+        assertTextoRecusado("estoque\0baixo", chave, "O campo justificativa não pode ter o caractere nulo.");
+        assertTextoRecusado("estoque baixo", "chave\0nula", "O campo chaveIdempotencia não pode ter o caractere nulo.");
+
+        assertNadaGravado();
+    }
+
+    @Test
+    void aReposicaoQuePassariaDoMaximoNaoGastaAChave() {
+        saldoDoProduto(Integer.MAX_VALUE - 6);
+
+        assertThatThrownBy(() -> repor(produtoId, 7)).isInstanceOf(SaldoAcimaDoMaximoException.class);
+
+        saldoDoProduto(SALDO_INICIAL);
+        assertThat(repor(produtoId, 7).repetida()).isFalse();
+    }
+
     @ParameterizedTest
     @ValueSource(ints = {0, -1, 1001})
     void aQuantidadeForaDaFaixaEhRecusada(int quantidade) {
@@ -261,6 +281,12 @@ abstract class ReposicaoCenarios {
                 .hasMessage("Produto não encontrado com id: '999999'");
 
         assertThat(repor(produtoId, 7).repetida()).isFalse();
+    }
+
+    private void saldoDoProduto(int saldo) {
+        Produto produto = produtoRepository.findById(produtoId).orElseThrow();
+        produto.setQuantidadeEmEstoque(saldo);
+        produtoRepository.save(produto);
     }
 
     private ReposicaoDTO repor(Long produto, int quantidade) {

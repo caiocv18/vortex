@@ -75,7 +75,7 @@ public class ProdutoController {
                     + "maiúsculas); vazio ou ausente não filtra.")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Operação bem-sucedida"),
-            @ApiResponse(responseCode = "400", description = "Ordenação por propriedade inexistente",
+            @ApiResponse(responseCode = "400", description = "Ordenação por propriedade inexistente ou q com caractere nulo",
                     content = @Content)
     })
     public ResponseEntity<PagedModel<ProdutoDTO>> buscar(

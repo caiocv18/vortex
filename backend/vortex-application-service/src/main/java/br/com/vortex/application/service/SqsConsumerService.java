@@ -124,7 +124,7 @@ public class SqsConsumerService {
      */
     private void processarEntrada(Produto produto, MovimentoEstoque movimento, MovimentoEstoqueMessageDTO message) {
         // Incrementa o estoque
-        produto.setQuantidadeEmEstoque(produto.getQuantidadeEmEstoque() + message.getQuantidadeMovimentada());
+        produto.somarAoSaldo(message.getQuantidadeMovimentada());
         movimento.setValorVenda(null);
         
         log.debug("Entrada processada. Produto: {}, Nova quantidade: {}", 
