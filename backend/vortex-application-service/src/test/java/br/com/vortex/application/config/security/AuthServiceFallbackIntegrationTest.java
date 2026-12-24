@@ -7,18 +7,16 @@ import io.jsonwebtoken.Jwts;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.resttestclient.TestRestTemplate;
-import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureTestRestTemplate;
+import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureRestTestClient;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
-import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.client.EntityExchangeResult;
+import org.springframework.test.web.servlet.client.RestTestClient;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -40,7 +38,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("test")
-@AutoConfigureTestRestTemplate
+@AutoConfigureRestTestClient
 @DirtiesContext
 class AuthServiceFallbackIntegrationTest {
 
@@ -79,19 +77,19 @@ class AuthServiceFallbackIntegrationTest {
     }
 
     @Autowired
-    private TestRestTemplate restTemplate;
+    private RestTestClient client;
 
     @Test
     void genuineAuthServiceTokenIsAcceptedWhileTheAuthServiceIsDown() {
-        ResponseEntity<String> response = get(AuthTokens.authServiceToken(AUTH_KEYS));
+        EntityExchangeResult<String> response = get(AuthTokens.authServiceToken(AUTH_KEYS));
 
-        assertEquals(HttpStatus.OK, response.getStatusCode());
+        assertEquals(HttpStatus.OK, response.getStatus());
         assertTrue(AUTH_SERVICE_CALLS.get() > 0, "o validate-token tem de ter sido tentado no serviço de autorização");
     }
 
     @Test
     void hs256TokenForgedWithTheApplicationSecretIsUnauthorizedWhileTheAuthServiceIsDown() {
-        assertEquals(HttpStatus.UNAUTHORIZED, get(AuthTokens.forgedHs256Token()).getStatusCode());
+        assertEquals(HttpStatus.UNAUTHORIZED, get(AuthTokens.forgedHs256Token()).getStatus());
     }
 
     @Test
@@ -101,7 +99,7 @@ class AuthServiceFallbackIntegrationTest {
                 .signWith(AUTH_KEYS.getPrivate(), Jwts.SIG.RS256)
                 .compact();
 
-        assertEquals(HttpStatus.UNAUTHORIZED, get(token).getStatusCode());
+        assertEquals(HttpStatus.UNAUTHORIZED, get(token).getStatus());
     }
 
     @Test
@@ -111,12 +109,13 @@ class AuthServiceFallbackIntegrationTest {
                 .signWith(AUTH_KEYS.getPrivate(), Jwts.SIG.RS256)
                 .compact();
 
-        assertEquals(HttpStatus.UNAUTHORIZED, get(token).getStatusCode());
+        assertEquals(HttpStatus.UNAUTHORIZED, get(token).getStatus());
     }
 
-    private ResponseEntity<String> get(String token) {
+    private EntityExchangeResult<String> get(String token) {
         HttpHeaders headers = new HttpHeaders();
         headers.setBearerAuth(token);
-        return restTemplate.exchange("/api/tipos-produto", HttpMethod.GET, new HttpEntity<>(headers), String.class);
+        return client.get().uri("/api/tipos-produto").headers(h -> h.addAll(headers)).exchange()
+                .returnResult(String.class);
     }
 }

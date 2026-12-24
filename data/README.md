@@ -38,10 +38,10 @@ flowchart LR
 | `spark/` | The Spark batch: `src/vortex_spark/aggregate.py` (movements per day, product and type, Spark SQL expressions only), `job.py` (BigQuery in and out through the connector) and `main.py`, the batch's main file; its own uv project on Python 3.13 |
 | `common/` | `vortex_common`, the Vortex API client and the idempotent Online Retail II load that the DAG `retail_carga` runs inside the Airflow image; its own uv project |
 | `schemas/` | The five table schemas (four of the pipeline, one of the Spark batch), read by the tests and by Terraform |
-| `airflow/` | Local Airflow 3.4 (LocalExecutor) and its DAGs, among them `retail_ingest`, which loads Online Retail II into the DuckDB warehouse, and `retail_carga`, which sends a slice of it through the Vortex API; DAG integrity tests in `airflow/tests/` |
+| `airflow/` | Local Airflow 3.4 (LocalExecutor) and its DAGs, among them `retail_ingest`, which loads Online Retail II into the DuckDB warehouse, and `retail_carga`, which sends a slice of it through the Vortex API; DAG integrity tests in `airflow/tests/`; `requirements.txt` holds the hash-locked packages of the Airflow image |
 | `dbt/vortex_dw/` | The dbt-duckdb project of that warehouse (bronze, prata and ouro of Online Retail II, CC BY 4.0), run by `retail_ingest`; `dbt/requirements.txt` is the hash-locked venv of the Airflow image |
 | `soda/` | The Soda Core 4 contract (`checks.yml`) on the gold table, run by `retail_ingest` after `dbt build`; `requirements.txt` is its hash-locked venv |
-| `scripts/` | Key generation, the user of `retail_carga`, the API sample and the Kafka capture, the local run, the sandbox load and proof and the Dataflow job and the Dataproc batch |
+| `scripts/` | Key generation, the lock of the Airflow image (`lock-airflow.sh`), the user of `retail_carga`, the API sample and the Kafka capture, the local run, the sandbox load and proof and the Dataflow job and the Dataproc batch |
 
 ## Tables
 

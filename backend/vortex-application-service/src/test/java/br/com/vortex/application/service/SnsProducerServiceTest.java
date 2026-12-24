@@ -74,9 +74,10 @@ class SnsProducerServiceTest {
         IllegalStateException causa = new IllegalStateException("sns fora");
         doThrow(causa).when(sns).sendNotification(anyString(), any());
         ReflectionTestUtils.setField(service, "fallbackEnabled", false);
+        MovimentoEstoqueEventDTO movimento = new MovimentoEstoqueEventDTO();
 
         IllegalStateException erro =
-                assertThrows(IllegalStateException.class, () -> service.enviarMovimento(new MovimentoEstoqueEventDTO()));
+                assertThrows(IllegalStateException.class, () -> service.enviarMovimento(movimento));
         assertSame(causa, erro.getCause());
     }
 

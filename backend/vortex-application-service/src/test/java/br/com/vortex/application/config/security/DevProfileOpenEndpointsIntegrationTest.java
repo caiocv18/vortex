@@ -6,18 +6,17 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.resttestclient.TestRestTemplate;
-import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureTestRestTemplate;
+import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureRestTestClient;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
-import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.client.EntityExchangeResult;
+import org.springframework.test.web.servlet.client.RestTestClient;
 
 import java.util.List;
 import java.util.Map;
@@ -38,14 +37,14 @@ import static org.mockito.Mockito.when;
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = "spring.datasource.url=jdbc:h2:mem:dev-open-endpoints-${random.uuid};DB_CLOSE_DELAY=-1")
 @ActiveProfiles("dev")
-@AutoConfigureTestRestTemplate
+@AutoConfigureRestTestClient
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 class DevProfileOpenEndpointsIntegrationTest {
 
     private static final String LOCAL_FRONTEND = "http://localhost:5173";
 
     @Autowired
-    private TestRestTemplate restTemplate;
+    private RestTestClient client;
 
     @LocalServerPort
     private int port;
@@ -56,17 +55,18 @@ class DevProfileOpenEndpointsIntegrationTest {
     @ParameterizedTest
     @ValueSource(strings = {"/swagger-ui/index.html", "/v3/api-docs", "/h2-console/", "/api/test/public"})
     void devKeepsDocsConsoleAndTestEndpointsOpen(String path) {
-        assertEquals(HttpStatus.OK, restTemplate.getForEntity(path, String.class).getStatusCode(), path);
+        assertEquals(HttpStatus.OK, client.get().uri(path).exchange().returnResult(String.class).getStatus(), path);
     }
 
     /** O health do Actuator responde sem token; os detalhes (componentes) ficam fechados. */
     @Test
     void devExposesTheActuatorHealthWithoutDetails() {
-        ResponseEntity<String> health = restTemplate.getForEntity("/actuator/health", String.class);
+        EntityExchangeResult<String> health = client.get().uri("/actuator/health").exchange()
+                .returnResult(String.class);
 
-        assertNotEquals(HttpStatus.NOT_FOUND, health.getStatusCode());
-        assertTrue(health.getBody().contains("\"status\""), health.getBody());
-        assertFalse(health.getBody().contains("\"components\""), health.getBody());
+        assertNotEquals(HttpStatus.NOT_FOUND, health.getStatus());
+        assertTrue(health.getResponseBody().contains("\"status\""), health.getResponseBody());
+        assertFalse(health.getResponseBody().contains("\"components\""), health.getResponseBody());
     }
 
     /**
@@ -77,7 +77,8 @@ class DevProfileOpenEndpointsIntegrationTest {
     @ValueSource(strings = {"/actuator", "/actuator/env", "/actuator/metrics", "/actuator/info", "/actuator/beans",
             "/actuator/configprops", "/actuator/loggers", "/actuator/heapdump", "/actuator/threaddump"})
     void devExposesNoOtherActuatorEndpoint(String path) {
-        assertEquals(HttpStatus.NOT_FOUND, restTemplate.getForEntity(path, String.class).getStatusCode(), path);
+        assertEquals(HttpStatus.NOT_FOUND, client.get().uri(path).exchange().returnResult(String.class).getStatus(),
+                path);
     }
 
     /** O dev liga o servidor MCP, mas não o abre. Só o 401 não bastaria: ele sai também com o servidor desligado. */
@@ -97,10 +98,10 @@ class DevProfileOpenEndpointsIntegrationTest {
         headers.setOrigin(LOCAL_FRONTEND);
         headers.setAccessControlRequestMethod(HttpMethod.POST);
 
-        ResponseEntity<String> preflight = restTemplate.exchange("/api/tipos-produto", HttpMethod.OPTIONS,
-                new HttpEntity<>(headers), String.class);
+        EntityExchangeResult<String> preflight = client.options().uri("/api/tipos-produto")
+                .headers(h -> h.addAll(headers)).exchange().returnResult(String.class);
 
-        assertEquals(HttpStatus.OK, preflight.getStatusCode());
-        assertEquals(LOCAL_FRONTEND, preflight.getHeaders().getAccessControlAllowOrigin());
+        assertEquals(HttpStatus.OK, preflight.getStatus());
+        assertEquals(LOCAL_FRONTEND, preflight.getResponseHeaders().getAccessControlAllowOrigin());
     }
 }

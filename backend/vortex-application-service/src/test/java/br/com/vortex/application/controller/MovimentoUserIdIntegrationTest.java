@@ -5,17 +5,15 @@ import br.com.vortex.application.service.MessageBrokerService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.resttestclient.TestRestTemplate;
-import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureTestRestTemplate;
+import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureRestTestClient;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.core.ParameterizedTypeReference;
-import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
-import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.client.EntityExchangeResult;
+import org.springframework.test.web.servlet.client.RestTestClient;
 
 import java.util.HashMap;
 import java.util.List;
@@ -40,7 +38,7 @@ import static org.mockito.Mockito.when;
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("test")
-@AutoConfigureTestRestTemplate
+@AutoConfigureRestTestClient
 class MovimentoUserIdIntegrationTest {
 
     private static final String TOKEN = "token-da-alice";
@@ -53,7 +51,7 @@ class MovimentoUserIdIntegrationTest {
     };
 
     @Autowired
-    private TestRestTemplate restTemplate;
+    private RestTestClient client;
 
     @MockitoBean
     private AuthServiceClient authServiceClient;
@@ -94,20 +92,20 @@ class MovimentoUserIdIntegrationTest {
 
     /** POST que precisa dar 201; devolve o id criado. */
     private String create(String token, String path, Map<String, Object> body) {
-        ResponseEntity<Map<String, Object>> created = restTemplate.exchange(
-                path, HttpMethod.POST, new HttpEntity<>(body, bearer(token)), JSON_OBJECT);
-        assertEquals(HttpStatus.CREATED, created.getStatusCode(), "POST " + path);
-        assertNotNull(created.getBody());
-        assertNotNull(created.getBody().get("id"));
-        return String.valueOf(created.getBody().get("id"));
+        EntityExchangeResult<Map<String, Object>> created = client.post().uri(path)
+                .headers(h -> h.addAll(bearer(token))).body(body).exchange().returnResult(JSON_OBJECT);
+        assertEquals(HttpStatus.CREATED, created.getStatus(), "POST " + path);
+        assertNotNull(created.getResponseBody());
+        assertNotNull(created.getResponseBody().get("id"));
+        return String.valueOf(created.getResponseBody().get("id"));
     }
 
     /** Apaga o movimento e o produto próprios, para não deixar efeito na massa compartilhada. */
     private void cleanUp(String token, String movementId, String productId) {
         for (String path : List.of("/api/movimentos/" + movementId, "/api/produtos/" + productId)) {
-            ResponseEntity<String> deleted = restTemplate.exchange(
-                    path, HttpMethod.DELETE, new HttpEntity<>(bearer(token)), String.class);
-            assertEquals(HttpStatus.NO_CONTENT, deleted.getStatusCode(), "DELETE " + path);
+            EntityExchangeResult<String> deleted = client.delete().uri(path)
+                    .headers(h -> h.addAll(bearer(token))).exchange().returnResult(String.class);
+            assertEquals(HttpStatus.NO_CONTENT, deleted.getStatus(), "DELETE " + path);
         }
     }
 

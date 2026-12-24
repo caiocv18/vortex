@@ -7,22 +7,21 @@ import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.resttestclient.TestRestTemplate;
-import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureTestRestTemplate;
+import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureRestTestClient;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.core.io.ClassPathResource;
-import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.client.EntityExchangeResult;
+import org.springframework.test.web.servlet.client.RestTestClient;
 
 import javax.sql.DataSource;
 import java.time.LocalDateTime;
@@ -43,7 +42,7 @@ import static org.mockito.Mockito.when;
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("postgres")
-@AutoConfigureTestRestTemplate
+@AutoConfigureRestTestClient
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 class PostgresProfileIntegrationTest extends PostgresContainerSupport {
 
@@ -67,7 +66,7 @@ class PostgresProfileIntegrationTest extends PostgresContainerSupport {
     };
 
     @Autowired
-    private TestRestTemplate restTemplate;
+    private RestTestClient client;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -145,9 +144,9 @@ class PostgresProfileIntegrationTest extends PostgresContainerSupport {
     @Test
     void aRestartKeepsWhatTheDemoDeletedAndNeverReusesAnId() {
         // O produto 20 do seed não tem movimento, então quem escreve pode apagá-lo
-        assertEquals(HttpStatus.NO_CONTENT, send(HttpMethod.DELETE, "/api/produtos/20", null).getStatusCode());
+        assertEquals(HttpStatus.NO_CONTENT, send(HttpMethod.DELETE, "/api/produtos/20", null).getStatus());
         long deleted = Long.parseLong(create("/api/produtos", produto("Produto apagado antes do boot")));
-        assertEquals(HttpStatus.NO_CONTENT, send(HttpMethod.DELETE, "/api/produtos/" + deleted, null).getStatusCode());
+        assertEquals(HttpStatus.NO_CONTENT, send(HttpMethod.DELETE, "/api/produtos/" + deleted, null).getStatus());
         try {
             flyway.migrate();
 
@@ -155,7 +154,7 @@ class PostgresProfileIntegrationTest extends PostgresContainerSupport {
                     "o boot repôs uma linha do seed que a demo apagou");
             String next = create("/api/produtos", produto("Produto criado depois do boot"));
             assertTrue(Long.parseLong(next) > deleted, "o boot rebobinou a sequence e reemitiu um id já usado");
-            assertEquals(HttpStatus.NO_CONTENT, send(HttpMethod.DELETE, "/api/produtos/" + next, null).getStatusCode());
+            assertEquals(HttpStatus.NO_CONTENT, send(HttpMethod.DELETE, "/api/produtos/" + next, null).getStatus());
         } finally {
             // Devolve o produto 20 às outras classes; o script pula o resto, que já existe
             runSeedScript();
@@ -169,10 +168,10 @@ class PostgresProfileIntegrationTest extends PostgresContainerSupport {
         String path = "/api/tipos-produto/" + create("/api/tipos-produto", Map.of("nome", "Tipo criado no PostgreSQL"));
 
         assertTrue(Long.parseLong(path.substring(path.lastIndexOf('/') + 1)) > seededMax, "o id novo colidiria com o seed");
-        assertEquals(HttpStatus.OK, send(HttpMethod.GET, path, null).getStatusCode());
-        assertEquals(HttpStatus.OK, send(HttpMethod.PUT, path, Map.of("nome", "Tipo alterado no PostgreSQL")).getStatusCode());
-        assertEquals(HttpStatus.NO_CONTENT, send(HttpMethod.DELETE, path, null).getStatusCode());
-        assertEquals(HttpStatus.NOT_FOUND, send(HttpMethod.GET, path, null).getStatusCode());
+        assertEquals(HttpStatus.OK, send(HttpMethod.GET, path, null).getStatus());
+        assertEquals(HttpStatus.OK, send(HttpMethod.PUT, path, Map.of("nome", "Tipo alterado no PostgreSQL")).getStatus());
+        assertEquals(HttpStatus.NO_CONTENT, send(HttpMethod.DELETE, path, null).getStatus());
+        assertEquals(HttpStatus.NOT_FOUND, send(HttpMethod.GET, path, null).getStatus());
     }
 
     @Test
@@ -183,18 +182,18 @@ class PostgresProfileIntegrationTest extends PostgresContainerSupport {
         String saida = create("/api/movimentos",
                 Map.of("tipoMovimentacao", "SAIDA", "quantidadeMovimentada", 2, "produtoId", Long.parseLong(produtoId)));
 
-        ResponseEntity<Map<String, Object>> produto = restTemplate.exchange("/api/produtos/" + produtoId,
-                HttpMethod.GET, new HttpEntity<>(bearer("USER")), JSON_OBJECT);
-        assertEquals(HttpStatus.OK, produto.getStatusCode());
-        assertNotNull(produto.getBody());
-        assertEquals(6, ((Number) produto.getBody().get("quantidadeEmEstoque")).intValue());
+        EntityExchangeResult<Map<String, Object>> produto = client.get().uri("/api/produtos/{id}", produtoId)
+                .headers(h -> h.addAll(bearer("USER"))).exchange().returnResult(JSON_OBJECT);
+        assertEquals(HttpStatus.OK, produto.getStatus());
+        assertNotNull(produto.getResponseBody());
+        assertEquals(6, ((Number) produto.getResponseBody().get("quantidadeEmEstoque")).intValue());
         assertEquals(1, jdbc.queryForObject(
                 "SELECT COUNT(*) FROM movimento_estoque WHERE id = ? AND valor_venda > 0", Integer.class, Long.parseLong(saida)));
-        assertEquals(HttpStatus.OK, send(HttpMethod.GET, "/api/relatorios/lucro-por-produto", null).getStatusCode());
+        assertEquals(HttpStatus.OK, send(HttpMethod.GET, "/api/relatorios/lucro-por-produto", null).getStatus());
 
-        assertEquals(HttpStatus.NO_CONTENT, send(HttpMethod.DELETE, "/api/movimentos/" + saida, null).getStatusCode());
-        assertEquals(HttpStatus.NO_CONTENT, send(HttpMethod.DELETE, "/api/movimentos/" + entrada, null).getStatusCode());
-        assertEquals(HttpStatus.NO_CONTENT, send(HttpMethod.DELETE, "/api/produtos/" + produtoId, null).getStatusCode());
+        assertEquals(HttpStatus.NO_CONTENT, send(HttpMethod.DELETE, "/api/movimentos/" + saida, null).getStatus());
+        assertEquals(HttpStatus.NO_CONTENT, send(HttpMethod.DELETE, "/api/movimentos/" + entrada, null).getStatus());
+        assertEquals(HttpStatus.NO_CONTENT, send(HttpMethod.DELETE, "/api/produtos/" + produtoId, null).getStatus());
     }
 
     /**
@@ -218,11 +217,11 @@ class PostgresProfileIntegrationTest extends PostgresContainerSupport {
     }
 
     private Map<String, Object> getJson(String url, Object... uriVariables) {
-        ResponseEntity<Map<String, Object>> response = restTemplate.exchange(url, HttpMethod.GET,
-                new HttpEntity<>(bearer("VIEWER")), JSON_OBJECT, uriVariables);
-        assertEquals(HttpStatus.OK, response.getStatusCode(), "GET " + url + ": " + response.getBody());
-        assertNotNull(response.getBody());
-        return response.getBody();
+        EntityExchangeResult<Map<String, Object>> response = client.get().uri(url, uriVariables)
+                .headers(h -> h.addAll(bearer("VIEWER"))).exchange().returnResult(JSON_OBJECT);
+        assertEquals(HttpStatus.OK, response.getStatus(), "GET " + url + ": " + response.getResponseBody());
+        assertNotNull(response.getResponseBody());
+        return response.getResponseBody();
     }
 
     @SuppressWarnings("unchecked")
@@ -264,15 +263,18 @@ class PostgresProfileIntegrationTest extends PostgresContainerSupport {
 
     /** POST como USER que precisa dar 201; devolve o id criado. */
     private String create(String path, Map<String, Object> body) {
-        ResponseEntity<Map<String, Object>> created = restTemplate.exchange(
-                path, HttpMethod.POST, new HttpEntity<>(body, bearer("USER")), JSON_OBJECT);
-        assertEquals(HttpStatus.CREATED, created.getStatusCode(), "POST " + path + ": " + created.getBody());
-        assertNotNull(created.getBody());
-        return String.valueOf(created.getBody().get("id"));
+        EntityExchangeResult<Map<String, Object>> created = client.post().uri(path)
+                .headers(h -> h.addAll(bearer("USER"))).body(body).exchange().returnResult(JSON_OBJECT);
+        assertEquals(HttpStatus.CREATED, created.getStatus(), "POST " + path + ": " + created.getResponseBody());
+        assertNotNull(created.getResponseBody());
+        return String.valueOf(created.getResponseBody().get("id"));
     }
 
-    private ResponseEntity<String> send(HttpMethod method, String path, Object body) {
-        return restTemplate.exchange(path, method, new HttpEntity<>(body, bearer("USER")), String.class);
+    private EntityExchangeResult<String> send(HttpMethod method, String path, Object body) {
+        RestTestClient.RequestBodySpec request = client.method(method).uri(path)
+                .headers(h -> h.addAll(bearer("USER")));
+        // O body(...) do RestTestClient não aceita null: sem corpo, a requisição sai sem chamá-lo
+        return (body == null ? request : request.body(body)).exchange().returnResult(String.class);
     }
 
     private static HttpHeaders bearer(String token) {
