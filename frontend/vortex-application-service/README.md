@@ -5,7 +5,7 @@ Frontend desenvolvido em Vue.js 3 com TypeScript para o sistema de controle de e
 ## Tecnologias Utilizadas
 
 - **Framework**: Vue.js 3 + TypeScript
-- **UI Library**: Vuetify 3
+- **UI Library**: Vuetify 4
 - **Gerenciamento de Estado**: Pinia
 - **Cliente HTTP**: Axios
 - **Gráficos**: Chart.js + vue-chartjs
@@ -15,8 +15,7 @@ Frontend desenvolvido em Vue.js 3 com TypeScript para o sistema de controle de e
 
 ## Pré-requisitos
 
-- Node.js 18+ 
-- npm 9+
+- Node.js 26, a versão do CI e da imagem
 - Backend rodando em http://localhost:8080
 
 ## Instalação
@@ -31,11 +30,11 @@ cd frontend/vortex-application-service
 npm install
 ```
 
-3. Configure as variáveis de ambiente:
+3. O endereço da API não precisa de configuração: sem nenhuma, o frontend usa `http://localhost:8080/api` no desenvolvimento e o `/api` da própria origem no Docker. Se o backend estiver em outra porta, crie um arquivo `.env` nesta pasta:
 ```bash
-# Crie um arquivo .env na raiz do frontend
-echo "VITE_API_BASE_URL=http://localhost:8080" > .env
+echo "VITE_API_BASE_URL=http://localhost:8090/api" > .env
 ```
+Um `.env` que já exista aqui vence o padrão, então o valor dele precisa terminar em `/api`.
 
 ## Geração do Client de API
 
@@ -46,7 +45,7 @@ npm run generate-api
 ```
 
 Este comando irá:
-- Ler o arquivo `docs/openapi-backend.json`
+- Ler o contrato em `docs/application/openapi-backend.json`, na raiz do repositório
 - Gerar os tipos TypeScript e clients Axios em `src/api/generated/`
 - Os arquivos gerados não devem ser editados manualmente
 

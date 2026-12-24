@@ -7,21 +7,22 @@ import { useAuthStore } from '@/stores/auth'
 export { AUTH_BACKEND_URL, AUTH_FRONTEND_URL, AUTH_REFRESH_URL } from './authService'
 
 // Configuração base do axios
-// Detectar automaticamente o ambiente
+// Detectar automaticamente o ambiente. Toda base termina em /api: no contrato ele fica no servers, e não nos paths,
+// então o cliente gerado chama /produtos, e não /api/produtos
 const getApiBaseUrl = () => {
   // Se variável de ambiente estiver definida, usar ela
   if (import.meta.env.VITE_API_BASE_URL) {
     return import.meta.env.VITE_API_BASE_URL
   }
 
-  // Se estivermos rodando no Docker (porta 3000) ou em produção, usar URL relativa
+  // Se estivermos rodando no Docker (porta 3000) ou em produção, a API está na mesma origem da página
   if (window.location.port === '3000' ||
       (import.meta.env.PROD && !window.location.hostname.includes('localhost'))) {
-    return window.location.origin
+    return `${window.location.origin}/api`
   }
 
   // Padrão para desenvolvimento local
-  return 'http://localhost:8080'
+  return 'http://localhost:8080/api'
 }
 
 const baseURL = getApiBaseUrl()
