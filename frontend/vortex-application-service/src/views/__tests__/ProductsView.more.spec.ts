@@ -5,6 +5,7 @@ import { createVuetify } from 'vuetify'
 import { VDataTableServer, VSelect, VTextField } from 'vuetify/components'
 import { produtosApi, tiposProdutoApi, type ProdutoDTO, type TipoProdutoDTO } from '@/api'
 import ProductsView from '@/views/ProductsView.vue'
+import { useProductStore } from '@/stores/product'
 import { httpError, okResponse, pagedResponse, pendingRequest } from '@/__tests__/pagedResponses'
 
 // Linhas, diálogos de criação, edição e exclusão da tela de produtos. Só o cliente da API é trocado;
@@ -68,7 +69,9 @@ const openDialog = () => {
 }
 const dialogButton = (label: string) =>
   [...openDialog().querySelectorAll<HTMLButtonElement>('button')].find(b => b.textContent!.trim() === label)!
-const dialogAlert = () => openDialog().querySelector('[role="alert"]')!.textContent!.trim()
+const dialogAlert = () => openDialog().querySelector('.v-alert')!.textContent!.trim()
+const dialogAlerts = () =>
+  [...openDialog().querySelectorAll('.v-alert')].map(alert => alert.textContent!.trim())
 const DELETE_RULE =
   'Esta ação não pode ser desfeita. Um produto com movimentos de estoque não pode ser excluído.'
 const dialogInput = (label: string) => {
@@ -156,7 +159,7 @@ describe('ProductsView rows and dialogs', () => {
     expect(openDialog().textContent).toContain('Descrição é obrigatória')
   })
 
-  it('opens the edit dialog filled with the product and saves it with the current stock', async () => {
+  it('opens the edit dialog filled with the product and saves it without the stock, which only movements change', async () => {
     api.updateProduto.mockResolvedValue(okResponse({ ...completo, descricao: 'Notebook Pro' }))
     await mountView()
 
@@ -174,7 +177,6 @@ describe('ProductsView rows and dialogs', () => {
       descricao: 'Notebook Pro',
       valorFornecedor: 2500,
       tipoProdutoId: 1,
-      quantidadeEmEstoque: 12,
     })
     expect(api.createProduto).not.toHaveBeenCalled()
     expect(document.body.querySelector('.v-overlay--active')).toBeNull()
@@ -202,16 +204,103 @@ describe('ProductsView rows and dialogs', () => {
     expect(api.createProduto).toHaveBeenCalledExactlyOnceWith({ descricao: 'Notebook', valorFornecedor: 2500, tipoProdutoId: 1 })
   })
 
-  it('keeps the dialog open and logs when saving fails', async () => {
-    api.updateProduto.mockRejectedValue(new Error('Request failed with status code 400'))
+  it('keeps the dialog open and says the save failed, without its internal detail, until the next opening', async () => {
+    api.updateProduto.mockRejectedValue(httpError(500, { message: 'Erro interno: coluna senha_hash' }))
     await mountView()
 
     await click(rowButton(0, 0).element as HTMLElement)
+    expect(dialogAlerts()).toEqual(['Estoque atual: 12 unidades'])
     await click(dialogButton('Salvar'))
 
     expect(api.updateProduto).toHaveBeenCalledOnce()
     expect(console.error).toHaveBeenCalledWith('Erro ao salvar produto:', expect.any(Error))
     expect(openDialog().textContent).toContain('Editar Produto')
+    expect(dialogAlerts()).toEqual(['Estoque atual: 12 unidades', 'Não foi possível salvar o produto.'])
+
+    await click(dialogButton('Cancelar'))
+    await click(rowButton(2, 0).element as HTMLElement)
+    expect(dialogAlerts()).toEqual(['Estoque atual: 4 unidades'])
+  })
+
+  // O botão em carregamento só bloqueia o mouse: o Enter repetido chega ao clique, como o click() daqui
+  it('sends one save and does not close until its answer arrives', async () => {
+    const request = pendingRequest<ReturnType<typeof okResponse<ProdutoDTO>>>()
+    api.updateProduto.mockReturnValue(request.promise)
+    await mountView()
+    await click(rowButton(0, 0).element as HTMLElement)
+
+    await click(dialogButton('Salvar'))
+    await click(dialogButton('Salvar'))
+    await click(dialogButton('Cancelar'))
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    await flushPromises()
+
+    expect(api.updateProduto).toHaveBeenCalledOnce()
+    expect(openDialog().textContent).toContain('Editar Produto')
+
+    request.resolve(okResponse(completo))
+    await flushPromises()
+    expect(document.body.querySelector('.v-overlay--active')).toBeNull()
+  })
+
+  it('clears the failure while it tries to save again', async () => {
+    const retry = pendingRequest<ReturnType<typeof okResponse<ProdutoDTO>>>()
+    api.updateProduto.mockRejectedValueOnce(httpError(500, {})).mockReturnValueOnce(retry.promise)
+    await mountView()
+    await click(rowButton(0, 0).element as HTMLElement)
+    await click(dialogButton('Salvar'))
+    expect(dialogAlerts()).toHaveLength(2)
+
+    await click(dialogButton('Salvar'))
+    expect(dialogAlerts()).toEqual(['Estoque atual: 12 unidades'])
+
+    retry.reject(httpError(500, {}))
+    await flushPromises()
+    expect(dialogAlerts()).toHaveLength(2)
+  })
+
+  it('stays usable while only the list is loading', async () => {
+    api.updateProduto.mockResolvedValue(okResponse(completo))
+    await mountView()
+    useProductStore().loading = true
+
+    await click(rowButton(0, 1).element as HTMLElement)
+    await click(dialogButton('Cancelar'))
+    expect(document.body.querySelector('.v-overlay--active')).toBeNull()
+
+    await click(rowButton(0, 0).element as HTMLElement)
+    await click(dialogButton('Salvar'))
+    expect(api.updateProduto).toHaveBeenCalledOnce()
+  })
+
+  it.each([
+    ['', 'Valor do fornecedor é obrigatório'],
+    ['0', 'Valor deve ser positivo'],
+    ['10.505', 'Valor deve ter no máximo 2 casas decimais'],
+  ])('refuses %j as a price', async (valor, motivo) => {
+    await mountView()
+    await click(rowButton(0, 0).element as HTMLElement)
+
+    await dialogInput('Valor').setValue(valor)
+    await click(dialogButton('Salvar'))
+
+    expect(openDialog().textContent).toContain(motivo)
+    expect(api.updateProduto).not.toHaveBeenCalled()
+  })
+
+  it('takes a description as long as the column and refuses one more character', async () => {
+    api.updateProduto.mockResolvedValue(okResponse(completo))
+    await mountView()
+    await click(rowButton(0, 0).element as HTMLElement)
+
+    await dialogInput('Descrição').setValue('x'.repeat(256))
+    await click(dialogButton('Salvar'))
+    expect(api.updateProduto).not.toHaveBeenCalled()
+    expect(openDialog().textContent).toContain('Descrição deve ter no máximo 255 caracteres')
+
+    await dialogInput('Descrição').setValue('x'.repeat(255))
+    await click(dialogButton('Salvar'))
+    expect(api.updateProduto).toHaveBeenCalledOnce()
   })
 
   it('closes the edit dialog on Cancelar without saving, and opens a clean form next', async () => {

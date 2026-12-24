@@ -72,11 +72,27 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ErrorDetails> handleResourceInUseException(
             ResourceInUseException exception, WebRequest webRequest) {
 
+        return conflict(exception, webRequest, "RESOURCE_IN_USE");
+    }
+
+    /**
+     * Gravar um valor único que outro registro já tem também é conflito: responde 409 e diz qual valor se repetiu.
+     */
+    @ExceptionHandler(ResourceAlreadyExistsException.class)
+    public ResponseEntity<ErrorDetails> handleResourceAlreadyExistsException(
+            ResourceAlreadyExistsException exception, WebRequest webRequest) {
+
+        return conflict(exception, webRequest, "RESOURCE_ALREADY_EXISTS");
+    }
+
+    private static ResponseEntity<ErrorDetails> conflict(
+            RuntimeException exception, WebRequest webRequest, String errorCode) {
+
         ErrorDetails errorDetails = new ErrorDetails(
                 LocalDateTime.now(BusinessTime.ZONE),
                 exception.getMessage(),
                 webRequest.getDescription(false),
-                "RESOURCE_IN_USE");
+                errorCode);
 
         return new ResponseEntity<>(errorDetails, HttpStatus.CONFLICT);
     }

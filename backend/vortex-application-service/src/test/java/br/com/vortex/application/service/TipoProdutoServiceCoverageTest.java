@@ -1,15 +1,18 @@
 package br.com.vortex.application.service;
 
+import br.com.vortex.application.dto.TipoProdutoDTO;
 import br.com.vortex.application.exception.ResourceInUseException;
 import br.com.vortex.application.model.TipoProduto;
 import br.com.vortex.application.repository.ProdutoRepository;
 import br.com.vortex.application.repository.TipoProdutoRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.CannotAcquireLockException;
+import org.springframework.dao.DataIntegrityViolationException;
 
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
@@ -49,5 +52,15 @@ class TipoProdutoServiceCoverageTest {
         doThrow(new CannotAcquireLockException("linha travada")).when(tipoProdutoRepository).flush();
 
         assertThrows(CannotAcquireLockException.class, () -> service.excluir(1L));
+    }
+
+    /** Só o UNIQUE quer dizer "nome repetido": outra recusa do banco sobe como veio. */
+    @Test
+    void outraViolacaoAoGravarNaoViraNomeRepetido() {
+        DataIntegrityViolationException outra = new DataIntegrityViolationException("outra restrição");
+        when(tipoProdutoRepository.saveAndFlush(any())).thenThrow(outra);
+        TipoProdutoDTO tipo = new TipoProdutoDTO(null, "Papelaria");
+
+        assertSame(outra, assertThrows(DataIntegrityViolationException.class, () -> service.criar(tipo)));
     }
 }

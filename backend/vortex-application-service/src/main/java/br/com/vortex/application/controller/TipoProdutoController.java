@@ -45,6 +45,8 @@ public class TipoProdutoController {
             @ApiResponse(responseCode = "201", description = "Tipo de produto criado com sucesso",
                     content = @Content(mediaType = "application/json", schema = @Schema(implementation = TipoProdutoDTO.class))),
             @ApiResponse(responseCode = "400", description = "Dados inválidos fornecidos",
+                    content = @Content),
+            @ApiResponse(responseCode = "409", description = "Já existe um tipo de produto com o nome",
                     content = @Content)
     })
     public ResponseEntity<TipoProdutoDTO> criar(
@@ -108,6 +110,8 @@ public class TipoProdutoController {
             @ApiResponse(responseCode = "400", description = "Dados inválidos fornecidos",
                     content = @Content),
             @ApiResponse(responseCode = "404", description = "Tipo de produto não encontrado",
+                    content = @Content),
+            @ApiResponse(responseCode = "409", description = "Já existe um tipo de produto com o nome",
                     content = @Content)
     })
     public ResponseEntity<TipoProdutoDTO> atualizar(

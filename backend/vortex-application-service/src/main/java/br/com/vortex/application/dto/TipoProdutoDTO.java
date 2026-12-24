@@ -2,6 +2,7 @@ package br.com.vortex.application.dto;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
@@ -19,6 +20,7 @@ public class TipoProdutoDTO {
     private Long id;
 
     @NotBlank(message = "O nome do tipo de produto é obrigatório")
+    @Size(min = 1, max = 255, message = "O nome do tipo de produto deve ter de 1 a 255 caracteres")
     @Schema(description = "Nome do tipo de produto", example = "Eletrônicos", required = true)
     private String nome;
 }

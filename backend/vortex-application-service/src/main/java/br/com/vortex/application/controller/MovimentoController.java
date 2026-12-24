@@ -168,6 +168,8 @@ public class MovimentoController {
     @ApiResponses(value = {
             @ApiResponse(responseCode = "204", description = "Movimento de estoque excluído com sucesso",
                     content = @Content),
+            @ApiResponse(responseCode = "400", description = "A exclusão deixaria o estoque do produto negativo",
+                    content = @Content),
             @ApiResponse(responseCode = "404", description = "Movimento de estoque não encontrado",
                     content = @Content)
     })

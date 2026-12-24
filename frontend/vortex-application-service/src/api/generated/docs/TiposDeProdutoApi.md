@@ -60,6 +60,7 @@ No authorization required
 |-------------|-------------|------------------|
 |**201** | Tipo de produto criado com sucesso |  -  |
 |**400** | Dados inválidos fornecidos |  -  |
+|**409** | Já existe um tipo de produto com o nome |  -  |
 
 [[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
 
@@ -266,6 +267,7 @@ No authorization required
 |**200** | Tipo de produto atualizado com sucesso |  -  |
 |**400** | Dados inválidos fornecidos |  -  |
 |**404** | Tipo de produto não encontrado |  -  |
+|**409** | Já existe um tipo de produto com o nome |  -  |
 
 [[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
 
