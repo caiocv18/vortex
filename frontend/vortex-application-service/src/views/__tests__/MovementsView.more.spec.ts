@@ -1,11 +1,13 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { mount, flushPromises, DOMWrapper, type VueWrapper } from '@vue/test-utils'
+import { AxiosError } from 'axios'
 import { createPinia } from 'pinia'
 import { createVuetify } from 'vuetify'
 import { VAutocomplete, VDataTableServer, VTextField } from 'vuetify/components'
 import { movimentosApi, produtosApi, type MovimentoEstoque, type ProdutoDTO } from '@/api'
 import MovementsView from '@/views/MovementsView.vue'
-import { okResponse, pagedResponse } from '@/__tests__/pagedResponses'
+import { useMovementStore } from '@/stores/movement'
+import { httpError, okResponse, pagedResponse, pendingRequest } from '@/__tests__/pagedResponses'
 
 // Linhas, filtro, autocomplete de produto e diálogos de criação, edição e exclusão da tela de
 // movimentos. Só o cliente da API é trocado; os diálogos vão por teleport para o body.
@@ -54,6 +56,12 @@ const mouse: ProdutoDTO = { id: 8, descricao: 'Mouse', valorFornecedor: 50, tipo
 // Sem preço e sem estoque: o aviso de saída mostra estoque 0 e nenhum valor de venda
 const brinde = { id: 9, descricao: 'Brinde', tipoProdutoId: 1 } as ProdutoDTO
 
+// As recusas como o backend as escreve, e o que o diálogo de exclusão diz enquanto não há recusa
+const SHORTAGE = 'Estoque insuficiente para o produto ID 7. Disponível: 3, Solicitado: 10'
+const ALREADY_USED = 'Esta entrada já foi usada. Quantidade da entrada: 2, em estoque: 0'
+const DELETE_RULE = 'Esta ação não pode ser desfeita e o estoque será ajustado.'
+const stockRefusal = (message: string) => httpError(400, { message, errorCode: 'ESTOQUE_INSUFICIENTE' })
+
 let wrapper: VueWrapper | undefined
 
 async function mountView() {
@@ -74,6 +82,8 @@ const activeDialog = () => {
   const cards = document.body.querySelectorAll<HTMLElement>('.v-dialog.v-overlay--active .v-card')
   return cards[cards.length - 1]!
 }
+// Só o .v-alert: todo campo do Vuetify também tem role="alert"
+const dialogAlerts = () => [...activeDialog().querySelectorAll('.v-alert')].map(a => a.textContent!.trim())
 const dialogButton = (label: string) =>
   [...activeDialog().querySelectorAll<HTMLButtonElement>('button')].find(b => b.textContent!.trim() === label)!
 const autocomplete = () => wrapper!.findComponent(VAutocomplete)
@@ -97,6 +107,13 @@ async function openProductMenu() {
   activeDialog().querySelector<HTMLElement>('.v-autocomplete .v-field')!.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))
   await settle()
   return [...document.body.querySelectorAll<HTMLElement>('.v-autocomplete__content .v-list-item')]
+}
+
+// Formulário novo pronto para enviar: entrada de 5 unidades do primeiro produto da lista
+async function fillNewEntry() {
+  await click(toolbarButton('Nova Movimentação').element as HTMLElement)
+  await click((await openProductMenu())[0]!)
+  await quantityInput().setValue('5')
 }
 
 describe('MovementsView rows, filters and dialogs', () => {
@@ -295,6 +312,42 @@ describe('MovementsView rows, filters and dialogs', () => {
     expect(productsApi.findAllProdutos).toHaveBeenCalledWith(undefined, 0, 20)
   })
 
+  it.each([
+    ['another movement', () => rowButton(1, 0).element as HTMLElement, 'Editar Movimentação'],
+    ['a new movement', () => toolbarButton('Nova Movimentação').element as HTMLElement, 'Nova Movimentação'],
+    ['the delete of another movement', () => rowButton(1, 1).element as HTMLElement, 'Confirmar Exclusão'],
+  ])('drops the edit whose product answers after %s was opened', async (_, next, title) => {
+    const late = pendingRequest<ReturnType<typeof okResponse<ProdutoDTO>>>()
+    productsApi.findProdutoById.mockReturnValueOnce(late.promise).mockResolvedValueOnce(okResponse(mouse))
+    await mountView()
+
+    // A edição só abre depois de buscar o produto; até lá, a lista continua clicável
+    await click(rowButton(0, 0).element as HTMLElement)
+    expect(noActiveDialog()).toBe(true)
+    await click(next())
+    const opened = activeDialog().textContent
+
+    late.resolve(okResponse(notebook))
+    await settle()
+    expect(activeDialog().textContent).toBe(opened)
+    expect(opened).toContain(title)
+    expect(document.body.querySelectorAll('.v-dialog.v-overlay--active')).toHaveLength(1)
+  })
+
+  it('also drops it when that product could not be loaded', async () => {
+    const late = pendingRequest<ReturnType<typeof okResponse<ProdutoDTO>>>()
+    productsApi.findProdutoById.mockReturnValueOnce(late.promise)
+    await mountView()
+
+    await click(rowButton(0, 0).element as HTMLElement)
+    await click(toolbarButton('Nova Movimentação').element as HTMLElement)
+    late.reject(httpError(404, {}))
+    await settle()
+
+    expect(activeDialog().textContent).toContain('Nova Movimentação')
+    expect(quantityInput().element.value).toBe('')
+  })
+
   it('creates instead of updating when the edited movement has no id', async () => {
     api.findAllMovimentos.mockResolvedValue(pagedResponse<MovimentoEstoque>([{ ...entrada, id: undefined }]))
     api.createMovimento.mockResolvedValue(okResponse({ ...entrada, id: 41 }, 201))
@@ -307,16 +360,121 @@ describe('MovementsView rows, filters and dialogs', () => {
     expect(api.createMovimento).toHaveBeenCalledExactlyOnceWith({ produtoId: 7, tipoMovimentacao: 'ENTRADA', quantidadeMovimentada: 2 })
   })
 
-  it('keeps the dialog open and logs when saving fails', async () => {
-    api.updateMovimento.mockRejectedValue(new Error('Request failed with status code 400'))
+  it('keeps the dialog open and shows that the stock is not enough, until the next opening', async () => {
+    api.updateMovimento.mockRejectedValue(stockRefusal(SHORTAGE))
     await mountView()
 
     await click(rowButton(0, 0).element as HTMLElement)
+    expect(dialogAlerts()).toEqual([])
     await click(dialogButton('Salvar'))
 
     expect(api.updateMovimento).toHaveBeenCalledOnce()
     expect(console.error).toHaveBeenCalledWith('Erro ao salvar movimento:', expect.any(Error))
     expect(activeDialog().textContent).toContain('Editar Movimentação')
+    expect(dialogAlerts()).toEqual([SHORTAGE])
+
+    await click(dialogButton('Cancelar'))
+    await click(rowButton(0, 0).element as HTMLElement)
+    expect(dialogAlerts()).toEqual([])
+  })
+
+  it('says the save failed, without the internal detail of an unexpected failure', async () => {
+    api.updateMovimento.mockRejectedValue(httpError(500, { message: 'Erro interno: coluna senha_hash' }))
+    await mountView()
+
+    await click(rowButton(0, 0).element as HTMLElement)
+    await click(dialogButton('Salvar'))
+
+    expect(dialogAlerts()).toEqual(['Não foi possível salvar a movimentação.'])
+  })
+
+  // Dizer que não salvou faria a pessoa gravar de novo: o servidor pode ter gravado e a resposta se perdido
+  it('does not deny a save that got no answer, and reloads the list behind the dialog', async () => {
+    api.createMovimento.mockRejectedValue(new AxiosError('timeout of 30000ms exceeded', AxiosError.ECONNABORTED))
+    await mountView()
+    await fillNewEntry()
+    expect(api.findAllMovimentos).toHaveBeenCalledTimes(1)
+
+    await click(dialogButton('Criar'))
+
+    expect(dialogAlerts()).toEqual([
+      'O servidor não respondeu. A movimentação pode ter sido gravada: confira a lista antes de tentar de novo.',
+    ])
+    expect(api.findAllMovimentos).toHaveBeenCalledTimes(2)
+  })
+
+  // O botão em carregamento só bloqueia o mouse: o Enter repetido chega ao clique, como o click() daqui
+  it('sends one movement and does not close until its answer arrives', async () => {
+    const request = pendingRequest<ReturnType<typeof okResponse<MovimentoEstoque>>>()
+    api.createMovimento.mockReturnValue(request.promise)
+    await mountView()
+    await fillNewEntry()
+
+    await click(dialogButton('Criar'))
+    await click(dialogButton('Criar'))
+    await click(dialogButton('Cancelar'))
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    await settle()
+
+    expect(api.createMovimento).toHaveBeenCalledExactlyOnceWith({ produtoId: 7, tipoMovimentacao: 'ENTRADA', quantidadeMovimentada: 5 })
+    expect(activeDialog().textContent).toContain('Nova Movimentação')
+
+    request.resolve(okResponse(entrada, 201))
+    await settle()
+    expect(noActiveDialog()).toBe(true)
+
+    // A trava solta com o sucesso: o próximo diálogo fecha
+    await click(rowButton(0, 0).element as HTMLElement)
+    await click(dialogButton('Cancelar'))
+    expect(noActiveDialog()).toBe(true)
+  })
+
+  it('clears the refusal while it tries to save again', async () => {
+    const retry = pendingRequest<ReturnType<typeof okResponse<MovimentoEstoque>>>()
+    api.updateMovimento.mockRejectedValueOnce(stockRefusal(SHORTAGE)).mockReturnValueOnce(retry.promise)
+    await mountView()
+    await click(rowButton(0, 0).element as HTMLElement)
+    await click(dialogButton('Salvar'))
+    expect(dialogAlerts()).toEqual([SHORTAGE])
+
+    await click(dialogButton('Salvar'))
+    expect(dialogAlerts()).toEqual([])
+
+    retry.reject(stockRefusal(SHORTAGE))
+    await settle()
+    expect(dialogAlerts()).toEqual([SHORTAGE])
+  })
+
+  it('stays usable while only the list is loading', async () => {
+    api.updateMovimento.mockResolvedValue(okResponse(entrada))
+    await mountView()
+    useMovementStore().loading = true
+
+    // Em carregamento, o botão não aceita o mouse, e o click() daqui não veria isso
+    await click(rowButton(0, 1).element as HTMLElement)
+    expect(dialogButton('Excluir').classList).not.toContain('v-btn--loading')
+    await click(dialogButton('Cancelar'))
+    expect(noActiveDialog()).toBe(true)
+
+    await click(rowButton(0, 0).element as HTMLElement)
+    expect(dialogButton('Salvar').classList).not.toContain('v-btn--loading')
+    await click(dialogButton('Salvar'))
+    expect(api.updateMovimento).toHaveBeenCalledOnce()
+  })
+
+  it.each([
+    ['', 'Quantidade é obrigatória'],
+    ['0', 'Quantidade deve ser positiva'],
+    ['1.5', 'Quantidade deve ser um número inteiro'],
+  ])('refuses %j as a quantity', async (quantity, reason) => {
+    await mountView()
+    await click(rowButton(0, 0).element as HTMLElement)
+
+    await quantityInput().setValue(quantity)
+    await click(dialogButton('Salvar'))
+
+    expect(activeDialog().textContent).toContain(reason)
+    expect(api.updateMovimento).not.toHaveBeenCalled()
   })
 
   it('closes the dialog on Cancelar without searching products again', async () => {
@@ -425,15 +583,70 @@ describe('MovementsView rows, filters and dialogs', () => {
     expect(noActiveDialog()).toBe(true)
   })
 
-  it('keeps the confirmation open and logs when the delete fails', async () => {
-    api.deleteMovimento.mockRejectedValue(new Error('Request failed with status code 500'))
+  it('keeps the confirmation open and shows why an entry already used is not deleted', async () => {
+    api.deleteMovimento.mockRejectedValue(stockRefusal(ALREADY_USED))
     await mountView()
 
     await click(rowButton(0, 1).element as HTMLElement)
+    expect(dialogAlerts()).toEqual([DELETE_RULE])
     await click(dialogButton('Excluir'))
 
     expect(console.error).toHaveBeenCalledWith('Erro ao excluir movimento:', expect.any(Error))
     expect(activeDialog().textContent).toContain('Confirmar Exclusão')
+    expect(dialogAlerts()).toEqual([ALREADY_USED])
+  })
+
+  it('hides the internal detail of an unexpected failure and forgets it on the next confirmation', async () => {
+    api.deleteMovimento.mockRejectedValue(httpError(500, { message: 'Erro interno: coluna senha_hash' }))
+    await mountView()
+
+    await click(rowButton(0, 1).element as HTMLElement)
+    await click(dialogButton('Excluir'))
+    expect(dialogAlerts()).toEqual(['Não foi possível concluir a exclusão.'])
+
+    await click(dialogButton('Cancelar'))
+    await click(rowButton(1, 1).element as HTMLElement)
+    expect(dialogAlerts()).toEqual([DELETE_RULE])
+  })
+
+  it('sends one delete and does not close until its answer arrives', async () => {
+    const request = pendingRequest<ReturnType<typeof okResponse<void>>>()
+    api.deleteMovimento.mockReturnValue(request.promise)
+    await mountView()
+    await click(rowButton(0, 1).element as HTMLElement)
+
+    await click(dialogButton('Excluir'))
+    await click(dialogButton('Excluir'))
+    await click(dialogButton('Cancelar'))
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    await settle()
+
+    expect(api.deleteMovimento).toHaveBeenCalledExactlyOnceWith(1)
+    expect(activeDialog().textContent).toContain('Confirmar Exclusão')
+
+    request.resolve(okResponse(undefined, 204))
+    await settle()
+    expect(noActiveDialog()).toBe(true)
+
+    await click(rowButton(0, 1).element as HTMLElement)
+    await click(dialogButton('Cancelar'))
+    expect(noActiveDialog()).toBe(true)
+  })
+
+  it('clears the refusal while it tries to delete again', async () => {
+    const retry = pendingRequest<ReturnType<typeof okResponse<void>>>()
+    api.deleteMovimento.mockRejectedValueOnce(stockRefusal(ALREADY_USED)).mockReturnValueOnce(retry.promise)
+    await mountView()
+    await click(rowButton(0, 1).element as HTMLElement)
+    await click(dialogButton('Excluir'))
+    expect(dialogAlerts()).toEqual([ALREADY_USED])
+
+    await click(dialogButton('Excluir'))
+    expect(dialogAlerts()).toEqual([DELETE_RULE])
+
+    retry.reject(stockRefusal(ALREADY_USED))
+    await settle()
+    expect(dialogAlerts()).toEqual([ALREADY_USED])
   })
 
   it('does nothing on Excluir for a movement without id', async () => {
