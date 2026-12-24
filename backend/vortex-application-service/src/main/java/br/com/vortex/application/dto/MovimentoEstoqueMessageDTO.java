@@ -56,14 +56,4 @@ public class MovimentoEstoqueMessageDTO {
      * Prioridade da mensagem (HIGH, NORMAL, LOW).
      */
     private String prioridade = "NORMAL";
-    
-    /**
-     * Número de tentativas de processamento.
-     */
-    private Integer tentativas = 0;
-    
-    /**
-     * Motivo em caso de erro (para Dead Letter Queue).
-     */
-    private String motivoErro;
 } 
