@@ -23,7 +23,7 @@ public class LucroPorProdutoDTO {
     private String descricao;
 
     @Schema(description = "Total de unidades vendidas", example = "15")
-    private Integer totalUnidadesVendidas;
+    private Long totalUnidadesVendidas;
 
     @Schema(description = "Lucro total", example = "7500.00")
     private BigDecimal lucroTotal;

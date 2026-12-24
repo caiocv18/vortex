@@ -50,7 +50,7 @@ public interface ProdutoRepository extends JpaRepository<Produto, Long> {
     @Query("""
             SELECT new br.com.vortex.application.dto.LucroPorProdutoDTO(
                        p.id, p.descricao,
-                       CAST(COALESCE(SUM(m.quantidadeMovimentada), 0) AS Integer),
+                       COALESCE(SUM(m.quantidadeMovimentada), 0L),
                        COALESCE(SUM(m.valorVenda * m.quantidadeMovimentada), 0)
                            - COALESCE(SUM(p.valorFornecedor * m.quantidadeMovimentada), 0))
               FROM Produto p
