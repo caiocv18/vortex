@@ -232,7 +232,7 @@ npm run test:coverage         # Coverage report
 ### Configuration Management
 - **Profile-Based**: Environment-specific configuration files
 - **Key Files**:
-  - `application.properties` - Base configuration (H2, `spring.flyway.enabled=false`)
+  - `application.properties` - Base configuration (H2, `spring.flyway.enabled=false`, cache off: `SPRING_CACHE_TYPE=redis` turns it on and then Redis is required)
   - `application-dev.properties` - Development environment
   - `application-prd.properties` - Production environment (Oracle)
   - `application-postgres.properties` - PostgreSQL datasource, composed with others (`dev,postgres` in the WSL, `cloud,postgres,sqs` on the EC2)
