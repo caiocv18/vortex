@@ -15,9 +15,9 @@ import java.util.Properties;
  * O perfil kafka como o launcher o ativa no auth (start-vortex.sh -m kafka roda com o perfil kafka), com o
  * conector do canal user-events trocado pelo em memória, para não precisar de broker.
  *
- * <p>Na suíte, o application.properties de src/test/resources encobre o principal inteiro (vem antes no
- * classpath), então nenhuma linha %kafka do jar chega ao Quarkus. Por isso a linha que liga os eventos no perfil
- * kafka é lida do application.properties principal, o mesmo que vai no jar, e repassada sem mexer no valor: o
+ * <p>Na suíte, os dois application.properties são lidos, e o de src/test/resources só vence nas chaves que repete.
+ * Ele repete auth.event.enabled=false, que ganha até da linha %kafka do principal, a que liga os eventos no perfil
+ * kafka. Por isso essa linha é lida do principal, o mesmo que vai no jar, e repassada por cima sem mexer no valor: o
  * Quarkus resolve o {@code ${AUTH_EVENT_ENABLED:true}} dele. Apagar ou desligar essa linha reprova o teste.
  *
  * <p>"test" vem por último: com vários perfis ativos o último vence, então banco, chaves e demais valores
@@ -36,7 +36,8 @@ public class KafkaProfileEventsTestProfile implements QuarkusTestProfile {
     @Override
     public Map<String, String> getConfigOverrides() {
         return Map.of(
-            // Com o prefixo do perfil, para ganhar do %kafka...=smallrye-kafka mesmo se o principal for lido
+            // Troca o smallrye-kafka da linha %kafka do principal. O que vem daqui ganha dos dois arquivos, com ou sem
+            // o prefixo do perfil
             "%kafka.mp.messaging.outgoing.user-events.connector", "smallrye-in-memory",
             EVENTS_IN_KAFKA_PROFILE, mainProperty(EVENTS_IN_KAFKA_PROFILE)
         );

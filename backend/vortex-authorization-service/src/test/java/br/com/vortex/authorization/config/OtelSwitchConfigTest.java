@@ -21,8 +21,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /**
  * O liga-desliga do OpenTelemetry no auth: {@code VORTEX_OTEL_ENABLED} (o mesmo do app) vira
- * {@code quarkus.otel.sdk.disabled} com o sinal invertido, por expressão aninhada. A suíte do Quarkus não lê o
- * application.properties principal (o de src/test/resources o encobre), então as linhas são lidas do arquivo
+ * {@code quarkus.otel.sdk.disabled} com o sinal invertido, por expressão aninhada. Na suíte do Quarkus essa chave
+ * vem do application.properties de src/test/resources, que a repete com true, então as linhas são lidas do arquivo
  * que vai no jar e resolvidas pelo SmallRye Config, o mesmo motor do Quarkus.
  */
 class OtelSwitchConfigTest {
