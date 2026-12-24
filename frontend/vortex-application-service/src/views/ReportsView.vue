@@ -155,23 +155,15 @@ const formatCurrency = (value: number) => {
   }).format(value)
 }
 
-// Estatísticas
-const totalRevenue = computed(() => {
-  return reportStore.profitByProduct.reduce((total, product) => {
-    const units = product.totalUnidadesVendidas || 0
-    const profit = product.lucroTotal || 0
-    const revenue = units > 0 ? (profit / 0.35) * 1.35 : 0
-    return total + revenue
-  }, 0)
-})
-
+// Estatísticas. A receita vem somada da API: o preço está em cada saída, e deduzi-la do lucro dava uma margem fixa,
+// que não mudava quando o custo do produto mudava
 const totalCost = computed(() => {
-  return totalRevenue.value - reportStore.totalProfit
+  return reportStore.totalRevenue - reportStore.totalProfit
 })
 
 const profitMargin = computed(() => {
-  if (totalRevenue.value === 0) return 0
-  return (reportStore.totalProfit / totalRevenue.value) * 100
+  if (reportStore.totalRevenue === 0) return 0
+  return (reportStore.totalProfit / reportStore.totalRevenue) * 100
 })
 </script>
 
@@ -191,7 +183,7 @@ const profitMargin = computed(() => {
         <v-card>
           <v-card-text>
             <div class="text-label-medium">Receita Total</div>
-            <div class="text-headline-small font-weight-bold">{{ formatCurrency(totalRevenue) }}</div>
+            <div class="text-headline-small font-weight-bold">{{ formatCurrency(reportStore.totalRevenue) }}</div>
           </v-card-text>
         </v-card>
       </v-col>

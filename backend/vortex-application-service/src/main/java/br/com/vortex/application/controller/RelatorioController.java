@@ -64,7 +64,7 @@ public class RelatorioController {
      */
     @GetMapping("/lucro-por-produto")
     @Operation(operationId = "gerarRelatorioLucroPorProduto", summary = "Gera relatório de lucro por produto", 
-               description = "Retorna uma lista com ID/descrição do produto, total de unidades vendidas e lucro total")
+               description = "Retorna uma lista com ID/descrição do produto, total de unidades vendidas, receita total e lucro total")
     @ApiResponse(responseCode = "200", description = "Operação bem-sucedida",
             content = @Content(mediaType = "application/json", schema = @Schema(implementation = LucroPorProdutoDTO.class)))
     public ResponseEntity<List<LucroPorProdutoDTO>> gerarRelatorioLucroPorProduto() {

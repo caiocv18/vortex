@@ -20,6 +20,11 @@
             "example": 7500.0,
             "type": "number"
           },
+          "receitaTotal": {
+            "description": "Receita total: a soma do que cada saída vendeu, com o preço gravado nela",
+            "example": 28928.55,
+            "type": "number"
+          },
           "totalUnidadesVendidas": {
             "description": "Total de unidades vendidas",
             "example": 15,
@@ -737,7 +742,7 @@
     },
     "/relatorios/lucro-por-produto": {
       "get": {
-        "description": "Retorna uma lista com ID/descrição do produto, total de unidades vendidas e lucro total",
+        "description": "Retorna uma lista com ID/descrição do produto, total de unidades vendidas, receita total e lucro total",
         "operationId": "gerarRelatorioLucroPorProduto",
         "responses": {
           "200": {

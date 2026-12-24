@@ -42,6 +42,7 @@ describe('report store', () => {
     expect(store.profitByProduct).toEqual([])
     expect(store.loading).toBe(false)
     expect(store.error).toBeNull()
+    expect(store.totalRevenue).toBe(0)
     expect(store.totalProfit).toBe(0)
     expect(store.totalSoldUnits).toBe(0)
   })
@@ -95,10 +96,10 @@ describe('report store', () => {
     expect(console.error).toHaveBeenCalled()
   })
 
-  it('loads the profit by product and sums profit and units, counting missing values as zero', async () => {
+  it('loads the profit by product and sums revenue, profit and units, counting missing values as zero', async () => {
     const items: LucroPorProdutoDTO[] = [
-      { id: 1, descricao: 'A', lucroTotal: 100, totalUnidadesVendidas: 4 },
-      { id: 2, descricao: 'B', lucroTotal: 50.5, totalUnidadesVendidas: 1 },
+      { id: 1, descricao: 'A', receitaTotal: 400, lucroTotal: 100, totalUnidadesVendidas: 4 },
+      { id: 2, descricao: 'B', receitaTotal: 200.25, lucroTotal: 50.5, totalUnidadesVendidas: 1 },
       { id: 3, descricao: 'C' },
     ]
     api.gerarRelatorioLucroPorProduto.mockResolvedValue(listResponse(items))
@@ -111,6 +112,7 @@ describe('report store', () => {
 
     expect(api.gerarRelatorioLucroPorProduto).toHaveBeenCalledExactlyOnceWith()
     expect(result).toEqual(items)
+    expect(store.totalRevenue).toBe(600.25)
     expect(store.totalProfit).toBe(150.5)
     expect(store.totalSoldUnits).toBe(5)
     expect(store.loading).toBe(false)

@@ -67,7 +67,7 @@ Each report is now one JPQL constructor projection in `ProdutoRepository`: the p
 
 ### Same answer
 
-- **API:** the 11 responses (the profit report and the report by type for each of the 10 types) are byte-identical before and after on the perf seed; hashes in [after/relatorios-diff.txt](after/relatorios-diff.txt).
+- **API:** the 11 responses (the profit report and the report by type for each of the 10 types) are byte-identical before and after on the perf seed; hashes in [after/relatorios-diff.txt](after/relatorios-diff.txt). Since 2026-12-22 the profit report has one more field, `receitaTotal`, so its hash no longer matches.
 - **Test:** `RelatorioServiceQueryCountTest` (PostgreSQL in Testcontainers, perf seed) compares all 2,000 profit rows and the 200 rows of one type against plain SQL with one subquery per product, the shape of the old queries, and checks that a product without sales reports `0`. A deliberate break (`SAIDA` replaced by `ENTRADA` in the join) turns it red.
 
 ### Queries per request

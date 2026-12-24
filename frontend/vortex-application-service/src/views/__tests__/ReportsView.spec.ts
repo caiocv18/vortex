@@ -147,22 +147,36 @@ describe('ReportsView', () => {
     expect(wrapper!.findComponent({ name: 'Bar' }).exists()).toBe(false)
   })
 
-  it('derives revenue, cost and margin from the profit, counting revenue only for products with sales', async () => {
+  it('shows the revenue the API added up, and takes cost and margin from it', async () => {
     reportsApi.gerarRelatorioLucroPorProduto.mockResolvedValue(
       listResponse<LucroPorProdutoDTO>([
-        // 35 de lucro com vendas: receita 35 / 0,35 * 1,35 = 135
-        { id: 1, descricao: 'Mouse', lucroTotal: 35, totalUnidadesVendidas: 2 },
-        // sem unidades vendidas: o lucro conta, a receita não
-        { id: 2, descricao: 'Teclado', lucroTotal: 70 },
+        // O custo do Mouse subiu depois da venda: o lucro caiu, a receita não
+        { id: 1, descricao: 'Mouse', totalUnidadesVendidas: 2, receitaTotal: 135, lucroTotal: 15 },
+        { id: 2, descricao: 'Teclado', totalUnidadesVendidas: 1, receitaTotal: 65, lucroTotal: 35 },
+        { id: 3, descricao: 'Cabo', totalUnidadesVendidas: 0 },
       ]),
     )
     await mountView()
 
-    expect(cardValue('Receita Total')).toBe('R$ 135,00')
-    expect(cardValue('Lucro Total')).toBe('R$ 105,00')
-    expect(cardValue('Custo Total')).toBe('R$ 30,00')
-    expect(cardValue('Margem de Lucro')).toBe('77.8%')
+    expect(cardValue('Receita Total')).toBe('R$ 200,00')
+    expect(cardValue('Lucro Total')).toBe('R$ 50,00')
+    expect(cardValue('Custo Total')).toBe('R$ 150,00')
+    expect(cardValue('Margem de Lucro')).toBe('25.0%')
     expect(text()).not.toContain('Nenhuma venda realizada ainda.')
+  })
+
+  it('shows a sale below today\'s cost as a loss', async () => {
+    reportsApi.gerarRelatorioLucroPorProduto.mockResolvedValue(
+      listResponse<LucroPorProdutoDTO>([
+        { id: 1, descricao: 'Mouse', totalUnidadesVendidas: 4, receitaTotal: 54, lucroTotal: -6 },
+      ]),
+    )
+    await mountView()
+
+    expect(cardValue('Receita Total')).toBe('R$ 54,00')
+    expect(cardValue('Custo Total')).toBe('R$ 60,00')
+    expect(cardValue('Lucro Total')).toBe('-R$ 6,00')
+    expect(cardValue('Margem de Lucro')).toBe('-11.1%')
   })
 
   it('lists every product in the profit table, with a missing profit shown as R$ 0,00', async () => {
