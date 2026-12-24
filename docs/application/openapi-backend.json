@@ -633,11 +633,11 @@
           "204": {
             "description": "Produto excluído com sucesso"
           },
-          "400": {
-            "description": "Não é possível excluir um produto que possui movimentos de estoque associados"
-          },
           "404": {
             "description": "Produto não encontrado"
+          },
+          "409": {
+            "description": "Não é possível excluir um produto que possui movimentos de estoque associados"
           }
         },
         "summary": "Exclui um produto",
@@ -863,11 +863,11 @@
           "204": {
             "description": "Tipo de produto excluído com sucesso"
           },
-          "400": {
-            "description": "Não é possível excluir um tipo de produto que possui produtos associados"
-          },
           "404": {
             "description": "Tipo de produto não encontrado"
+          },
+          "409": {
+            "description": "Não é possível excluir um tipo de produto que possui produtos associados"
           }
         },
         "summary": "Exclui um tipo de produto",

@@ -150,7 +150,7 @@ public class ProdutoController {
                     content = @Content),
             @ApiResponse(responseCode = "404", description = "Produto não encontrado",
                     content = @Content),
-            @ApiResponse(responseCode = "400", description = "Não é possível excluir um produto que possui movimentos de estoque associados",
+            @ApiResponse(responseCode = "409", description = "Não é possível excluir um produto que possui movimentos de estoque associados",
                     content = @Content)
     })
     public ResponseEntity<Void> excluir(

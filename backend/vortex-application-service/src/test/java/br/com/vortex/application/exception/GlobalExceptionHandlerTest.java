@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.core.MethodParameter;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.InvalidDataAccessApiUsageException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
@@ -22,6 +23,7 @@ import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.context.request.ServletWebRequest;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
+import org.springframework.web.method.annotation.ExceptionHandlerMethodResolver;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 import java.time.LocalDateTime;
@@ -188,6 +190,20 @@ class GlobalExceptionHandlerTest {
         assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getStatusCode());
         assertNotNull(response.getBody());
         assertNotNull(response.getBody().getErrorId());
+    }
+
+    /**
+     * Só o serviço sabe que uma violação do banco quer dizer "em uso". Um handler para a exceção crua responderia 409
+     * também a uma coluna nula ou a um CHECK, que são defeito nosso.
+     */
+    @Test
+    void onlyTheServiceExceptionIsConflictAndARawDatabaseViolationStaysAnInternalError() {
+        ExceptionHandlerMethodResolver handlers = new ExceptionHandlerMethodResolver(GlobalExceptionHandler.class);
+
+        assertEquals("handleResourceInUseException",
+                handlers.resolveMethod(new ResourceInUseException("em uso")).getName());
+        assertEquals("handleGlobalException",
+                handlers.resolveMethod(new DataIntegrityViolationException("coluna nula")).getName());
     }
 
     @Test

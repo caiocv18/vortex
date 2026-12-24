@@ -1,16 +1,18 @@
 package br.com.vortex.application.service;
 
+import br.com.vortex.application.exception.ResourceInUseException;
 import br.com.vortex.application.model.TipoProduto;
 import br.com.vortex.application.repository.ProdutoRepository;
 import br.com.vortex.application.repository.TipoProdutoRepository;
 import org.junit.jupiter.api.Test;
-import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.CannotAcquireLockException;
 
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -33,10 +35,19 @@ class TipoProdutoServiceCoverageTest {
         when(tipoProdutoRepository.findById(1L)).thenReturn(Optional.of(tipo));
         when(produtoRepository.existsByTipoProduto(tipo)).thenReturn(true);
 
-        DataIntegrityViolationException erro = assertThrows(DataIntegrityViolationException.class,
+        ResourceInUseException erro = assertThrows(ResourceInUseException.class,
                 () -> service.excluir(1L));
 
         assertEquals("Não é possível excluir um tipo de produto que possui produtos associados", erro.getMessage());
         verify(tipoProdutoRepository, never()).delete(any());
+    }
+
+    /** Só a chave estrangeira quer dizer "em uso": outra falha do banco sobe como veio e vira o 500 com ID de erro. */
+    @Test
+    void outraFalhaDoBancoNaExclusaoNaoViraEmUso() {
+        when(tipoProdutoRepository.findById(1L)).thenReturn(Optional.of(new TipoProduto()));
+        doThrow(new CannotAcquireLockException("linha travada")).when(tipoProdutoRepository).flush();
+
+        assertThrows(CannotAcquireLockException.class, () -> service.excluir(1L));
     }
 }

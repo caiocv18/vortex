@@ -65,6 +65,23 @@ public class GlobalExceptionHandler {
     }
 
     /**
+     * Excluir o que outros registros ainda usam é conflito com o estado atual: responde 409 com o motivo. Só a exceção
+     * do serviço chega aqui; uma violação do banco que ninguém traduziu continua sendo um 500 do handler genérico.
+     */
+    @ExceptionHandler(ResourceInUseException.class)
+    public ResponseEntity<ErrorDetails> handleResourceInUseException(
+            ResourceInUseException exception, WebRequest webRequest) {
+
+        ErrorDetails errorDetails = new ErrorDetails(
+                LocalDateTime.now(BusinessTime.ZONE),
+                exception.getMessage(),
+                webRequest.getDescription(false),
+                "RESOURCE_IN_USE");
+
+        return new ResponseEntity<>(errorDetails, HttpStatus.CONFLICT);
+    }
+
+    /**
      * Manipula exceções de estoque insuficiente.
      */
     @ExceptionHandler(EstoqueInsuficienteException.class)

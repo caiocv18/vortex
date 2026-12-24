@@ -1,12 +1,14 @@
 package br.com.vortex.application.service;
 
 import br.com.vortex.application.dto.TipoProdutoDTO;
+import br.com.vortex.application.exception.ResourceInUseException;
 import br.com.vortex.application.exception.ResourceNotFoundException;
 import br.com.vortex.application.model.TipoProduto;
 import br.com.vortex.application.repository.ProdutoRepository;
 import br.com.vortex.application.repository.TipoProdutoRepository;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -104,9 +106,13 @@ public class TipoProdutoService {
     /**
      * Exclui um tipo de produto.
      *
+     * <p>O DELETE vai ao banco dentro do método, e não no commit, enquanto ainda dá para dizer o que aconteceu desde a
+     * pergunta: um produto gravado nesse meio esbarra na chave estrangeira, e o tipo está em uso; outra exclusão não
+     * deixa linha para apagar, e ele não existe mais.
+     *
      * @param id ID do tipo de produto
      * @throws ResourceNotFoundException se o tipo de produto não for encontrado
-     * @throws DataIntegrityViolationException se houver produtos associados ao tipo de produto
+     * @throws ResourceInUseException se houver produtos associados ao tipo de produto
      */
     @Transactional
     public void excluir(Long id) {
@@ -114,10 +120,21 @@ public class TipoProdutoService {
                 .orElseThrow(() -> new ResourceNotFoundException(TIPO_PRODUTO, "id", id));
         
         if (produtoRepository.existsByTipoProduto(tipoProduto)) {
-            throw new DataIntegrityViolationException("Não é possível excluir um tipo de produto que possui produtos associados");
+            throw tipoEmUso();
         }
         
-        tipoProdutoRepository.delete(tipoProduto);
+        try {
+            tipoProdutoRepository.delete(tipoProduto);
+            tipoProdutoRepository.flush();
+        } catch (DataIntegrityViolationException _) {
+            throw tipoEmUso();
+        } catch (OptimisticLockingFailureException _) {
+            throw new ResourceNotFoundException(TIPO_PRODUTO, "id", id);
+        }
+    }
+
+    private static ResourceInUseException tipoEmUso() {
+        return new ResourceInUseException("Não é possível excluir um tipo de produto que possui produtos associados");
     }
 
     /**
