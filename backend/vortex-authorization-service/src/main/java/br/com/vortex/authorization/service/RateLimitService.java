@@ -17,9 +17,6 @@ public class RateLimitService {
     @ConfigProperty(name = "auth.rate-limit.window-minutes")
     int windowMinutes;
 
-    @ConfigProperty(name = "auth.rate-limit.lockout-minutes")
-    int lockoutMinutes;
-
     /**
      * Grava a tentativa de login falha na transação de quem chama (MANDATORY: sem transação, falha).
      *
@@ -39,21 +36,5 @@ public class RateLimitService {
         long recentFailedAttempts = LoginAttempt.countRecentFailedAttempts(email, ipAddress, windowStart);
         
         return recentFailedAttempts < maxLoginAttempts;
-    }
-
-    public boolean isEmailBlocked(String email) {
-        OffsetDateTime windowStart = OffsetDateTime.now(BusinessTime.ZONE).minusMinutes(lockoutMinutes);
-        
-        long recentFailedAttempts = LoginAttempt.countRecentFailedAttemptsByEmail(email, windowStart);
-        
-        return recentFailedAttempts >= maxLoginAttempts;
-    }
-
-    public boolean isIpBlocked(String ipAddress) {
-        OffsetDateTime windowStart = OffsetDateTime.now(BusinessTime.ZONE).minusMinutes(lockoutMinutes);
-        
-        long recentFailedAttempts = LoginAttempt.countRecentFailedAttemptsByIp(ipAddress, windowStart);
-        
-        return recentFailedAttempts >= maxLoginAttempts;
     }
 }

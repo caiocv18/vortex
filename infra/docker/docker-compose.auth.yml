@@ -94,7 +94,6 @@ services:
       # Rate Limiting
       AUTH_RATE_LIMIT_LOGIN_ATTEMPTS: 5
       AUTH_RATE_LIMIT_WINDOW_MINUTES: 15
-      AUTH_RATE_LIMIT_LOCKOUT_MINUTES: 30
 
       # Kafka (perfil kafka): o broker do kafka-simple é "kafka" na rede vortex-simple
       KAFKA_BOOTSTRAP_SERVERS: ${KAFKA_BOOTSTRAP_SERVERS:-kafka:19092}
