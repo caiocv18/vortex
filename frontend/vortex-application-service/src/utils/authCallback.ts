@@ -95,7 +95,8 @@ async function exchangeHandOff(refreshToken: string): Promise<boolean> {
     console.log('[Auth Callback] Session exchanged and stored successfully')
     return true
   } catch (error) {
-    console.error('[Auth Callback] Auth service refused the hand-off:', error)
+    // Só o texto: o erro do axios leva o refresh token, que é o corpo da requisição
+    console.error('[Auth Callback] Auth service refused the hand-off:', String(error))
     return false
   }
 }

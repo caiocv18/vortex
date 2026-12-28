@@ -1,4 +1,4 @@
-import type { AxiosRequestConfig } from 'axios'
+import { AxiosError, AxiosHeaders, type AxiosRequestConfig } from 'axios'
 
 // Resposta do POST /api/auth/refresh no formato do serviço de autorização
 export function refreshResponse(accessToken: string, refreshToken: string) {
@@ -26,6 +26,17 @@ export function refreshResponse(accessToken: string, refreshToken: string) {
     headers: {},
     config: {},
   }
+}
+
+// Serviço de autorização que recusa a chamada. Implementação para axios.post: como no axios de verdade, o erro leva
+// o corpo da requisição (o refresh token) em config.data.
+export function refusingAuthService(_url: string, body?: unknown): Promise<never> {
+  return Promise.reject(
+    new AxiosError('Request failed with status code 401', AxiosError.ERR_BAD_REQUEST, {
+      headers: new AxiosHeaders(),
+      data: JSON.stringify(body),
+    }),
+  )
 }
 
 // Serviço de autorização que aceita a conexão e nunca responde (container pausado, JVM travada).

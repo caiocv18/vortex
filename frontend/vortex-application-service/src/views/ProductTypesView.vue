@@ -94,7 +94,8 @@ const onSubmit = handleSubmit(async (values) => {
     }
     closeDialog()
   } catch (error) {
-    console.error('Erro ao salvar tipo de produto:', error)
+    // Só o texto: o erro do axios leva a requisição, com o token no cabeçalho
+    console.error('Erro ao salvar tipo de produto:', String(error))
     if (gotNoAnswer(error)) {
       // Pode ter gravado: quem diz é a lista. O diálogo espera por ela, que uma resposta atrasada trocaria inteira
       await productTypeStore.fetchProductTypes()
@@ -116,7 +117,7 @@ const deleteProductType = async () => {
       deleteDialog.value = false
       selectedProductType.value = null
     } catch (error) {
-      console.error('Erro ao excluir tipo de produto:', error)
+      console.error('Erro ao excluir tipo de produto:', String(error))
       if (gotNoAnswer(error)) {
         await productTypeStore.fetchProductTypes()
         deleteError.value = noAnswerMessage('O tipo de produto pode ter sido excluído', 'confira a lista', productTypeStore.error)

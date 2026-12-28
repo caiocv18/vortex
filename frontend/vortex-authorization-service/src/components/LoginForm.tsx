@@ -64,7 +64,8 @@ export function LoginForm() {
       console.log('[LoginForm] Starting login process');
       await login(data as LoginRequest);
     } catch (error) {
-      console.error('[LoginForm] Login failed:', error);
+      // Never the error itself: axios puts the request in it, with the password in the body
+      console.error('[LoginForm] Login failed:', String(error));
       // Error handling is done in the AuthContext
     }
   };

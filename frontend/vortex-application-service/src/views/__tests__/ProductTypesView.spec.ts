@@ -249,7 +249,7 @@ describe('ProductTypesView', () => {
     await click(dialogButton('Criar'))
 
     expect(api.createTipoProduto).toHaveBeenCalledOnce()
-    expect(console.error).toHaveBeenCalledWith('Erro ao salvar tipo de produto:', expect.any(Error))
+    expect(console.error).toHaveBeenCalledWith('Erro ao salvar tipo de produto:', 'AxiosError: Request failed with status code 409')
     expect(activeDialog()!.textContent).toContain('Novo Tipo de Produto')
     expect(dialogAlert()).toBe(reason)
   })
@@ -450,7 +450,7 @@ describe('ProductTypesView', () => {
 
     await click(dialogButton('Excluir'))
 
-    expect(console.error).toHaveBeenCalledWith('Erro ao excluir tipo de produto:', expect.any(Error))
+    expect(console.error).toHaveBeenCalledWith('Erro ao excluir tipo de produto:', 'AxiosError: Request failed with status code 409')
     expect(rows()).toHaveLength(2)
     expect(activeDialog()!.textContent).toContain('Confirmar Exclusão')
     expect(dialogAlert()).toBe(reason)

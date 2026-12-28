@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { setActivePinia, createPinia } from 'pinia'
 import { produtosApi, type ProdutoDTO } from '@/api'
 import { useProductStore } from '@/stores/product'
-import { okResponse, pagedResponse } from '@/__tests__/pagedResponses'
+import { httpError, okResponse, pagedResponse } from '@/__tests__/pagedResponses'
 
 // Caminhos de erro e de corrida da store de produtos; os caminhos felizes estão em product.spec.ts
 vi.mock('@/api', () => ({
@@ -71,6 +71,18 @@ describe('product store (errors and races)', () => {
     await latest
     expect(store.loading).toBe(false)
     expect(store.items.map(p => p.id)).toEqual([3])
+  })
+
+  // O erro do axios leva a requisição, com o access token no cabeçalho
+  it('logs only the text of a failed list or search, never the error itself', async () => {
+    api.findAllProdutos.mockRejectedValue(httpError(503, 'fora do ar'))
+    const store = useProductStore()
+
+    await store.fetchProducts()
+    await store.searchProducts('note')
+
+    const logged = ['Erro ao buscar produtos:', 'AxiosError: Request failed with status code 503']
+    expect(vi.mocked(console.error).mock.calls).toEqual([logged, logged])
   })
 
   it('rethrows a failed create without reloading, and does not take it for a failed list', async () => {

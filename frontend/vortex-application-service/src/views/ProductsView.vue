@@ -150,7 +150,8 @@ const onSubmit = handleSubmit(async (values) => {
     }
     closeDialog()
   } catch (error) {
-    console.error('Erro ao salvar produto:', error)
+    // Só o texto: o erro do axios leva a requisição, com o token no cabeçalho
+    console.error('Erro ao salvar produto:', String(error))
     if (gotNoAnswer(error)) {
       // Pode ter gravado, e a descrição se repete sem reclamação: tentar de novo no escuro cria um segundo produto.
       // "Procure", e não "confira a lista": ela continua na página e na pesquisa em que estava
@@ -173,7 +174,7 @@ const deleteProduct = async () => {
       deleteDialog.value = false
       selectedProduct.value = null
     } catch (error) {
-      console.error('Erro ao excluir produto:', error)
+      console.error('Erro ao excluir produto:', String(error))
       if (gotNoAnswer(error)) {
         await productStore.fetchProducts()
         deleteError.value = noAnswerMessage('O produto pode ter sido excluído', 'confira a lista', productStore.error)

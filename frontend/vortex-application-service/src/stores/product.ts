@@ -70,7 +70,8 @@ export const useProductStore = defineStore('product', {
       } catch (error) {
         if (request !== latestFetch) return
         this.error = (error as AxiosError).message
-        console.error('Erro ao buscar produtos:', error)
+        // Só o texto: o erro do axios leva a requisição, com o token no cabeçalho
+        console.error('Erro ao buscar produtos:', String(error))
       } finally {
         if (request === latestFetch) this.loading = false
       }
@@ -82,7 +83,7 @@ export const useProductStore = defineStore('product', {
         const response = await produtosApi.findAllProdutos(toQueryText(q), 0, AUTOCOMPLETE_SIZE)
         return response.data.content
       } catch (error) {
-        console.error('Erro ao buscar produtos:', error)
+        console.error('Erro ao buscar produtos:', String(error))
         return []
       }
     },
