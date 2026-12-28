@@ -27,5 +27,7 @@
     }
   },
   "include": ["src"],
+  /* Testes que leem os arquivos do projeto rodam no Node: quem os checa é o tsconfig.node.json */
+  "exclude": ["src/__tests__/*.test.ts"],
   "references": [{ "path": "./tsconfig.node.json" }]
 }

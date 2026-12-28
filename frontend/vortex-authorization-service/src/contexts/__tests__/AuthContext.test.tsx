@@ -1,3 +1,4 @@
+import { AxiosError, AxiosHeaders } from 'axios';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
@@ -240,6 +241,34 @@ describe('AuthContext', () => {
       expect(toast.error).toHaveBeenNthCalledWith(1, 'Token expirado');
       expect(toast.error).toHaveBeenNthCalledWith(2, fallback);
     });
+  });
+
+  // The request body of these calls holds the password or the refresh token, and the axios error carries it in `config`
+  it.each([
+    ['login', { identifier: 'alice', password: 's3cret' }],
+    ['register', { email: 'alice@example.com', username: 'alice', password: 's3cret', confirmPassword: 's3cret' }],
+    ['refreshToken', undefined],
+    ['logout', undefined],
+  ] as const)('a failed %s logs the message and status, never the request', async (action, request) => {
+    const { result } = await renderAuth();
+    localStorage.setItem('refreshToken', 's3cret');
+    api[action].mockImplementation((body: unknown) =>
+      Promise.reject(
+        new AxiosError('Request failed with status code 401', AxiosError.ERR_BAD_REQUEST, {
+          headers: new AxiosHeaders(),
+          data: JSON.stringify(body),
+        })
+      )
+    );
+
+    await act(async () => {
+      await Promise.resolve(result.current[action](request as never)).catch(() => undefined);
+    });
+
+    expect(JSON.stringify(api[action].mock.calls)).toContain('s3cret');
+    const printed = JSON.stringify(vi.mocked(console.error).mock.calls);
+    expect(printed).toContain('Request failed with status code 401');
+    expect(printed).not.toContain('s3cret');
   });
 
   it('forceReset clears the tokens and signs out', async () => {

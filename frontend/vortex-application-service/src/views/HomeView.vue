@@ -5,7 +5,7 @@ import { tiposProdutoApi, type TipoProdutoDTO } from '@/api'
 
 interface ApiTestError {
   message: string
-  response?: unknown
+  response?: { status: number; data: unknown }
   code?: string
 }
 
@@ -22,14 +22,17 @@ const testApi = async () => {
   try {
     console.log('Testando API com token...')
     const response = await tiposProdutoApi.findAllTiposProduto()
-    console.log('Resposta do teste:', response)
     // O spec OpenAPI tipa a lista como objeto único; normaliza como as stores fazem
     apiTestResult.value = Array.isArray(response.data) ? response.data : [response.data]
   } catch (error: unknown) {
-    console.error('Erro no teste:', error)
+    const message = error instanceof Error ? error.message : String(error)
+    // Só a mensagem: o erro do axios leva a requisição, com o token no cabeçalho
+    console.error('Erro no teste:', message)
+    const response = axios.isAxiosError(error) ? error.response : undefined
     apiTestError.value = {
-      message: error instanceof Error ? error.message : String(error),
-      response: axios.isAxiosError(error) ? error.response : undefined,
+      message,
+      // Só o status e o corpo: o painel mostra isto na tela, e a resposta inteira do axios leva a requisição
+      response: response && { status: response.status, data: response.data },
       code: axios.isAxiosError(error) ? error.code : undefined
     }
   } finally {

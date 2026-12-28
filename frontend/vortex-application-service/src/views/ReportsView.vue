@@ -131,7 +131,8 @@ const loadProductsByTypeReport = async () => {
   try {
     await reportStore.fetchProductsByType(selectedTypeId.value)
   } catch (error) {
-    console.error('Erro ao carregar relatório:', error)
+    // Só o texto: o erro do axios leva a requisição, com o token no cabeçalho
+    console.error('Erro ao carregar relatório:', String(error))
   } finally {
     loadingProductsByType.value = false
   }
@@ -142,7 +143,7 @@ const loadProfitReport = async () => {
   try {
     await reportStore.fetchProfitByProduct()
   } catch (error) {
-    console.error('Erro ao carregar relatório de lucro:', error)
+    console.error('Erro ao carregar relatório de lucro:', String(error))
   } finally {
     loadingProfitByProduct.value = false
   }

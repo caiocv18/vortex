@@ -284,7 +284,7 @@ describe('ProductsView rows and dialogs', () => {
     await click(dialogButton('Salvar'))
 
     expect(api.updateProduto).toHaveBeenCalledOnce()
-    expect(console.error).toHaveBeenCalledWith('Erro ao salvar produto:', expect.any(Error))
+    expect(console.error).toHaveBeenCalledWith('Erro ao salvar produto:', 'AxiosError: Request failed with status code 500')
     expect(openDialog().textContent).toContain('Editar Produto')
     expect(dialogAlerts()).toEqual(['Estoque atual: 12 unidades', 'Não foi possível salvar o produto.'])
 
@@ -473,7 +473,7 @@ describe('ProductsView rows and dialogs', () => {
 
     await click(dialogButton('Excluir'))
 
-    expect(console.error).toHaveBeenCalledWith('Erro ao excluir produto:', expect.any(Error))
+    expect(console.error).toHaveBeenCalledWith('Erro ao excluir produto:', 'AxiosError: Request failed with status code 409')
     expect(openDialog().textContent).toContain('Confirmar Exclusão')
     expect(dialogAlert()).toBe(reason)
   })

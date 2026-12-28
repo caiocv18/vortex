@@ -272,7 +272,7 @@ describe('response interceptor', () => {
   it('removes the stored tokens and rejects the original error when the refresh fails', async () => {
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
     localStorage.setItem('accessToken', 'expired');
-    localStorage.setItem('refreshToken', 'r1');
+    localStorage.setItem('refreshToken', 'refresh-secret');
     adapter.mockImplementation((config) => fail(config, 401));
 
     await expect(instance.get('/api/things')).rejects.toMatchObject({
@@ -281,7 +281,9 @@ describe('response interceptor', () => {
     });
 
     expect(adapter.mock.calls.map(([config]) => config.url)).toEqual(['/api/things', '/api/auth/refresh']);
-    expect(consoleError).toHaveBeenCalledWith('Token refresh failed:', expect.objectContaining({ config: expect.objectContaining({ url: '/api/auth/refresh' }) }));
+    const printed = JSON.stringify(consoleError.mock.calls);
+    expect(printed).toContain('Request failed with status code 401');
+    expect(printed).not.toContain('refresh-secret');
     expect(localStorage.getItem('accessToken')).toBeNull();
     expect(localStorage.getItem('refreshToken')).toBeNull();
   });

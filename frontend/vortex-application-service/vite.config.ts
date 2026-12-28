@@ -39,6 +39,17 @@ export default defineConfig(({ mode }) => {
     },
     server: {
       port: 5173
+    },
+    build: {
+      rolldownOptions: {
+        output: {
+          // O site publicado não escreve no console, nem erro: um log esquecido, daqui ou de biblioteca, pode levar o
+          // token. O objeto substitui o minify padrão inteiro do Vite, por isso mangle e codegen vão explícitos
+          minify: mode === 'production'
+            ? { compress: { dropConsole: true }, mangle: true, codegen: true }
+            : undefined
+        }
+      }
     }
   }
 })

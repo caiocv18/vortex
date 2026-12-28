@@ -48,11 +48,6 @@ apiClient.interceptors.request.use(
   (config) => {
     // Adicionar token de autenticação se disponível
     const token = localStorage.getItem('accessToken')
-    console.log('🔐 [API Request] Token check:', {
-      hasToken: !!token,
-      tokenPreview: token ? `${token.substring(0, 20)}...` : 'No token',
-      tokenLength: token ? token.length : 0
-    })
 
     if (token) {
       // Garantir que headers existe
@@ -62,16 +57,6 @@ apiClient.interceptors.request.use(
       config.headers.Authorization = `Bearer ${token}`
     }
 
-    // Log das requisições para debug
-    console.log('🚀 [API Request] Details:', {
-      method: config.method,
-      url: config.url,
-      baseURL: config.baseURL,
-      fullURL: `${config.baseURL}${config.url}`,
-      hasAuth: !!config.headers?.Authorization,
-      authHeader: config.headers?.Authorization ? 'Bearer ***' : 'None',
-      allHeaders: config.headers
-    })
     return config
   },
   (error) => {
@@ -105,8 +90,7 @@ apiClient.interceptors.response.use(
       console.error('❌ [API Error] Server response:', {
         url: error.config?.url,
         status: error.response.status,
-        data: error.response.data,
-        headers: error.config?.headers
+        data: error.response.data
       })
 
       // 401: o access token expirou (15 min). Renova a sessão UMA vez e repete a requisição.
@@ -155,10 +139,6 @@ export const apiConfig = new Configuration({
   // Função para obter o token dinamicamente
   accessToken: () => {
     const token = localStorage.getItem('accessToken')
-    console.log('🔑 [API Config] Getting access token:', {
-      hasToken: !!token,
-      tokenPreview: token ? `${token.substring(0, 20)}...` : 'No token'
-    })
     return token || ''
   },
   // Base options com headers de autenticação dinâmicos

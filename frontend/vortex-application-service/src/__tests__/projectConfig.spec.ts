@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, it, expect, afterEach, vi } from 'vitest'
+import viteConfig from '../../vite.config'
 
 const projectRoot = fileURLToPath(new URL('../../', import.meta.url))
 const readJson = <T>(relativePath: string): T =>
@@ -29,6 +30,32 @@ describe('npm scripts', () => {
       path.normalize(path.join('node_modules/vue-tsc', vueTsc.bin['vue-tsc']!)),
     )
     expect(existsSync(path.join(projectRoot, binPath))).toBe(true)
+  })
+})
+
+describe('vite.config.ts build', () => {
+  it('drops every console call from the production bundle, and still minifies it', () => {
+    expect(viteConfig({ command: 'build', mode: 'production' }).build).toMatchObject({
+      rolldownOptions: {
+        output: { minify: { compress: { dropConsole: true }, mangle: true, codegen: true } },
+      },
+    })
+  })
+
+  it('keeps the console in the other modes', () => {
+    expect(viteConfig({ command: 'build', mode: 'development' }).build).not.toMatchObject({
+      rolldownOptions: { output: { minify: { compress: { dropConsole: true } } } },
+    })
+  })
+})
+
+describe('index.html', () => {
+  it('points the icon to a file the site serves', () => {
+    const html = readFileSync(path.join(projectRoot, 'index.html'), 'utf8')
+    const [, type, href] = /<link rel="icon" type="([^"]+)" href="([^"]+)"/.exec(html)!
+
+    expect(existsSync(path.join(projectRoot, 'public', href!))).toBe(true)
+    expect(type).toBe('image/png')
   })
 })
 

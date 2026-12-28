@@ -58,7 +58,8 @@ class ApiService {
               }
             }
           } catch (refreshError) {
-            console.error('Token refresh failed:', refreshError);
+            // Never the error itself: axios puts the request in it, with the refresh token in the body
+            console.error('Token refresh failed:', String(refreshError));
             // Don't auto-redirect from API service to prevent conflicts
             this.removeAuthToken();
           }

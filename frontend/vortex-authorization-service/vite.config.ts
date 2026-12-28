@@ -33,7 +33,14 @@ export default defineConfig(({ mode }) => {
     },
     build: {
       outDir: 'dist',
-      sourcemap
+      sourcemap,
+      rolldownOptions: {
+        output: {
+          // O site publicado não escreve no console, nem erro: um log esquecido, daqui ou de biblioteca, pode levar a
+          // senha ou o token. O objeto substitui o minify padrão inteiro do Vite, por isso mangle e codegen vão explícitos
+          minify: mode === 'production' ? { compress: { dropConsole: true }, mangle: true, codegen: true } : undefined
+        }
+      }
     },
     // Vitest (npm run test): jsdom + Testing Library; e2e/ fica para o Playwright
     test: {

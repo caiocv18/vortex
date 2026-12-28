@@ -243,7 +243,7 @@ describe('ReportsView', () => {
 
     expect(text()).toContain('Nenhuma venda realizada ainda.')
     expect(progressBar().exists()).toBe(false)
-    expect(console.error).toHaveBeenCalledWith('Erro ao carregar relatório de lucro:', expect.any(Error))
+    expect(console.error).toHaveBeenCalledWith('Erro ao carregar relatório de lucro:', 'Error: Network Error')
   })
 
   it('loads the report of the chosen type and draws stock and sales per product', async () => {
@@ -298,7 +298,7 @@ describe('ReportsView', () => {
 
     expect(text()).toContain('Nenhum produto encontrado para este tipo.')
     expect(progressBar().exists()).toBe(false)
-    expect(console.error).toHaveBeenCalledWith('Erro ao carregar relatório:', expect.any(Error))
+    expect(console.error).toHaveBeenCalledWith('Erro ao carregar relatório:', 'Error: Network Error')
   })
 
   it('does not ask for a report when the selection is cleared', async () => {

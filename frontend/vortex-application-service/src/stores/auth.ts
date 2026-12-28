@@ -66,7 +66,8 @@ export const useAuthStore = defineStore('auth', () => {
         logger.info('Server logout successful')
       }
     } catch (error) {
-      logger.warn('Server logout failed, proceeding with local logout', error)
+      // Só o texto, aqui e na renovação: o erro do axios leva o refresh token, que é o corpo da requisição
+      logger.warn('Server logout failed, proceeding with local logout', String(error))
     } finally {
       // Clear all local data
       token.value = null
@@ -162,7 +163,7 @@ export const useAuthStore = defineStore('auth', () => {
       logger.info('Token refresh completed successfully')
       return true
     } catch (error: unknown) {
-      logger.error('Token refresh failed', error)
+      logger.error('Token refresh failed', String(error))
       
       // Clear invalid tokens
       token.value = null

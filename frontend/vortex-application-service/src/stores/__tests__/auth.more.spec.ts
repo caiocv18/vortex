@@ -1,3 +1,4 @@
+import { inspect } from 'node:util'
 import { describe, it, expect, beforeEach, afterEach, vi, type MockInstance } from 'vitest'
 import { setActivePinia, createPinia } from 'pinia'
 import { flushPromises } from '@vue/test-utils'
@@ -5,7 +6,7 @@ import axios from 'axios'
 import { useAuthStore } from '@/stores/auth'
 import { AUTH_LOGOUT_URL, AUTH_REFRESH_URL, redirectToAuthPage } from '@/api/authService'
 import { createMemoryStorage } from '@/__tests__/memoryStorage'
-import { refreshResponse } from '@/__tests__/authServiceFakes'
+import { refreshResponse, refusingAuthService } from '@/__tests__/authServiceFakes'
 
 // O redirecionamento real troca window.location (o jsdom não navega): substitui só essa função
 vi.mock('@/api/authService', async (importOriginal) => {
@@ -227,6 +228,24 @@ describe('auth store session checks', () => {
     expect(store.user).toEqual(STORED_USER)
     expect(storage.getItem('vortex_user')).toBe(JSON.stringify(STORED_USER))
   })
+
+  it.each(['attemptTokenRefresh', 'logout'] as const)(
+    'logs why a refused %s failed, never the refresh token it sent',
+    async (action) => {
+      postSpy.mockImplementation(refusingAuthService)
+      const store = useAuthStore()
+
+      await store[action]()
+
+      expect(postSpy.mock.calls.map(([, body]) => body)).toEqual([{ refreshToken: 'refresh-1' }])
+      const printed = inspect(
+        (['debug', 'error', 'info', 'log', 'warn'] as const).map((method) => vi.mocked(console[method]).mock.calls),
+        { depth: null },
+      )
+      expect(printed).toContain('Request failed with status code 401')
+      expect(printed).not.toContain('refresh-1')
+    },
+  )
 
   describe('logout', () => {
     it('revokes the refresh token on the server, then clears the session and goes to login', async () => {

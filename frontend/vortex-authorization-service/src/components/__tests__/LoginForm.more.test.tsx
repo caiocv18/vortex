@@ -1,3 +1,4 @@
+import { AxiosError, AxiosHeaders } from 'axios';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -181,18 +182,25 @@ describe('LoginForm (estados, erros e navegação)', () => {
     expect(await screen.findByRole('button', { name: 'Sign In' })).toBeEnabled();
   });
 
-  it('logs and swallows a rejected login, re-enabling the form', async () => {
-    const failure = new Error('Invalid credentials');
-    auth.login.mockImplementation(() => Promise.reject(failure));
+  it('logs and swallows a rejected login without the password, re-enabling the form', async () => {
+    auth.login.mockImplementation((request: unknown) =>
+      Promise.reject(
+        new AxiosError('Request failed with status code 401', AxiosError.ERR_BAD_REQUEST, {
+          headers: new AxiosHeaders(),
+          data: JSON.stringify(request),
+        })
+      )
+    );
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
     const user = renderLoginForm();
 
     await fillValidForm(user);
     await user.click(screen.getByRole('button', { name: 'Sign In' }));
 
-    await vi.waitFor(() =>
-      expect(errorSpy).toHaveBeenCalledWith('[LoginForm] Login failed:', failure)
-    );
+    await vi.waitFor(() => expect(errorSpy).toHaveBeenCalledOnce());
+    const printed = JSON.stringify(errorSpy.mock.calls);
+    expect(printed).toContain('Request failed with status code 401');
+    expect(printed).not.toContain('segredo');
     expect(await screen.findByRole('button', { name: 'Sign In' })).toBeEnabled();
   });
 
