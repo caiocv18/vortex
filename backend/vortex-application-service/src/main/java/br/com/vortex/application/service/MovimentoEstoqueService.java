@@ -188,31 +188,43 @@ public class MovimentoEstoqueService {
         // Salva o movimento de estoque
         MovimentoEstoque savedMovimento = movimentoEstoqueRepository.save(movimentoEstoque);
         
-        // INTEGRAÇÃO KAFKA: Publica evento de movimentação
-        if (messageBrokerService.isAvailable()) {
-            messageBrokerService.publicarMovimentoEstoque(savedMovimento, produto, estoqueAnterior, usuarioId);
-            
-            // Verificar se precisa gerar alertas de estoque
-            verificarAlertas(produto, usuarioId);
-            
-            // Auditoria via Message Broker
-            messageBrokerService.publicarAuditoria(
-                "MOVIMENTO_CRIADO",
-                MOVIMENTO_ESTOQUE,
-                savedMovimento.getId(), 
-                String.format("Movimento %s criado. Produto: %d, Quantidade: %d", 
-                    savedMovimento.getTipoMovimentacao(), 
-                    produto.getId(), 
-                    savedMovimento.getQuantidadeMovimentada()),
-                usuarioId, 
-                "SUCCESS", 
-                null
-            );
-        }
-        
+        publicarMovimentoCriado(savedMovimento, estoqueAnterior, usuarioId);
+
         return mapToDTO(savedMovimento);
     }
-    
+
+    /**
+     * Publica no broker o movimento recém-gravado, o alerta de estoque e a auditoria. É o mesmo para os dois caminhos: o
+     * síncrono e o {@link SqsConsumerService}.
+     *
+     * <p>Chamar na transação do movimento, depois de gravá-lo: o evento leva o id. Os eventos saem antes do commit, então,
+     * se ele falhar, sobra um evento de um movimento que não existe (emenda do ADR 0018).
+     *
+     * @param movimento Movimento gravado, com o produto já no saldo novo
+     * @param estoqueAnterior Saldo do produto antes do movimento
+     * @param usuarioId ID do usuário que pediu o movimento
+     */
+    public void publicarMovimentoCriado(MovimentoEstoque movimento, Integer estoqueAnterior, String usuarioId) {
+        if (!messageBrokerService.isAvailable()) {
+            return;
+        }
+        Produto produto = movimento.getProduto();
+        messageBrokerService.publicarMovimentoEstoque(movimento, produto, estoqueAnterior, usuarioId);
+        verificarAlertas(produto, usuarioId);
+        messageBrokerService.publicarAuditoria(
+                "MOVIMENTO_CRIADO",
+                MOVIMENTO_ESTOQUE,
+                movimento.getId(),
+                String.format("Movimento %s criado. Produto: %d, Quantidade: %d",
+                        movimento.getTipoMovimentacao(),
+                        produto.getId(),
+                        movimento.getQuantidadeMovimentada()),
+                usuarioId,
+                "SUCCESS",
+                null
+        );
+    }
+
     /**
      * Verifica se é necessário gerar alertas de estoque após movimentação.
      */
@@ -269,6 +281,9 @@ public class MovimentoEstoqueService {
      * Atualiza um movimento de estoque.
      * Atenção: Esta operação é complexa e deve garantir a consistência do estoque.
      *
+     * <p>Corrigir uma saída não muda o preço da venda, mesmo que o custo do produto tenha mudado desde então. O preço
+     * sai do custo atual quando a edição faz outra venda (troca de produto, entrada que vira saída) ou não há preço gravado.
+     *
      * @param id ID do movimento de estoque
      * @param movimentoEstoqueDTO DTO com os novos dados do movimento de estoque
      * @return DTO do movimento de estoque atualizado
@@ -307,9 +322,11 @@ public class MovimentoEstoqueService {
             produto.somarAoSaldo(efeitoNovo);
         }
 
+        boolean vendaJaTemPreco = mesmoProduto && movimentoEstoque.getTipoMovimentacao() == TipoMovimentacao.SAIDA
+                && movimentoEstoque.getValorVenda() != null;
         if (movimentoEstoqueDTO.getTipoMovimentacao() == TipoMovimentacao.ENTRADA) {
             movimentoEstoque.setValorVenda(null);
-        } else if (movimentoEstoqueDTO.getTipoMovimentacao() == TipoMovimentacao.SAIDA) {
+        } else if (movimentoEstoqueDTO.getTipoMovimentacao() == TipoMovimentacao.SAIDA && !vendaJaTemPreco) {
             // Calcula o valor de venda como valorFornecedor * 1.35
             BigDecimal valorVenda = produto.getValorFornecedor()
                     .multiply(new BigDecimal("1.35"))

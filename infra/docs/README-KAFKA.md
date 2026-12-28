@@ -83,9 +83,9 @@ graph TB
 - Permite ações automáticas (pedidos de reposição, notificações)
 
 **Tipos de Alerta**:
-- `ESTOQUE_BAIXO`: Quantidade < 10 unidades
+- `ESTOQUE_BAIXO`: Quantidade <= 10 unidades
 - `ESTOQUE_ESGOTADO`: Quantidade = 0
-- `ESTOQUE_CRITICO`: Quantidade < 5 unidades
+- `ESTOQUE_CRITICO`: Quantidade <= 5 unidades
 
 ### 3. **Integração com Sistemas Externos**
 
@@ -164,9 +164,12 @@ spring.profiles.active=kafka
 
 ### Testando a Integração
 
+Os dois `POST` abaixo exigem o token de um usuário com papel de escrita (`USER`, `MANAGER` ou `ADMIN`). Faça login em `POST http://localhost:8081/api/auth/login` e guarde o `data.accessToken` da resposta na variável `TOKEN`; ele vale 15 minutos.
+
 1. **Criar um Produto**:
 ```bash
 curl -X POST http://localhost:8080/api/produtos \
+  -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" \
   -d '{
     "descricao": "Produto Teste Kafka",
@@ -184,6 +187,7 @@ curl -X POST http://localhost:8080/api/produtos \
 3. **Fazer uma Movimentação**:
 ```bash
 curl -X POST http://localhost:8080/api/movimentos \
+  -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" \
   -d '{
     "produtoId": 1,
@@ -211,28 +215,27 @@ curl -X POST http://localhost:8080/api/movimentos \
 
 ### 1. **Processamento de Lotes com Kafka**
 
-Para importar grandes volumes de dados:
+Para importar um lote, chame o mesmo serviço da API: cada `criar` grava o movimento na hora, na própria transação, e publica o evento dele no Kafka.
 
 ```java
 @Service
 public class ImportacaoService {
-    
-    @Autowired
-    private KafkaProducerService kafkaProducer;
-    
-    public void importarLoteMovimentos(List<MovimentoDTO> movimentos) {
-        // Processar em lotes para melhor performance
-        movimentos.parallelStream()
-            .forEach(movimento -> {
-                // Cada movimento gera evento no Kafka
-                // Processamento assíncrono via consumers
-                movimentoService.criar(movimento);
-            });
+
+    private final MovimentoEstoqueService movimentoService;
+
+    public ImportacaoService(MovimentoEstoqueService movimentoService) {
+        this.movimentoService = movimentoService;
+    }
+
+    public void importarLoteMovimentos(List<MovimentoEstoqueDTO> movimentos, String usuario) {
+        // Na ordem da lista: uma saída pode depender da entrada que veio antes.
+        // Uma recusa para o lote, e o que já foi gravado fica
+        movimentos.forEach(movimento -> movimentoService.criar(movimento, usuario));
     }
 }
 ```
 
-### 2. **Integração com Data Lake**
+### 2. **Integração com Data Lake** (ilustrativo)
 
 ```java
 @KafkaListener(topics = "vortex.movimento.estoque")
@@ -242,7 +245,7 @@ public void enviarParaDataLake(MovimentoEstoqueEventDTO event) {
 }
 ```
 
-### 3. **Machine Learning em Tempo Real**
+### 3. **Machine Learning em Tempo Real** (ilustrativo)
 
 ```java
 @KafkaListener(topics = "vortex.movimento.estoque")
@@ -257,7 +260,7 @@ public void processarML(MovimentoEstoqueEventDTO event) {
 }
 ```
 
-### 4. **Kafka Streams para Agregações**
+### 4. **Kafka Streams para Agregações** (ilustrativo)
 
 ```java
 @Component

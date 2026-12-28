@@ -29,11 +29,12 @@ import static org.mockito.Mockito.when;
 /**
  * Efeito de cada movimento no estoque: a saída sem estoque é recusada antes de gravar, o alerta segue o estoque que
  * sobrou, e a atualização desfaz o movimento antigo antes de aplicar o novo. Um movimento sem tipo não mexe no
- * estoque.
+ * estoque. O preço de uma venda já gravada não segue o custo do produto: só muda quando a edição faz outra venda.
  */
 class MovimentoEstoqueServiceCoverageTest {
 
     private static final long PRODUTO_ID = 7L;
+    private static final long OUTRO_PRODUTO_ID = 8L;
     private static final long MOVIMENTO_ID = 3L;
 
     private MovimentoEstoqueRepository movimentoRepository;
@@ -115,6 +116,57 @@ class MovimentoEstoqueServiceCoverageTest {
     }
 
     @Test
+    void editarSoAQuantidadeDaSaidaMantemOPrecoDaVenda() {
+        MovimentoEstoque venda = venda("13.50");
+        produto.setValorFornecedor(new BigDecimal("20.00"));
+
+        MovimentoEstoqueDTO atualizado = service.atualizar(MOVIMENTO_ID, dto(TipoMovimentacao.SAIDA, 5));
+
+        assertEquals(new BigDecimal("13.50"), atualizado.getValorVenda());
+        assertEquals(new BigDecimal("13.50"), venda.getValorVenda());
+        assertEquals(5, atualizado.getQuantidadeMovimentada());
+    }
+
+    @Test
+    void trocarOProdutoDaSaidaUsaOCustoAtualDoProdutoNovo() {
+        venda("13.50");
+        Produto outro = produto(30);
+        outro.setId(OUTRO_PRODUTO_ID);
+        outro.setValorFornecedor(new BigDecimal("40.00"));
+        when(produtoRepository.findById(OUTRO_PRODUTO_ID)).thenReturn(Optional.of(outro));
+        MovimentoEstoqueDTO edicao = dto(TipoMovimentacao.SAIDA, 8);
+        edicao.setProdutoId(OUTRO_PRODUTO_ID);
+
+        MovimentoEstoqueDTO atualizado = service.atualizar(MOVIMENTO_ID, edicao);
+
+        assertEquals(new BigDecimal("54.00"), atualizado.getValorVenda());
+        assertEquals(OUTRO_PRODUTO_ID, atualizado.getProdutoId());
+    }
+
+    @Test
+    void entradaQueViraSaidaUsaOCustoAtual() {
+        MovimentoEstoque entrada = movimento(TipoMovimentacao.ENTRADA, 5);
+        // A API grava entrada sem preço; um que esteja no banco não é de venda, e não pode virar o preço dela
+        entrada.setValorVenda(new BigDecimal("9.99"));
+        when(movimentoRepository.findById(MOVIMENTO_ID)).thenReturn(Optional.of(entrada));
+        produto.setValorFornecedor(new BigDecimal("20.00"));
+
+        MovimentoEstoqueDTO atualizado = service.atualizar(MOVIMENTO_ID, dto(TipoMovimentacao.SAIDA, 5));
+
+        assertEquals(new BigDecimal("27.00"), atualizado.getValorVenda());
+    }
+
+    @Test
+    void saidaSemPrecoGravadoUsaOCustoAtual() {
+        venda(null);
+        produto.setValorFornecedor(new BigDecimal("20.00"));
+
+        MovimentoEstoqueDTO atualizado = service.atualizar(MOVIMENTO_ID, dto(TipoMovimentacao.SAIDA, 8));
+
+        assertEquals(new BigDecimal("27.00"), atualizado.getValorVenda());
+    }
+
+    @Test
     void atualizarParaSaidaMaiorQueOEstoqueEhRecusado() {
         MovimentoEstoque movimento = movimento(TipoMovimentacao.ENTRADA, 5);
         when(movimentoRepository.findById(MOVIMENTO_ID)).thenReturn(Optional.of(movimento));
@@ -150,6 +202,14 @@ class MovimentoEstoqueServiceCoverageTest {
         assertEquals(20, produto.getQuantidadeEmEstoque());
         verify(produtoRepository).save(produto);
         verify(movimentoRepository).delete(movimento);
+    }
+
+    /** Uma saída de 8 já gravada, com o preço da época (nulo quando não foi gravado). */
+    private MovimentoEstoque venda(String valorVenda) {
+        MovimentoEstoque venda = movimento(TipoMovimentacao.SAIDA, 8);
+        venda.setValorVenda(valorVenda == null ? null : new BigDecimal(valorVenda));
+        when(movimentoRepository.findById(MOVIMENTO_ID)).thenReturn(Optional.of(venda));
+        return venda;
     }
 
     private MovimentoEstoque movimento(TipoMovimentacao tipo, int quantidade) {

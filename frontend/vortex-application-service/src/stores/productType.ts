@@ -28,22 +28,15 @@ export const useProductTypeStore = defineStore('productType', {
       try {
         console.log('fetchProductTypes: chamando API...')
         const response = await tiposProdutoApi.findAllTiposProduto()
-        console.log('fetchProductTypes: resposta recebida:', response)
         if (request !== latestFetch) return
         this.productTypes = Array.isArray(response.data) ? response.data : [response.data]
         this.error = null
-        console.log('fetchProductTypes: tipos de produto carregados:', this.productTypes)
       } catch (error) {
         if (request !== latestFetch) return
         const axiosError = error as AxiosError
         this.error = axiosError.message
-        console.error('fetchProductTypes: erro ao buscar tipos de produto:', error)
-        console.error('fetchProductTypes: detalhes do erro:', {
-          message: axiosError.message,
-          response: axiosError.response,
-          request: axiosError.request,
-          config: axiosError.config
-        })
+        // Só a mensagem: o erro do axios leva a requisição, com o token no cabeçalho
+        console.error('fetchProductTypes: erro ao buscar tipos de produto:', axiosError.message)
       } finally {
         if (request === latestFetch) this.loading = false
       }

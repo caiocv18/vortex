@@ -4,6 +4,7 @@ import { createRouter, createWebHistory, type Router } from 'vue-router'
 import type { AuthCallbackData } from '@/utils/authCallback'
 import type { LoginResponse } from '@/api/authHttp'
 import { createMemoryStorage } from '@/__tests__/memoryStorage'
+import { refusingAuthService } from '@/__tests__/authServiceFakes'
 // Fonte de main.ts como texto (import ?raw do Vite), para conferir a ordem dos imports
 import mainSource from '@/main.ts?raw'
 
@@ -120,7 +121,7 @@ describe('handleAuthCallback', () => {
   })
 
   it('stores nothing when the service refuses the refresh token, and the URL is already clean', async () => {
-    requestSessionRefresh.mockRejectedValue(new Error('Invalid or expired refresh token'))
+    requestSessionRefresh.mockImplementation((refreshToken) => refusingAuthService('', { refreshToken }))
     setUrl(`/movements#authData=${encode(HAND_OFF)}`)
 
     expect(callback.handleAuthCallback()).toBe(true)
@@ -128,6 +129,10 @@ describe('handleAuthCallback', () => {
     expect(await callback.awaitAuthHandOff()).toBe(false)
 
     expect(storage).toHaveLength(0)
+    // Só o texto: o erro do axios leva o refresh token no corpo da requisição
+    expect(vi.mocked(console.error).mock.calls).toEqual([
+      ['[Auth Callback] Auth service refused the hand-off:', 'AxiosError: Request failed with status code 401'],
+    ])
   })
 
   it('stores nothing when the service returns an incomplete session', async () => {

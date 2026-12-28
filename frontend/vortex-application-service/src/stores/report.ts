@@ -27,7 +27,8 @@ export const useReportStore = defineStore('report', {
         return this.productsByType
       } catch (error) {
         this.error = (error as AxiosError).message
-        console.error('Erro ao buscar relatório de produtos por tipo:', error)
+        // Só o texto: o erro do axios leva a requisição, com o token no cabeçalho
+        console.error('Erro ao buscar relatório de produtos por tipo:', String(error))
         throw error
       } finally {
         this.loading = false
@@ -43,7 +44,7 @@ export const useReportStore = defineStore('report', {
         return this.profitByProduct
       } catch (error) {
         this.error = (error as AxiosError).message
-        console.error('Erro ao buscar relatório de lucro por produto:', error)
+        console.error('Erro ao buscar relatório de lucro por produto:', String(error))
         throw error
       } finally {
         this.loading = false

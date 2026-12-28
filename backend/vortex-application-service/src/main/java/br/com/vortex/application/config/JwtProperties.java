@@ -24,14 +24,6 @@ public class JwtProperties {
     private String secret;
 
     /**
-     * Token expiration time in milliseconds.
-     * Default: 1 hour (3600000 ms)
-     */
-    @NotNull(message = "JWT expiration cannot be null")
-    @Min(value = 300000, message = "JWT expiration must be at least 5 minutes (300000 ms)")
-    private Long expiration = 3600000L;
-
-    /**
      * Issuer claim for JWT tokens.
      * Default: vortex-application-service
      */

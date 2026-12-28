@@ -48,7 +48,9 @@ async function authenticate(
 
     window.location.href = buildAuthRedirectUrl(getReturnUrl(), { accessToken, refreshToken, user });
   } catch (error) {
-    console.error(`[AuthContext] ${messages.logLabel} failed:`, error);
+    // Only the name and the message, which already has the status: the axios error also carries the request, whose
+    // body holds the password here and the refresh token in the calls below
+    console.error(`[AuthContext] ${messages.logLabel} failed:`, String(error));
     dispatch({ type: 'AUTH_FAILURE' });
 
     toast.error(getApiErrorMessage(error, messages.fallback));
@@ -121,7 +123,7 @@ export function AuthProvider({ children }: Readonly<AuthProviderProps>) {
 
       return true;
     } catch (error) {
-      console.error('Refresh token failed:', error);
+      console.error('Refresh token failed:', String(error));
       localStorage.removeItem('accessToken');
       localStorage.removeItem('refreshToken');
       dispatch({ type: 'AUTH_FAILURE' });
@@ -188,7 +190,7 @@ export function AuthProvider({ children }: Readonly<AuthProviderProps>) {
         await apiService.logout({ refreshToken });
       }
     } catch (error) {
-      console.error('Logout error:', error);
+      console.error('Logout error:', String(error));
     } finally {
       localStorage.removeItem('accessToken');
       localStorage.removeItem('refreshToken');

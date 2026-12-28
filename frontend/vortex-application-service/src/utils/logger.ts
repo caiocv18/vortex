@@ -25,7 +25,8 @@ class Logger {
 
   private getLogLevelFromEnv(): LogLevel {
     if (import.meta.env.PROD) {
-      return LogLevel.ERROR // Production: only errors
+      // Production: only errors here, and not even them in the published bundle (dropConsole in vite.config.ts)
+      return LogLevel.ERROR
     }
     
     const envLevel = import.meta.env.VITE_LOG_LEVEL as string

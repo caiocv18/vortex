@@ -16,6 +16,7 @@ import java.time.Duration;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -63,11 +64,9 @@ class CacheConfigCoverageTest {
         manager.afterPropertiesSet();
 
         Map<String, RedisCacheConfiguration> configurations = manager.getCacheConfigurations();
+        assertEquals(Set.of("produtos", "produto-types"), configurations.keySet());
         assertEquals(Duration.ofHours(2), ttl(configurations.get("produto-types")));
         assertEquals(Duration.ofMinutes(30), ttl(configurations.get("produtos")));
-        assertEquals(Duration.ofMinutes(5), ttl(configurations.get("jwt-validation")));
-        assertEquals(Duration.ofMinutes(10), ttl(configurations.get("jwt-claims")));
-        assertEquals(Duration.ofMinutes(15), ttl(configurations.get("usuarios")));
         RedisCacheConfiguration produtos = configurations.get("produtos");
         assertEquals("v2:produtos::", produtos.getKeyPrefixFor("produtos"));
         assertFalse(produtos.getAllowCacheNullValues());

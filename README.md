@@ -90,7 +90,7 @@ The authorization service signs its tokens with an RSA key pair that stays out o
 - `master` takes changes only through pull requests that pass the five builds and SonarCloud, with signed commits and no bypass, not even for the owner ([ADR 0005](docs/adr/0005-master-ruleset-dependabot-and-immutable-releases.md)).
 - Every pull request is checked for what it brings in: `dependency-review` fails on a new runtime dependency with a high or critical advisory (in Maven, only when the pom itself writes the version), and `gitleaks` on a secret that its rules recognize in a line that any commit of the history adds, even one deleted later ([ADR 0020](docs/adr/0020-secret-and-dependency-review-in-pull-requests.md) lists what each one misses).
 - CodeQL analyzes the workflows, the Java and the TypeScript. Dependabot opens security fixes as soon as an alert appears, plus grouped monthly version updates that wait seven days after each new release. Its alerts cover the npm lockfiles and the Maven dependencies declared in the poms; the jars that the Spring Boot parent and the Quarkus BOM bring in are flagged by Trivy and move with the parent or BOM update, or get pinned in the pom when the fix cannot wait.
-- Every alert is either fixed or dismissed with a written reason, including the accepted risk of keeping tokens in browser storage: [docs/security/alert-triage.md](docs/security/alert-triage.md).
+- Every alert has a written decision in [docs/security/alert-triage.md](docs/security/alert-triage.md): fixed, dismissed with a reason (including the accepted risk of keeping tokens in browser storage) or, while the fix waits for a new base image, left open with a review date.
 - Releases are immutable and their tags are signed.
 
 ## Quality

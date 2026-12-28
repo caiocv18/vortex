@@ -1,3 +1,4 @@
+import { inspect } from 'node:util'
 import { describe, it, expect, beforeEach, afterEach, vi, type MockInstance } from 'vitest'
 import { setActivePinia, createPinia } from 'pinia'
 import axios, {
@@ -9,6 +10,7 @@ import axios, {
 import { apiClient, apiConfig } from '@/api/config'
 import { redirectToLoginPage } from '@/api/authService'
 import { createMemoryStorage } from '@/__tests__/memoryStorage'
+import { refusingAuthService } from '@/__tests__/authServiceFakes'
 
 // O redirecionamento real troca window.location (o jsdom não navega): substitui só essa função
 vi.mock('@/api/authService', async (importOriginal) => {
@@ -95,7 +97,6 @@ describe('apiClient interceptors', () => {
   let storage: Storage
   let postSpy: MockInstance<typeof axios.post>
   let consoleError: MockInstance<typeof console.error>
-  let consoleLog: MockInstance<typeof console.log>
   let seen: string[]
   const extraInterceptors: number[] = []
 
@@ -122,9 +123,8 @@ describe('apiClient interceptors', () => {
     postSpy = vi.spyOn(axios, 'post')
     vi.mocked(redirectToLoginPage).mockClear()
 
-    consoleLog = vi.spyOn(console, 'log').mockImplementation(() => undefined)
     consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined)
-    for (const method of ['debug', 'info', 'warn'] as const) {
+    for (const method of ['debug', 'info', 'log', 'warn'] as const) {
       vi.spyOn(console, method).mockImplementation(() => undefined)
     }
   })
@@ -145,15 +145,21 @@ describe('apiClient interceptors', () => {
     await apiClient.get('/produtos')
 
     expect(seen).toEqual([''])
-    expect(consoleLog).toHaveBeenCalledWith('🔐 [API Request] Token check:', {
-      hasToken: false,
-      tokenPreview: 'No token',
-      tokenLength: 0,
-    })
-    expect(consoleLog).toHaveBeenCalledWith(
-      '🚀 [API Request] Details:',
-      expect.objectContaining({ hasAuth: false, authHeader: 'None' }),
+  })
+
+  it.each([200, 401, 500])('keeps the tokens out of the console on a %i answer', async (status) => {
+    answerWith(status)
+    postSpy.mockImplementation(refusingAuthService)
+
+    await apiClient.get('/produtos').catch(() => undefined)
+
+    expect(seen).toEqual(['Bearer access-old'])
+    const printed = inspect(
+      (['debug', 'error', 'info', 'log', 'warn'] as const).map((method) => vi.mocked(console[method]).mock.calls),
+      { depth: null },
     )
+    expect(printed).toContain('/produtos')
+    expect(printed).not.toMatch(/access-old|refresh-1/)
   })
 
   it('creates the headers when an earlier step removed them', async () => {
@@ -248,6 +254,7 @@ describe('apiConfig for the generated clients', () => {
     storage.setItem('accessToken', 'access-new')
 
     await expect(currentAccessToken()).resolves.toBe('access-new')
+    expect(inspect(vi.mocked(console.log).mock.calls)).not.toContain('access-new')
   })
 
   // O Configuration gerado copia baseOptions no construtor: o getter roda uma vez, ao carregar o módulo

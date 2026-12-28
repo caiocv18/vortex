@@ -312,6 +312,36 @@ describe('MovementsView rows, filters and dialogs', () => {
     expect(noActiveDialog()).toBe(true)
   })
 
+  // A API não refaz o preço de uma venda já gravada, mesmo que o custo do produto tenha mudado desde então
+  it('announces the recorded price when an exit is edited, and the current one when its product changes', async () => {
+    productsApi.findProdutoById.mockResolvedValue(okResponse({ ...mouse, valorFornecedor: 20 }))
+    await mountView()
+
+    await click(rowButton(1, 0).element as HTMLElement)
+    expect(activeDialog().textContent).toMatch(/Valor de venda continua: R\$\s67,50/)
+    expect(activeDialog().textContent).not.toContain('Valor de venda será')
+
+    await click((await openProductMenu())[0]!)
+    expect(activeDialog().textContent).toMatch(/Valor de venda será: R\$\s135,00/)
+    expect(activeDialog().textContent).not.toContain('Valor de venda continua')
+  })
+
+  it.each<[string, MovimentoEstoque]>([
+    // A API grava entrada sem preço; um que esteja no banco não é de venda
+    ['an entry that becomes an exit', { ...entrada, valorVenda: 9.99 }],
+    // Sem preço, a API manda null, que o tipo gerado não prevê
+    ['an exit without a recorded price', { ...saida, produtoId: 7, valorVenda: null as unknown as undefined }],
+  ])('announces the price from the current cost for %s', async (_, movement) => {
+    api.findAllMovimentos.mockResolvedValue(pagedResponse([movement]))
+    await mountView()
+
+    await click(rowButton(0, 0).element as HTMLElement)
+    await click(radio('SAIDA'))
+
+    expect(activeDialog().textContent).toMatch(/Valor de venda será: R\$\s135,00/)
+    expect(activeDialog().textContent).not.toContain('Valor de venda continua')
+  })
+
   it('fills the edit form with defaults for a movement without product, type or quantity', async () => {
     api.findAllMovimentos.mockResolvedValue(pagedResponse([{ id: 4 } as MovimentoEstoque]))
     await mountView()
@@ -326,12 +356,12 @@ describe('MovementsView rows, filters and dialogs', () => {
   })
 
   it('still opens the edit dialog when the product of the movement cannot be loaded', async () => {
-    productsApi.findProdutoById.mockRejectedValue(new Error('Request failed with status code 404'))
+    productsApi.findProdutoById.mockRejectedValue(httpError(404, {}))
     await mountView()
 
     await click(rowButton(0, 0).element as HTMLElement)
 
-    expect(console.error).toHaveBeenCalledWith('Erro ao buscar o produto do movimento:', expect.any(Error))
+    expect(console.error).toHaveBeenCalledWith('Erro ao buscar o produto do movimento:', 'AxiosError: Request failed with status code 404')
     expect(activeDialog().textContent).toContain('Editar Movimentação')
     // O formulário é preenchido mesmo assim, com o produto e a quantidade do movimento
     expect(activeDialog().querySelector<HTMLInputElement>('.v-autocomplete input[type="hidden"]')!.value).toBe('7')
@@ -400,7 +430,7 @@ describe('MovementsView rows, filters and dialogs', () => {
     await click(dialogButton('Salvar'))
 
     expect(api.updateMovimento).toHaveBeenCalledOnce()
-    expect(console.error).toHaveBeenCalledWith('Erro ao salvar movimento:', expect.any(Error))
+    expect(console.error).toHaveBeenCalledWith('Erro ao salvar movimento:', 'AxiosError: Request failed with status code 400')
     expect(activeDialog().textContent).toContain('Editar Movimentação')
     expect(dialogAlerts()).toEqual([SHORTAGE])
 
@@ -662,7 +692,7 @@ describe('MovementsView rows, filters and dialogs', () => {
     expect(dialogAlerts()).toEqual([DELETE_RULE])
     await click(dialogButton('Excluir'))
 
-    expect(console.error).toHaveBeenCalledWith('Erro ao excluir movimento:', expect.any(Error))
+    expect(console.error).toHaveBeenCalledWith('Erro ao excluir movimento:', 'AxiosError: Request failed with status code 400')
     expect(activeDialog().textContent).toContain('Confirmar Exclusão')
     expect(dialogAlerts()).toEqual([ALREADY_USED])
   })

@@ -1,3 +1,4 @@
+import { inspect } from 'node:util'
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { mount, flushPromises, type VueWrapper } from '@vue/test-utils'
 import { defineComponent, h } from 'vue'
@@ -6,7 +7,7 @@ import { createVuetify } from 'vuetify'
 import { AxiosError, type AxiosResponse } from 'axios'
 import { tiposProdutoApi, type TipoProdutoDTO } from '@/api'
 import HomeView from '@/views/HomeView.vue'
-import { okResponse } from '@/__tests__/pagedResponses'
+import { httpError, okResponse } from '@/__tests__/pagedResponses'
 
 // A Home monta de verdade com Vuetify e um roteador em memória; só o cliente da API é trocado.
 vi.mock('@/api', () => ({
@@ -88,11 +89,11 @@ describe('HomeView', () => {
     expect(JSON.parse(await openDetails())).toEqual([{ id: 7, nome: 'Único' }])
   })
 
-  it('shows the message, code and response of an HTTP error', async () => {
-    const response = { status: 503, statusText: 'Service Unavailable', data: 'fora do ar', headers: {}, config: {} }
-    api.findAllTiposProduto.mockRejectedValue(
-      new AxiosError('Request failed with status code 503', 'ERR_BAD_RESPONSE', undefined, undefined, response as unknown as AxiosResponse),
-    )
+  // O painel aparece na tela: da resposta só o status e o corpo, porque ela leva a requisição, com o access token
+  it('shows the message, code, status and body of an HTTP error, never the request', async () => {
+    const failure = httpError(503, 'fora do ar')
+    failure.response!.config.headers.Authorization = 'Bearer access-1'
+    api.findAllTiposProduto.mockRejectedValue(failure)
     await mountHome()
     await flushPromises()
 
@@ -102,8 +103,17 @@ describe('HomeView', () => {
     expect(JSON.parse(await openDetails())).toEqual({
       message: 'Request failed with status code 503',
       code: 'ERR_BAD_RESPONSE',
-      response,
+      response: { status: 503, data: 'fora do ar' },
     })
+    expect(wrapper!.html()).not.toContain('access-1')
+  })
+
+  it('shows the message and code of a request that got no answer', async () => {
+    api.findAllTiposProduto.mockRejectedValue(new AxiosError('Network Error', AxiosError.ERR_NETWORK))
+    await mountHome()
+    await flushPromises()
+
+    expect(JSON.parse(await openDetails())).toEqual({ message: 'Network Error', code: 'ERR_NETWORK' })
   })
 
   it('shows a plain error without a code', async () => {
@@ -138,6 +148,25 @@ describe('HomeView', () => {
     expect(api.findAllTiposProduto).toHaveBeenCalledTimes(2)
     expect(wrapper!.text()).not.toContain('Erro ao conectar com a API')
     expect(wrapper!.text()).toContain('Total de tipos de produto: 1')
+  })
+
+  // A resposta e o erro do axios levam a requisição, com o access token no cabeçalho
+  it('logs neither the answer nor the request, which carry the access token', async () => {
+    const answer = listResponse([])
+    answer.config.headers.Authorization = 'Bearer access-1'
+    const failure = httpError(503, 'fora do ar')
+    failure.config!.headers.Authorization = 'Bearer access-1'
+    api.findAllTiposProduto.mockResolvedValueOnce(answer).mockRejectedValueOnce(failure)
+    await mountHome()
+    await flushPromises()
+
+    await wrapper!.find('button').trigger('click')
+    await flushPromises()
+
+    expect(api.findAllTiposProduto).toHaveBeenCalledTimes(2)
+    const printed = inspect([vi.mocked(console.log).mock.calls, vi.mocked(console.error).mock.calls], { depth: null })
+    expect(printed).toContain('Request failed with status code 503')
+    expect(printed).not.toContain('access-1')
   })
 
   it('links each section card to its page', async () => {

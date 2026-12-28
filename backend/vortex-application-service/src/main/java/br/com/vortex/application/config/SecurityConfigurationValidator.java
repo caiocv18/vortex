@@ -61,11 +61,6 @@ public class SecurityConfigurationValidator implements ApplicationRunner {
             }
         }
 
-        // Check expiration time
-        if (jwtProperties.getExpiration() > 24 * 60 * 60 * 1000) { // 24 hours
-            warnings.add("JWT expiration time is longer than 24 hours - consider shorter expiration for better security");
-        }
-
         // Production-specific checks
         if (isProductionEnvironment() && !Boolean.TRUE.equals(jwtProperties.getStrictValidation())) {
             errors.add("JWT strict validation must be enabled in production");
