@@ -69,7 +69,7 @@ Ele precisa do Vortex no ar com `-m kafka`, do warehouse do `retail_ingest` e de
 curl -s -X POST localhost:8090/api/v2/dags/retail_carga/dagRuns -H 'Content-Type: application/json' -d '{"logical_date":null}'
 ```
 
-Os parâmetros são `vortex_base_url`, `vortex_auth_url`, `n_produtos` e `n_semanas`. Como a carga se mantém idempotente, já que a API não tem chave de idempotência:
+Os parâmetros são `vortex_base_url`, `vortex_auth_url`, `n_produtos` e `n_semanas`. A API aceita uma `Idempotency-Key` no movimento, mas não no tipo nem no produto, e a carga não a envia. Como ela se mantém idempotente sem a chave:
 
 - O schema `carga` do warehouse congela o plano inteiro quando a carga abre. Cada movimento é gravado como `PENDENTE` antes do POST e como `ENVIADO`, com o id do 201, depois dele: uma segunda execução não envia nada.
 - Uma execução que morreu, ou um POST que ficou sem resposta, deixa um `PENDENTE`. A execução seguinte o procura na API por produto, tipo e quantidade, e só envia se ele não estiver lá 90 s depois do POST (sem broker, a API segura o movimento por 60 s antes de gravar); dois candidatos derrubam a execução.
