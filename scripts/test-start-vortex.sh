@@ -3,7 +3,7 @@
 # launcher (source, sem rodar o main) e confere
 #   - a identidade dos pid files (PID reaproveitado, outro boot ou formato antigo nunca recebem sinal);
 #   - a validação do cache AOT (só uma recusa explícita da JVM apaga o cache);
-#   - as chaves RSA do JWT do auth (gera quando falta, nunca sobrescreve, move do local antigo);
+#   - as chaves RSA do JWT do auth (gera quando falta, nunca sobrescreve, move do local antigo, recusa o par exposto);
 #   - o JWT_SECRET e as senhas do Oracle do prd, e os valores neutros dos "down";
 #   - a chave pública e o emissor passados ao backend principal;
 #   - o endereço do app principal que entra no build do login;
@@ -248,6 +248,82 @@ mkdir -p "$k6/jwt"
 ensure_auth_jwt_keys "$k6/jwt" "$k6/legado" > /dev/null
 rc=$?
 check "arquivos vazios: falha sem sobrescrever" test "$rc" -ne 0 -a ! -s "$k6/jwt/privateKey.pem"
+
+# O par que esteve no git em julho de 2025. Aqui entra só a pública dele, que o repositório já publica; onde o caso
+# pede a privada, o teste troca o hash recusado pelo do par gerado acima.
+k7="$WORK/k7"
+mkdir -p "$k7/jwt"
+cp -p "$k/jwt/privateKey.pem" "$k7/jwt/"
+cat > "$k7/jwt/publicKey.pem" << 'PEM'
+-----BEGIN PUBLIC KEY-----
+MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAn190TUEaeAIEoqezClUB
+Uw11UbRMrx2VzLOOAmyQ9hfYzBtgail/FVgmB1hr8OlqgSouu5qG+rQy3952Nhrd
+rcpWB7lmmNqoaUlaqHoAiLi22GHgoAFlrMeD933rO3fwAjYSo3daxVk9d6euweYu
+ih6R290i1tXR4MaCAcfWIOnv0qtnA829HoaKXTIQQNEjiCuQiUkOlTqFEhOJQoVD
+YUEY98a/ZIm4PyZnPBFw/CG2qKpdifpgbjBfYzFzlr1UfbBNNfp/nrLlvaD3UoRU
+pQK6q5fXY4/3BZOCOPjEIgHfEyKQquPsgA7yK1q7q5wAu14bexZqcKMI4b/W4f4c
+MQIDAQAB
+-----END PUBLIC KEY-----
+PEM
+s4=$(sha "$k7/jwt/publicKey.pem")
+out=$(ensure_auth_jwt_keys "$k7/jwt" "$k7/legado")
+rc=$?
+check "pública exposta no git: falha apontando para docs/security/exposed-keys.md" \
+    bash -c '[[ "$1" -ne 0 && "$2" == *docs/security/exposed-keys.md* ]]' _ "$rc" "$out"
+check "pública exposta no git: nada é sobrescrito" \
+    test "$(sha "$k7/jwt/privateKey.pem")$(sha "$k7/jwt/publicKey.pem")" = "$s1$s4"
+
+exposed_default="$EXPOSED_JWT_KEY_SHA"
+EXPOSED_JWT_KEY_SHA=$(public_key_der_sha "$k/jwt/publicKey.pem")
+out=$(ensure_auth_jwt_keys "$k/jwt" "$k/legado")
+rc=$?
+check "par exposto completo: falha apontando para docs/security/exposed-keys.md" \
+    bash -c '[[ "$1" -ne 0 && "$2" == *docs/security/exposed-keys.md* ]]' _ "$rc" "$out"
+
+k8="$WORK/k8"
+mkdir -p "$k8/jwt"
+cp -p "$k/jwt/privateKey.pem" "$k8/jwt/"
+ensure_auth_jwt_keys "$k8/jwt" "$k8/legado" > /dev/null
+rc=$?
+check "só a privada exposta: falha sem derivar a pública" test "$rc" -ne 0 -a ! -e "$k8/jwt/publicKey.pem"
+
+k9="$WORK/k9"
+mkdir -p "$k9/legado"
+cp -p "$k/jwt/privateKey.pem" "$k/jwt/publicKey.pem" "$k9/legado/"
+out=$(ensure_auth_jwt_keys "$k9/jwt" "$k9/legado")
+rc=$?
+check "par exposto em META-INF/resources: falha apontando para a pasta antiga" \
+    bash -c '[[ "$1" -ne 0 && "$2" == *"$3"* ]]' _ "$rc" "$out" "$k9/legado"
+check "par exposto em META-INF/resources: não é movido para jwt/" \
+    test ! -e "$k9/jwt/privateKey.pem" -a ! -e "$k9/jwt/publicKey.pem"
+
+k10="$WORK/k10"
+ensure_auth_jwt_keys "$k10/jwt" "$k10/legado" > /dev/null
+ensure_auth_jwt_keys "$k10/jwt" "$k10/legado" > /dev/null
+rc=$?
+check "outro par segue aceito" test "$rc" -eq 0
+EXPOSED_JWT_KEY_SHA="$exposed_default"
+
+# Sem o openssl não há como comparar o par: as duas trocas valem só dentro do subshell
+without_openssl() (
+    command() { [[ "$*" == "-v openssl" ]] && return 1; builtin command "$@"; }
+    openssl() { return 127; }
+    "$@"
+)
+out=$(without_openssl ensure_auth_jwt_keys "$k/jwt" "$k/legado")
+rc=$?
+check "sem openssl, par completo: segue, avisando que não foi comparado com o exposto" \
+    bash -c '[[ "$1" -eq 0 && "$2" == *docs/security/exposed-keys.md* ]]' _ "$rc" "$out"
+
+k11="$WORK/k11"
+mkdir -p "$k11/legado"
+cp -p "$k/jwt/privateKey.pem" "$k/jwt/publicKey.pem" "$k11/legado/"
+out=$(without_openssl ensure_auth_jwt_keys "$k11/jwt" "$k11/legado")
+rc=$?
+check "sem openssl, par em META-INF/resources: falha pedindo o openssl" \
+    bash -c '[[ "$1" -ne 0 && "$2" == *"install -y openssl"* && "$2" == *docs/security/exposed-keys.md* ]]' _ "$rc" "$out"
+check "sem openssl, par em META-INF/resources: não é movido para jwt/" \
+    test ! -e "$k11/jwt/privateKey.pem" -a ! -e "$k11/jwt/publicKey.pem" -a -s "$k11/legado/privateKey.pem"
 
 # ----------------------------------------------------------------------------
 echo "== JWT_SECRET do prd"
