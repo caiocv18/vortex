@@ -380,6 +380,11 @@ AUTH_PASSWORD_REQUIRE_SPECIAL_CHARS=true
 # Rate Limiting do login
 AUTH_RATE_LIMIT_LOGIN_ATTEMPTS=5
 AUTH_RATE_LIMIT_WINDOW_MINUTES=15
+
+# Papel de quem se cadastra: USER (padrão) ou VIEWER, que só lê.
+# Qualquer outro valor, inclusive vazio, impede a subida.
+# O docker-compose.auth.yml não repassa a variável: no container dele, toda conta nova nasce USER, sem aviso.
+AUTH_DEFAULT_ROLE=USER
 ```
 
 ### Profiles Disponíveis
