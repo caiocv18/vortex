@@ -269,6 +269,9 @@ public class MovimentoEstoqueService {
      * Atualiza um movimento de estoque.
      * Atenção: Esta operação é complexa e deve garantir a consistência do estoque.
      *
+     * <p>Corrigir uma saída não muda o preço da venda, mesmo que o custo do produto tenha mudado desde então. O preço
+     * sai do custo atual quando a edição faz outra venda (troca de produto, entrada que vira saída) ou não há preço gravado.
+     *
      * @param id ID do movimento de estoque
      * @param movimentoEstoqueDTO DTO com os novos dados do movimento de estoque
      * @return DTO do movimento de estoque atualizado
@@ -307,9 +310,11 @@ public class MovimentoEstoqueService {
             produto.somarAoSaldo(efeitoNovo);
         }
 
+        boolean vendaJaTemPreco = mesmoProduto && movimentoEstoque.getTipoMovimentacao() == TipoMovimentacao.SAIDA
+                && movimentoEstoque.getValorVenda() != null;
         if (movimentoEstoqueDTO.getTipoMovimentacao() == TipoMovimentacao.ENTRADA) {
             movimentoEstoque.setValorVenda(null);
-        } else if (movimentoEstoqueDTO.getTipoMovimentacao() == TipoMovimentacao.SAIDA) {
+        } else if (movimentoEstoqueDTO.getTipoMovimentacao() == TipoMovimentacao.SAIDA && !vendaJaTemPreco) {
             // Calcula o valor de venda como valorFornecedor * 1.35
             BigDecimal valorVenda = produto.getValorFornecedor()
                     .multiply(new BigDecimal("1.35"))
