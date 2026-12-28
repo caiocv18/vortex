@@ -282,6 +282,30 @@ Results (2026-12-04), four submissions, each fixing what the previous one showed
 
 No Dataflow job has run on 2.78.0 yet, and the Airflow image was resolved with the new overrides but not rebuilt.
 
+## Amendment (2026-12-28): the profit is computed from the unit values
+
+The movement event carries the price (`valorVenda`) and the cost (`valorFornecedor`) of one unit, and its `lucro` should cover all of them. Until the fix of 2026-12-22 (#167, merged on 2026-12-24), the application took the cost of all the units away from the price of one. A sale of one unit came out right; with the application's margin of 35%, any other became a loss.
+
+The pipeline loads the event as it comes, so `profit` is wrong in the rows of those sales, and every reader repeated it: `v_movements`, `v_daily_sales` through it, the Spark batch and the SQL of `dataproc.sh verify`. `verify` could not notice, because both sides summed the same column. The unit values and the quantity of those rows are right. The test fixtures already had the right profit, so no test of this pipeline noticed either. The wrong rows in BigQuery were not counted; a sample captured from Kafka before the fix has them, because `seed-api.sh` sells two units at a time.
+
+Decisions:
+
+- **The readers compute it:** `(sale_value - supplier_value) * quantity`, in `v_movements`, in the Spark aggregate and in `verify`. `v_daily_sales` sums the profit of `v_movements`, so it needs no change. An entry has no sale value, so its profit is still null.
+- **The Spark job selects nine columns** of `curated_movements`, no longer ten: `profit` stays out. Each value is cast to decimal(27,9) before the subtraction, and the difference is cast to it again before the product: without either cast, Spark drops the ninth decimal place.
+- **The loaded rows stay as they are,** in both layers, and the schema of `curated_movements` says what its `profit` holds.
+- **A test reads the SQL** of `bigquery.tf` and `dataproc.sh` and fails when either takes the raw column.
+
+Alternatives considered:
+
+- **Reloading the tables with the right value.** `WRITE_TRUNCATE` and `CREATE OR REPLACE` are forbidden here, because they drop the column policy tags.
+- **An `UPDATE` of the curated rows.** It keeps the tags, but the rows would no longer be what the pipeline wrote from the events, and the operands are all in the row.
+- **Computing it in the pipeline.** It would reach only the rows loaded from now on, and the events are right since the fix.
+
+Consequences:
+
+- The snapshots already in `vortex_spark.daily_product_movements` keep the wrong sum. The next batch appends a right one under its own `run_id`, and `verify` on an older batch now reports a difference if it holds such a sale.
+- The views change in BigQuery only when the owner applies the stack: no workflow runs Terraform, and the tests read the SQL without running it in BigQuery. Until that apply, the views answer with the profit of the events.
+
 ## References
 
 - `data/pipeline/`: the pipeline, its tests and fixtures; `data/schemas/`: the table schemas, read by the tests and by Terraform; `data/policy_tags.json`: the tagged columns, read by both too.
