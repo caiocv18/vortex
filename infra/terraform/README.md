@@ -238,7 +238,7 @@ Every `#checkov:skip` in the code states why the control does not pay for itself
 | Site buckets (a few MB) and invalidations (the first 1,000 paths a month are free) | cents |
 | Google Cloud projects without billing (BigQuery sandbox) | free: 10 GB of storage and 1 TB of queries a month |
 | Dataflow landing and temporary buckets, HMAC secret, network, between jobs | free within the free tiers (a few KB, one secret version); a VPC costs nothing |
-| Dataflow job over the fixtures, only while it runs (about 5 minutes, one `n1-standard-1`) | paid per run; not measured yet, because billing data arrives hours late |
+| Dataflow job over the fixtures, only while it runs (about 5 minutes, one `n1-standard-1`) | paid per run; at most R$ 0.33 for three jobs, the whole cost of November 2026 ([ADR 0008](../../docs/adr/0008-data-pipeline-on-google-cloud-with-pseudonymization.md)) |
 | Google Cloud with billing: budgets, Pub/Sub topic, policy tag, kill-switch function and its source bucket | free within the free tiers (a few notifications a day, one function instance); the paid usage (Dataflow, BigQuery above the free tier) is capped by the kill-switch |
 
 Domain registration is paid by card: AWS credits do not cover it.

@@ -306,6 +306,16 @@ Consequences:
 - The snapshots already in `vortex_spark.daily_product_movements` keep the wrong sum. The next batch appends a right one under its own `run_id`, and `verify` on an older batch now reports a difference if it holds such a sale.
 - The views change in BigQuery only when the owner applies the stack: no workflow runs Terraform, and the tests read the SQL without running it in BigQuery. Until that apply, the views answer with the profit of the events.
 
+## Amendment (2026-12-28): what the jobs cost
+
+Two results above were left open: the cost of the Dataflow jobs, "not read yet" on 2026-11-25, and the billing report that would confirm the Dataproc estimate. Both were read on 2026-12-28 from the budget notifications in Cloud Logging (month to date, gross, in BRL), the usage of each batch in the Dataproc API and the public price catalog:
+
+- **Dataproc: US$ 0.070 at list price, as estimated.** The three batches that ran add up to 3,767 DCU-seconds and 443,139 GB-seconds of shuffle. The month went from R$ 0.09 to R$ 0.63 in the early hours of 2026-12-05: R$ 0.54, about 19% above the same usage at the catalog's exchange rate (R$ 0.45, at R$ 6.52 to the dollar). The difference is not explained.
+- **Dataflow: at most R$ 0.33.** The API no longer lists the three jobs, so the ceiling is all of November, which closed at that value.
+- **With no job at all, about R$ 0.04 a day.** December stood at R$ 1.47 on 2026-12-28.
+- **The guardrails are tighter than designed.** They were set at roughly R$ 5 to the dollar. At R$ 6.52, the budget of R$ 25 is US$ 3.83 and the kill-switch at R$ 15 is US$ 2.30, not US$ 5 and US$ 3. The amounts stay as they are.
+- **A month can be read until the end of the next one:** Cloud Logging keeps the notifications for 30 days.
+
 ## References
 
 - `data/pipeline/`: the pipeline, its tests and fixtures; `data/schemas/`: the table schemas, read by the tests and by Terraform; `data/policy_tags.json`: the tagged columns, read by both too.
