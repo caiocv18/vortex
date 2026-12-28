@@ -24,6 +24,12 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+env:
+  # Used by scan and sbom
+  TRIVY_VERSION: 0.76.2
+  # SHA-256 of trivy_0.76.2_Linux-64bit.tar.gz, checked against its cosign bundle (command in ADR 0004)
+  TRIVY_SHA256: bc0fc726e017b8927a62b2d3531d7a84ee01769daf5c99ed866dced54089fdbf
+
 jobs:
   package-auth:
     name: package-auth
@@ -139,8 +145,8 @@ jobs:
             dockerfile: backend/vortex-alerting-service/Dockerfile
             description: Vortex stock alert service (Kotlin, Spring Boot)
     outputs:
-      # A matrix job has a single set of outputs, so each leg fills only its own name; smoke-arm64 and
-      # scan fail loudly if a digest comes through empty
+      # A matrix job has a single set of outputs, so each leg fills only its own name; the jobs that
+      # read a digest fail loudly if it comes through empty
       digest-app: ${{ matrix.service == 'app' && steps.build.outputs.digest || '' }}
       digest-auth: ${{ matrix.service == 'auth' && steps.build.outputs.digest || '' }}
       digest-alerting: ${{ matrix.service == 'alerting' && steps.build.outputs.digest || '' }}
@@ -193,6 +199,7 @@ jobs:
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           annotations: ${{ steps.meta.outputs.annotations }}
+          # BuildKit's own are not signed; the attest job adds signed ones (ADR 0019)
           provenance: false
           sbom: false
 
@@ -265,10 +272,6 @@ jobs:
           - service: alerting
             image: vortex-alerting-service
             digest: ${{ needs.publish.outputs.digest-alerting }}
-    env:
-      TRIVY_VERSION: 0.76.2
-      # SHA-256 of trivy_0.76.2_Linux-64bit.tar.gz, checked against its cosign bundle (command in ADR 0004)
-      TRIVY_SHA256: bc0fc726e017b8927a62b2d3531d7a84ee01769daf5c99ed866dced54089fdbf
     defaults:
       run:
         shell: bash
@@ -339,3 +342,163 @@ jobs:
         with:
           sarif_file: trivy-${{ matrix.service }}.sarif
           category: trivy-${{ matrix.service }}
+
+  sbom:
+    name: sbom (${{ matrix.service }})
+    needs: publish
+    # Also after one failed leg, so the other images still get theirs
+    if: ${{ !cancelled() && needs.publish.result != 'skipped' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    # Trivy again, so read only: the attest job signs the file, this one never holds a token that signs
+    permissions:
+      packages: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - service: app
+            image: vortex-application-service
+            digest: ${{ needs.publish.outputs.digest-app }}
+          - service: auth
+            image: vortex-authorization-service
+            digest: ${{ needs.publish.outputs.digest-auth }}
+          - service: alerting
+            image: vortex-alerting-service
+            digest: ${{ needs.publish.outputs.digest-alerting }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check the digest
+        env:
+          DIGEST: ${{ matrix.digest }}
+          SERVICE: ${{ matrix.service }}
+        run: '[ -n "$DIGEST" ] || { echo "::error::publish returned no digest for $SERVICE"; exit 1; }'
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Install Trivy
+        run: |
+          # HTTPS only, redirects included (GitHub redirects release downloads to another host)
+          curl --proto '=https' --tlsv1.2 -fsSL --retry 3 -o "$RUNNER_TEMP/trivy.tar.gz" \
+            "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
+          echo "${TRIVY_SHA256}  $RUNNER_TEMP/trivy.tar.gz" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/trivy"
+          tar -xzf "$RUNNER_TEMP/trivy.tar.gz" -C "$RUNNER_TEMP/trivy" trivy
+          echo "$RUNNER_TEMP/trivy" >> "$GITHUB_PATH"
+      - name: List what the arm64 image carries
+        # Without the database cache of the scan job: Trivy names some jars by its Java database, any job of a master
+        # run can write the Actions cache, and this file gets signed
+        env:
+          IMAGE: ghcr.io/${{ github.repository_owner }}/${{ matrix.image }}@${{ matrix.digest }}
+          SBOM: sbom-${{ matrix.service }}.cdx.json
+        run: trivy image --image-src remote --platform linux/arm64 --format cyclonedx --output "$SBOM" "$IMAGE"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sbom-${{ matrix.service }}
+          path: sbom-${{ matrix.service }}.cdx.json
+          if-no-files-found: error
+          retention-days: 7
+
+  attest:
+    name: attest (${{ matrix.service }})
+    needs: [publish, sbom]
+    # Also after one failed leg, so the other images still get signed; the failed one stops before anything is signed
+    if: ${{ !cancelled() && needs.publish.result != 'skipped' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    # Whatever runs here can sign as this workflow (ADR 0019): no checkout and no build code
+    permissions:
+      id-token: write
+      attestations: write
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - service: app
+            image: vortex-application-service
+            digest: ${{ needs.publish.outputs.digest-app }}
+          - service: auth
+            image: vortex-authorization-service
+            digest: ${{ needs.publish.outputs.digest-auth }}
+          - service: alerting
+            image: vortex-alerting-service
+            digest: ${{ needs.publish.outputs.digest-alerting }}
+    env:
+      COSIGN_VERSION: 3.1.7
+      # SHA-256 of cosign-linux-amd64, checked against the release and its Sigstore bundle (commands in ADR 0019)
+      COSIGN_SHA256: 51c91de4d1a42872db0067b48518175e8cb08f6c1d53c21bdc8cb1c552f53afe
+      IMAGE: ghcr.io/${{ github.repository_owner }}/${{ matrix.image }}
+      DIGEST: ${{ matrix.digest }}
+      SBOM: sbom-${{ matrix.service }}.cdx.json
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check the digest
+        env:
+          SERVICE: ${{ matrix.service }}
+        run: '[ -n "$DIGEST" ] || { echo "::error::publish returned no digest for $SERVICE"; exit 1; }'
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: sbom-${{ matrix.service }}
+      - name: Check the SBOM
+        # It comes from a job that runs third-party code, so it is signed only if it says it describes this very image
+        run: |
+          jq -e --arg image "$IMAGE@$DIGEST" '.bomFormat == "CycloneDX" and .metadata.component.name == $image' "$SBOM" > /dev/null \
+            || { echo "::error::$SBOM is not a CycloneDX SBOM of $IMAGE@$DIGEST"; exit 1; }
+      - name: Install cosign
+        run: |
+          # HTTPS only, redirects included (GitHub redirects release downloads to another host)
+          mkdir -p "$RUNNER_TEMP/cosign"
+          curl --proto '=https' --tlsv1.2 -fsSL --retry 3 -o "$RUNNER_TEMP/cosign/cosign" \
+            "https://github.com/sigstore/cosign/releases/download/v${COSIGN_VERSION}/cosign-linux-amd64"
+          echo "${COSIGN_SHA256}  $RUNNER_TEMP/cosign/cosign" | sha256sum -c -
+          chmod +x "$RUNNER_TEMP/cosign/cosign"
+          echo "$RUNNER_TEMP/cosign" >> "$GITHUB_PATH"
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      # GHCR has no referrers API, so the three uploads below rewrite one index, under the tag sha256-<digest>: one after
+      # the other in this job, because two at once would lose an entry
+      - name: Attest the provenance
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ env.DIGEST }}
+          push-to-registry: true
+          # Storage records exist only for organizations
+          create-storage-record: false
+      - name: Attest the SBOM
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ env.DIGEST }}
+          sbom-path: ${{ env.SBOM }}
+          push-to-registry: true
+          create-storage-record: false
+      - name: Sign the image
+        run: cosign sign --yes "$IMAGE@$DIGEST"
+      - name: Verify what was published
+        # The checks that SECURITY.md gives to whoever pulls an image: cosign reads the copies in the registry, gh the ones
+        # that GitHub keeps. The path of this file is written out, not read from github.workflow_ref, so that renaming it
+        # fails here instead of silently breaking those commands
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          IDENTITY: https://github.com/${{ github.repository }}/.github/workflows/images.yml@${{ github.ref }}
+          ISSUER: https://token.actions.githubusercontent.com
+        run: |
+          cosign verify --certificate-identity "$IDENTITY" --certificate-oidc-issuer "$ISSUER" "$IMAGE@$DIGEST"
+          for predicate in https://slsa.dev/provenance/v1 https://cyclonedx.org/bom; do
+            cosign verify-attestation --type "$predicate" --certificate-identity "$IDENTITY" \
+              --certificate-oidc-issuer "$ISSUER" "$IMAGE@$DIGEST" > /dev/null
+            gh attestation verify "oci://$IMAGE@$DIGEST" --repo "$REPOSITORY" \
+              --cert-identity "$IDENTITY" --predicate-type "$predicate"
+          done
