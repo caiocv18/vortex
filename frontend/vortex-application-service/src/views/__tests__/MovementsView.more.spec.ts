@@ -62,6 +62,7 @@ const ALREADY_USED = 'Esta entrada já foi usada. Quantidade da entrada: 2, em e
 const DELETE_RULE = 'Esta ação não pode ser desfeita e o estoque será ajustado.'
 const lostAnswer = () => new AxiosError('timeout of 30000ms exceeded', AxiosError.ECONNABORTED)
 const stockRefusal = (message: string) => httpError(400, { message, errorCode: 'ESTOQUE_INSUFICIENTE' })
+const anyKey = expect.stringMatching(/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/)
 
 let wrapper: VueWrapper | undefined
 
@@ -87,6 +88,7 @@ const activeDialog = () => {
 const dialogAlerts = () => [...activeDialog().querySelectorAll('.v-alert')].map(a => a.textContent!.trim())
 const dialogButton = (label: string) =>
   [...activeDialog().querySelectorAll<HTMLButtonElement>('button')].find(b => b.textContent!.trim() === label)!
+const sentKeys = () => api.createMovimento.mock.calls.map(([, key]) => key)
 const autocomplete = () => wrapper!.findComponent(VAutocomplete)
 const autocompleteText = () => new DOMWrapper(activeDialog().querySelector<HTMLInputElement>('.v-autocomplete input:not([type="hidden"])')!)
 const quantityInput = () => new DOMWrapper(activeDialog().querySelector<HTMLInputElement>('input[type="number"]')!)
@@ -241,7 +243,7 @@ describe('MovementsView rows, filters and dialogs', () => {
     await quantityInput().setValue('4')
     await click(dialogButton('Criar'))
 
-    expect(api.createMovimento).toHaveBeenCalledExactlyOnceWith({ produtoId: 8, tipoMovimentacao: 'SAIDA', quantidadeMovimentada: 4 })
+    expect(api.createMovimento).toHaveBeenCalledExactlyOnceWith({ produtoId: 8, tipoMovimentacao: 'SAIDA', quantidadeMovimentada: 4 }, anyKey)
     expect(noActiveDialog()).toBe(true)
   })
 
@@ -418,7 +420,7 @@ describe('MovementsView rows, filters and dialogs', () => {
     await click(dialogButton('Salvar'))
 
     expect(api.updateMovimento).not.toHaveBeenCalled()
-    expect(api.createMovimento).toHaveBeenCalledExactlyOnceWith({ produtoId: 7, tipoMovimentacao: 'ENTRADA', quantidadeMovimentada: 2 })
+    expect(api.createMovimento).toHaveBeenCalledExactlyOnceWith({ produtoId: 7, tipoMovimentacao: 'ENTRADA', quantidadeMovimentada: 2 }, anyKey)
   })
 
   it('keeps the dialog open and shows that the stock is not enough, until the next opening', async () => {
@@ -477,6 +479,52 @@ describe('MovementsView rows, filters and dialogs', () => {
     ])
   })
 
+  // A chave é o que deixa a API reconhecer a segunda tentativa: com outra, ela gravaria um segundo movimento
+  it('tries again with the same key after no answer', async () => {
+    api.createMovimento.mockRejectedValueOnce(lostAnswer()).mockResolvedValueOnce(okResponse(entrada, 201))
+    await mountView()
+
+    await fillNewEntry()
+    await click(dialogButton('Criar'))
+    await click(dialogButton('Criar'))
+
+    expect(noActiveDialog()).toBe(true)
+    expect(sentKeys()).toEqual([anyKey, anyKey])
+    expect(sentKeys()[1]).toBe(sentKeys()[0])
+  })
+
+  it('uses another key after a success and after closing without an answer', async () => {
+    // Um movimento sem id abre preenchido e vai pelo caminho da criação
+    api.findAllMovimentos.mockResolvedValue(pagedResponse<MovimentoEstoque>([{ ...entrada, id: undefined }]))
+    api.createMovimento.mockResolvedValueOnce(okResponse(entrada, 201)).mockRejectedValue(lostAnswer())
+    await mountView()
+
+    await click(rowButton(0, 0).element as HTMLElement)
+    await click(dialogButton('Salvar'))
+    expect(noActiveDialog()).toBe(true)
+    await click(rowButton(0, 0).element as HTMLElement)
+    await click(dialogButton('Salvar'))
+    await click(dialogButton('Cancelar'))
+    await click(rowButton(0, 0).element as HTMLElement)
+    await click(dialogButton('Salvar'))
+
+    expect(sentKeys()).toEqual([anyKey, anyKey, anyKey])
+    expect(new Set(sentKeys()).size).toBe(3)
+  })
+
+  it('still creates, without a key, where the browser has no randomUUID', async () => {
+    vi.stubGlobal('crypto', {})
+    api.createMovimento.mockResolvedValue(okResponse(entrada, 201))
+    await mountView()
+
+    await fillNewEntry()
+    await click(dialogButton('Criar'))
+
+    expect(api.createMovimento).toHaveBeenCalledExactlyOnceWith(
+      { produtoId: 7, tipoMovimentacao: 'ENTRADA', quantidadeMovimentada: 5 }, undefined)
+    expect(noActiveDialog()).toBe(true)
+  })
+
   // O botão em carregamento só bloqueia o mouse: o Enter repetido chega ao clique, como o click() daqui
   it('sends one movement and does not close until its answer arrives', async () => {
     const request = pendingRequest<ReturnType<typeof okResponse<MovimentoEstoque>>>()
@@ -490,7 +538,7 @@ describe('MovementsView rows, filters and dialogs', () => {
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
     await settle()
 
-    expect(api.createMovimento).toHaveBeenCalledExactlyOnceWith({ produtoId: 7, tipoMovimentacao: 'ENTRADA', quantidadeMovimentada: 5 })
+    expect(api.createMovimento).toHaveBeenCalledExactlyOnceWith({ produtoId: 7, tipoMovimentacao: 'ENTRADA', quantidadeMovimentada: 5 }, anyKey)
     expect(activeDialog().textContent).toContain('Nova Movimentação')
     // Focado e fora da ordem do Tab, o botão deixaria o próximo Tab levar o foco para fora do diálogo
     expect(dialogButton('Criar').tabIndex).toBe(0)
