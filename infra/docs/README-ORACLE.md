@@ -150,6 +150,14 @@ As seguintes tabelas são criadas automaticamente pelo Hibernate:
    - operation_id (chave primária)
    - processada_em
 
+6. **movimento_idempotente** (movimentos pedidos com o cabeçalho `Idempotency-Key`)
+   - id (SEQUENCE: movimento_idempotente_seq)
+   - usuario e chave_idempotencia (únicos em conjunto)
+   - produto_id e movimento_id (sem FK; o segundo fica nulo no modo assíncrono)
+   - tipo_movimentacao
+   - quantidade
+   - criado_em
+
 ## Dados de Teste
 
 O perfil `prd` (Oracle) começa sem dados. Os 10 tipos, 20 produtos e 20 movimentos de exemplo existem no H2 (`import.sql`, perfis padrão e `dev`) e no PostgreSQL (migração Flyway `V2__seed_demo_data.sql`, perfil `postgres`).
