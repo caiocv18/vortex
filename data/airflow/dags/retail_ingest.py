@@ -103,7 +103,7 @@ def fetch_workbook(url: str, expected_sha256: str, raw_dir: Path) -> Path:
     start_date=datetime(2026, 12, 1),
     catchup=False,
     max_active_runs=1,
-    default_args={"retries": 0},
+    default_args={"owner": "vortex", "retries": 0},
     tags=["vortex", "dbt", "online-retail"],
     doc_md=__doc__,
 )
