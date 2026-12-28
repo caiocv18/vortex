@@ -81,13 +81,13 @@ Medido em 15/12/2026: 200 produtos e 3463 movimentos (1572 vendas, 319 devoluç�
 
 ## Testes
 
-Os testes de integridade dos DAGs (`tests/`: todo DAG importa sem erro e só usa pools conhecidos, o formato do `retail_ingest` e do `retail_carga`, o checksum e a extração do download) rodam dentro da imagem, sem banco de metadados:
+Os testes (`tests/`) conferem a integridade dos DAGs (todo DAG importa sem erro, declara dono e `retries` e só usa pools conhecidos, o formato do `retail_ingest` e do `retail_carga`, o checksum e a extração do download) e rodam o `hello` do começo ao fim com `dag.test()`. Usam um SQLite descartável, nunca o banco de metadados da stack. Dentro da imagem:
 
 ```bash
 docker compose run --rm --no-deps --entrypoint "" airflow-scheduler python -m pytest /opt/airflow/tests -q -p no:cacheprovider
 ```
 
-Rodam só local: o CI de DAG entra na fase 2.
+No CI, o job `data-airflow` do `data.yml` roda a mesma suíte sobre os pacotes travados por hash, depois do Ruff com as regras do `ruff.toml` (as `AIR` recusam o que o Airflow 3 removeu ou depreciou). Ele não constrói a imagem: mudança no `Dockerfile` ou no `docker-compose.yaml` ainda pede `docker compose build` e o comando acima.
 
 Para parar, `docker compose down` (com `-v` só para apagar o banco de metadados). Os containers se chamam `airflow-*` de propósito: o `start-vortex.sh --stop` remove todo container com `vortex` no nome e deixa estes no ar.
 

@@ -22,6 +22,7 @@ jobs:
       pull-requests: read
     outputs:
       data: ${{ steps.filter.outputs.data }}
+      airflow: ${{ steps.filter.outputs.airflow }}
     steps:
       # On pull_request the filter uses the API; on push it diffs against the previous commit with git
       - if: github.event_name == 'push'
@@ -31,10 +32,19 @@ jobs:
       - id: filter
         uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         with:
-          # data/schemas is read by the tests, and by the gcp/data Terraform stack as the table schemas
+          # data/schemas is read by the tests, and by the gcp/data Terraform stack as the table schemas.
+          # airflow is what the DAGs run or mount, besides themselves, and data/pipeline/src, which no DAG runs yet:
+          # it is there for the next one
           filters: |
             data:
               - 'data/**'
+              - '.github/workflows/data.yml'
+            airflow:
+              - 'data/airflow/**'
+              - 'data/common/**'
+              - 'data/pipeline/src/**'
+              - 'data/dbt/**'
+              - 'data/soda/**'
               - '.github/workflows/data.yml'
 
   data:
@@ -135,6 +145,62 @@ jobs:
       # only the Airflow release of the lock
       - name: Airflow lock matches its inputs
         # Fails when requirements.in or constraint-overrides.txt changed and the script did not run. A wrong hash
-        # passes here, because the script copies the hashes it finds: pip catches it when it downloads the package
+        # passes here, because the script copies the hashes it finds: the job data-airflow, which downloads every
+        # package, is the one that catches it
         working-directory: .
         run: data/scripts/lock-airflow.sh && git diff --exit-code -- data/airflow/requirements.txt
+
+  # The DAGs of data/airflow, on the packages of the image but without building it (4.4 GB): the Dockerfile and the
+  # compose file are not proven here
+  data-airflow:
+    name: data-airflow
+    needs: changes
+    # Fail closed: a skipped job reports success, so if the filter itself breaks, build anyway
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.airflow == 'true') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+        working-directory: data/airflow
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: '0.13.8'
+          python-version: '3.12'
+          # No working-directory input: setup-uv resolves the glob from it, and these paths start at the root
+          cache-dependency-glob: |
+            data/airflow/requirements.txt
+            data/common/uv.lock
+            data/dbt/requirements.txt
+          # Keeps only what was built here: with the wheels of PyPI this cache would take 420 MB of the 10 GB that
+          # the whole repository has
+          prune-cache: true
+      - name: Lint
+        # Ruff comes from the lock of data/common, whose code retail_carga runs; the rules are in ruff.toml
+        run: |
+          uv sync --project ../common --locked --no-build --only-dev
+          uv run --project ../common --no-sync ruff check --output-format github .
+          uv run --project ../common --no-sync ruff format --check .
+      - name: Paths of the image
+        # The DAGs name /opt/airflow/data and /opt/dbt-venv, and a test runs the interpreter of each task
+        run: |
+          sudo install -d -o "$(id -u)" -g "$(id -g)" /opt/airflow /opt/dbt-venv
+          ln -s "$GITHUB_WORKSPACE/data" /opt/airflow/data
+      - name: Install dependencies
+        # Wheels only, as in the Dockerfile, with its one exception: google-apitools ships only an sdist for
+        # Python 3, pinned by hash. The lock also constrains the build, so its setuptools is the locked one
+        run: |
+          uv venv "$RUNNER_TEMP/airflow-venv"
+          uv pip install --python "$RUNNER_TEMP/airflow-venv" --require-hashes --only-binary :all: --no-binary google-apitools --build-constraint requirements.txt -r requirements.txt # NOSONAR githubactions:S8541, sdist pinned by hash (see above)
+          uv venv /opt/dbt-venv
+          uv pip install --python /opt/dbt-venv --require-hashes --only-binary :all: -r ../dbt/requirements.txt
+          echo "$RUNNER_TEMP/airflow-venv/bin" >> "$GITHUB_PATH"
+      - name: Tests
+        # Integrity of every DAG, and a real run of hello on a throwaway SQLite (tests/conftest.py)
+        run: python -m pytest tests
