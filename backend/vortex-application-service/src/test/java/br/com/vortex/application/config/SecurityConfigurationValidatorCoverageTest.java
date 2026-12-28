@@ -32,9 +32,9 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /**
  * Cada regra do {@link SecurityConfigurationValidator}, um caso por condição: segredo JWT ausente, curto ou fraco
- * (cada padrão fraco recusado em produção), expiração longa, senha de banco ausente ou fraca (cada padrão), pool,
- * log em DEBUG/TRACE e as variáveis de ambiente exigidas. Os avisos só aparecem no log, então os casos de aviso
- * conferem a mensagem; os de erro conferem a recusa do boot e a mensagem que a explica.
+ * (cada padrão fraco recusado em produção), senha de banco ausente ou fraca (cada padrão), pool, log em DEBUG/TRACE
+ * e as variáveis de ambiente exigidas. Os avisos só aparecem no log, então os casos de aviso conferem a mensagem; os
+ * de erro conferem a recusa do boot e a mensagem que a explica.
  */
 class SecurityConfigurationValidatorCoverageTest {
 
@@ -95,23 +95,6 @@ class SecurityConfigurationValidatorCoverageTest {
 
         assertDoesNotThrow(() -> validator(jwt(longLowercase), productionEnvironment()).run(null));
         assertFalse(errorsLogged().stream().anyMatch(message -> message.contains("JWT secret")));
-    }
-
-    @Test
-    void warnsAboutAJwtExpirationLongerThanOneDay() {
-        JwtProperties jwt = jwt(strongSecret());
-        jwt.setExpiration(25L * 60 * 60 * 1000);
-
-        validator(jwt, devEnvironment()).run(null);
-
-        assertTrue(warningsLogged().stream().anyMatch(message -> message.contains("longer than 24 hours")));
-    }
-
-    @Test
-    void doesNotWarnAboutAOneHourExpiration() {
-        validator(jwt(strongSecret()), devEnvironment()).run(null);
-
-        assertFalse(warningsLogged().stream().anyMatch(message -> message.contains("longer than 24 hours")));
     }
 
     @Test

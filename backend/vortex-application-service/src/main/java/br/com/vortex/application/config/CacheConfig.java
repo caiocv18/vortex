@@ -94,13 +94,6 @@ public class CacheConfig implements CachingConfigurer {
         // Cache para produtos (moderadamente dinâmico)
         cacheConfigurations.put("produtos", defaultCacheConfig.entryTtl(Duration.ofMinutes(30)));
 
-        // Cache para validação JWT (vida curta mas alta performance)
-        cacheConfigurations.put("jwt-validation", defaultCacheConfig.entryTtl(Duration.ofMinutes(5)));
-        cacheConfigurations.put("jwt-claims", defaultCacheConfig.entryTtl(Duration.ofMinutes(10)));
-
-        // Cache para usuários (dados moderadamente estáticos)
-        cacheConfigurations.put("usuarios", defaultCacheConfig.entryTtl(Duration.ofMinutes(15)));
-
         return RedisCacheManager.builder(redisConnectionFactory)
                 .cacheDefaults(defaultCacheConfig)
                 .withInitialCacheConfigurations(cacheConfigurations)
