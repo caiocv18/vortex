@@ -136,6 +136,14 @@ const chosenProductSalePrice = computed(() => {
   return valorFornecedor ? valorFornecedor * 1.35 : undefined
 })
 
+// Editar uma saída do mesmo produto não muda o preço da venda: a API mantém o gravado, e o custo de hoje daria outro.
+// Sem preço gravado (a API manda null), ela usa o custo atual, como numa saída nova
+const recordedSalePrice = computed(() => {
+  const movement = selectedMovement.value
+  if (movement?.tipoMovimentacao !== 'SAIDA' || movement.produtoId !== produtoId.value) return undefined
+  return movement.valorVenda ?? undefined
+})
+
 // Headers da tabela. As keys ordenáveis são propriedades da entidade MovimentoEstoque (o sort vai
 // para o servidor como key,asc|desc); a descrição do produto vem pronta da API e não ordena.
 const headers = [
@@ -438,7 +446,10 @@ const formatDate = (date: string | undefined) => {
               class="mt-3"
             >
               <div>Estoque atual: {{ chosenProduct.quantidadeEmEstoque || 0 }} unidades</div>
-              <div v-if="chosenProductSalePrice !== undefined">
+              <div v-if="recordedSalePrice !== undefined">
+                Valor de venda continua: {{ formatCurrency(recordedSalePrice) }}
+              </div>
+              <div v-else-if="chosenProductSalePrice !== undefined">
                 Valor de venda será: {{ formatCurrency(chosenProductSalePrice) }}
               </div>
             </v-alert>
