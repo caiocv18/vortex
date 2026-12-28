@@ -32,13 +32,16 @@ public class SqsConsumerService {
     private final MovimentoEstoqueRepository movimentoEstoqueRepository;
     private final ProdutoRepository produtoRepository;
     private final SqsProducerService sqsProducerService;
+    private final MovimentoEstoqueService movimentoEstoqueService;
 
     public SqsConsumerService(MovimentoEstoqueRepository movimentoEstoqueRepository,
                              ProdutoRepository produtoRepository,
-                             SqsProducerService sqsProducerService) {
+                             SqsProducerService sqsProducerService,
+                             MovimentoEstoqueService movimentoEstoqueService) {
         this.movimentoEstoqueRepository = movimentoEstoqueRepository;
         this.produtoRepository = produtoRepository;
         this.sqsProducerService = sqsProducerService;
+        this.movimentoEstoqueService = movimentoEstoqueService;
     }
 
     /**
@@ -49,7 +52,8 @@ public class SqsConsumerService {
      * mensagem volta para a fila, e a política de redrive a leva para a DLQ depois da terceira recepção sem sucesso.
      * Repetir vale até na falta de estoque: a fila não garante a ordem, e a entrada que cobre a saída pode chegar depois.
      *
-     * <p>O SQS também pode entregar de novo uma mensagem que deu certo. Essa termina aqui sem gravar nada, e sai da fila.
+     * <p>O SQS também pode entregar de novo uma mensagem que deu certo. Essa termina aqui sem gravar nem publicar nada, e
+     * sai da fila. Por isso os eventos saem antes do commit: um que se perdesse depois dele não teria outra tentativa.
      *
      * @param message Mensagem com dados do movimento
      */
@@ -76,6 +80,7 @@ public class SqsConsumerService {
             // Busca o produto
             Produto produto = produtoRepository.buscarParaAtualizar(message.getProdutoId())
                     .orElseThrow(() -> new ResourceNotFoundException("Produto", "id", message.getProdutoId()));
+            Integer estoqueAnterior = produto.getQuantidadeEmEstoque();
 
             // Cria o movimento de estoque
             MovimentoEstoque movimento = new MovimentoEstoque();
@@ -97,6 +102,8 @@ public class SqsConsumerService {
             // Salva o movimento já no banco: o que ele só recusasse no commit cairia fora deste try, depois de os avisos
             // abaixo terem saído, e cada nova tentativa os repetiria
             movimentoEstoqueRepository.saveAndFlush(movimento);
+
+            movimentoEstoqueService.publicarMovimentoCriado(movimento, estoqueAnterior, message.getUsuarioId());
 
             if (message.getTipoMovimentacao() == TipoMovimentacao.SAIDA) {
                 avisarEstoqueBaixo(produto);
