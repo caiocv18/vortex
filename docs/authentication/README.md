@@ -51,7 +51,6 @@ The service uses a dedicated `auth` schema in PostgreSQL with the following tabl
 - `auth.user_roles` - User-role associations
 - `auth.refresh_tokens` - Refresh tokens, including the revoked and the expired ones: no code deletes a row
 - `auth.password_reset_tokens` - Password reset tokens
-- `auth.token_blacklist` - Created by the first migration and unused: no code reads or writes it
 - `auth.audit_logs` - Authentication events
 - `auth.login_attempts` - Login attempts, successful and failed (`success`); the rate limit counts only the failed ones
 
@@ -158,7 +157,6 @@ POSTGRES_DB_PASSWORD=vortex_auth_password
 SMALLRYE_JWT_SIGN_KEY_LOCATION=file:/path/to/privateKey.pem
 MP_JWT_VERIFY_PUBLICKEY_LOCATION=file:/path/to/publicKey.pem
 JWT_ACCESS_TOKEN_EXPIRATION=15m
-# The session that a sign-up opens ignores this one and always lasts 7 days
 JWT_REFRESH_TOKEN_EXPIRATION=7d
 
 # Rate Limiting
@@ -183,6 +181,7 @@ VITE_API_URL=http://localhost:8081
 ### Token Security
 - Access tokens expire in 15 minutes
 - Refresh tokens expire in 7 days
+- The refresh endpoint checks the token's signature, issuer, expiration and type before it looks for the token in the database. With a new key pair, therefore, no open session can be renewed: the old refresh tokens get the same `401` as an unknown one
 - Logout revokes the refresh token; an access token already issued keeps working until it expires
 - Access tokens carry the user's roles, and no permissions; refresh tokens carry no roles
 

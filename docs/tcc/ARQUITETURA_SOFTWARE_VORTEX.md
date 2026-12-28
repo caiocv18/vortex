@@ -416,7 +416,7 @@ sequenceDiagram
 - **Access Token**: 15 minutos de validade
 - **Refresh Token**: 7 dias de validade  
 - **Rate Limiting**: 5 tentativas por minuto por IP
-- **Token Blacklist**: Invalidação imediata no logout
+- **Logout**: Revogação imediata do refresh token; o access token já emitido vale até expirar
 - **Timing Attack Protection**: Delays consistentes em validações
 
 ### 7.4.2 Fluxo de Operações de Negócio

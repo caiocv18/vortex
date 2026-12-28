@@ -42,14 +42,6 @@ public class LoginAttempt extends PanacheEntityBase {
                     email, ipAddress, since);
     }
 
-    public static long countRecentFailedAttemptsByEmail(String email, OffsetDateTime since) {
-        return count("email = ?1 AND success = false AND attemptedAt > ?2", email, since);
-    }
-
-    public static long countRecentFailedAttemptsByIp(String ipAddress, OffsetDateTime since) {
-        return count("ipAddress = ?1 AND success = false AND attemptedAt > ?2", ipAddress, since);
-    }
-
     public static void recordAttempt(String email, String ipAddress, boolean success) {
         LoginAttempt attempt = new LoginAttempt();
         attempt.email = email;
