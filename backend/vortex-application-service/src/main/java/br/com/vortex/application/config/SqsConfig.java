@@ -2,6 +2,7 @@ package br.com.vortex.application.config;
 
 import br.com.vortex.application.repository.MovimentoEstoqueRepository;
 import br.com.vortex.application.repository.ProdutoRepository;
+import br.com.vortex.application.service.MovimentoEstoqueService;
 import br.com.vortex.application.service.SqsConsumerService;
 import br.com.vortex.application.service.SqsProducerService;
 import io.awspring.cloud.sqs.operations.SqsOperations;
@@ -40,7 +41,9 @@ public class SqsConfig {
     @Bean
     public SqsConsumerService sqsConsumerService(MovimentoEstoqueRepository movimentoEstoqueRepository,
                                                  ProdutoRepository produtoRepository,
-                                                 SqsProducerService sqsProducerService) {
-        return new SqsConsumerService(movimentoEstoqueRepository, produtoRepository, sqsProducerService);
+                                                 SqsProducerService sqsProducerService,
+                                                 MovimentoEstoqueService movimentoEstoqueService) {
+        return new SqsConsumerService(movimentoEstoqueRepository, produtoRepository, sqsProducerService,
+                movimentoEstoqueService);
     }
 }
