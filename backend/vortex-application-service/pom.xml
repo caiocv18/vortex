@@ -5,7 +5,7 @@
 	<parent>
 		<groupId>org.springframework.boot</groupId>
 		<artifactId>spring-boot-starter-parent</artifactId>
-		<version>4.2.0</version>
+		<version>4.2.1</version>
 		<relativePath/> <!-- lookup parent from repository -->
 	</parent>
 	<groupId>br.com.vortex.application</groupId>
@@ -39,7 +39,7 @@
 		<spring-ai.version>2.1.0</spring-ai.version>
 		<!-- Spans JDBC pela Micrometer Observation: a linha 2.x é a do Boot 4 (a 1.x é do Boot 3) -->
 		<datasource-micrometer.version>2.3.1</datasource-micrometer.version>
-		<!-- A 2.34.0-alpha é a que foi compilada contra o SDK 1.68.0 gerenciado pelo Boot 4.2.0. Só muda junto com
+		<!-- A 2.34.0-alpha é a que foi compilada contra o SDK 1.68.0 gerenciado pelo Boot 4.2.1. Só muda junto com
 		     o parent (o Dependabot ignora esta dependência): a do instrumentation que casa com o novo SDK -->
 		<opentelemetry-logback-appender.version>2.34.0-alpha</opentelemetry-logback-appender.version>
 		<!-- Vazio de propósito: o surefire usa @{argLine}, que um agente (ex.: JaCoCo) pode preencher -->
@@ -78,7 +78,7 @@
 				<version>2.2.56</version>
 			</dependency>
 			<!--
-				Compressores que o kafka-clients 4.4.0 (Boot 4.2.0) traz em versões com CVE HIGH (lz4-java 1.11.2,
+				Compressores que o kafka-clients 4.4.0 (Boot 4.2.1) traz em versões com CVE HIGH (lz4-java 1.11.2,
 				snappy-java 1.1.10.7); o Boot não tem propriedade para eles. Estes pins ficam até o Kafka corrigir.
 				Ver docs/security/alert-triage.md.
 			-->
