@@ -35,10 +35,10 @@ export const colorThemes: Record<string, ColorTheme> = {
       secondary: '#742A2A',
       background: '#FFF5F5',
       surface: '#FFFFFF',
-      error: '#E53E3E',
-      info: '#3182CE',
-      success: '#38A169',
-      warning: '#DD6B20'
+      error: '#9B2C2C',
+      info: '#2C5282',
+      success: '#276749',
+      warning: '#9C4221'
     },
     dark: {
       primary: '#FC8181',
@@ -60,10 +60,10 @@ export const colorThemes: Record<string, ColorTheme> = {
       secondary: '#2F855A',
       background: '#F0FFF4',
       surface: '#FFFFFF',
-      error: '#E53E3E',
-      info: '#3182CE',
-      success: '#38A169',
-      warning: '#DD6B20'
+      error: '#9B2C2C',
+      info: '#2C5282',
+      success: '#276749',
+      warning: '#9C4221'
     },
     dark: {
       primary: '#68D391',
@@ -85,10 +85,10 @@ export const colorThemes: Record<string, ColorTheme> = {
       secondary: '#2C5282',
       background: '#EBF8FF',
       surface: '#FFFFFF',
-      error: '#E53E3E',
-      info: '#3182CE',
-      success: '#38A169',
-      warning: '#DD6B20'
+      error: '#9B2C2C',
+      info: '#2C5282',
+      success: '#276749',
+      warning: '#9C4221'
     },
     dark: {
       primary: '#63B3ED',
@@ -110,10 +110,10 @@ export const colorThemes: Record<string, ColorTheme> = {
       secondary: '#C05621',
       background: '#FFFAF0',
       surface: '#FFFFFF',
-      error: '#E53E3E',
-      info: '#3182CE',
-      success: '#38A169',
-      warning: '#DD6B20'
+      error: '#9B2C2C',
+      info: '#2C5282',
+      success: '#276749',
+      warning: '#9C4221'
     },
     dark: {
       primary: '#F6AD55',
@@ -135,10 +135,10 @@ export const colorThemes: Record<string, ColorTheme> = {
       secondary: '#553C9A',
       background: '#FAF5FF',
       surface: '#FFFFFF',
-      error: '#E53E3E',
-      info: '#3182CE',
-      success: '#38A169',
-      warning: '#DD6B20'
+      error: '#9B2C2C',
+      info: '#2C5282',
+      success: '#276749',
+      warning: '#9C4221'
     },
     dark: {
       primary: '#B794F6',
@@ -160,10 +160,10 @@ export const colorThemes: Record<string, ColorTheme> = {
       secondary: '#B83280',
       background: '#FFF5F7',
       surface: '#FFFFFF',
-      error: '#E53E3E',
-      info: '#3182CE',
-      success: '#38A169',
-      warning: '#DD6B20'
+      error: '#9B2C2C',
+      info: '#2C5282',
+      success: '#276749',
+      warning: '#9C4221'
     },
     dark: {
       primary: '#F687B3',
@@ -185,10 +185,10 @@ export const colorThemes: Record<string, ColorTheme> = {
       secondary: '#4299E1',
       background: '#EBF8FF',
       surface: '#FFFFFF',
-      error: '#E53E3E',
-      info: '#63B3ED',
-      success: '#38A169',
-      warning: '#DD6B20'
+      error: '#9B2C2C',
+      info: '#2C5282',
+      success: '#276749',
+      warning: '#9C4221'
     },
     dark: {
       primary: '#90CDF4',
@@ -210,10 +210,10 @@ export const colorThemes: Record<string, ColorTheme> = {
       secondary: '#1A365D',
       background: '#EBF4FF',
       surface: '#FFFFFF',
-      error: '#E53E3E',
-      info: '#3182CE',
-      success: '#38A169',
-      warning: '#DD6B20'
+      error: '#9B2C2C',
+      info: '#2C5282',
+      success: '#276749',
+      warning: '#9C4221'
     },
     dark: {
       primary: '#4299E1',
@@ -235,10 +235,10 @@ export const colorThemes: Record<string, ColorTheme> = {
       secondary: '#B7791F',
       background: '#FFFFF0',
       surface: '#FFFFFF',
-      error: '#E53E3E',
-      info: '#3182CE',
-      success: '#38A169',
-      warning: '#D69E2E'
+      error: '#9B2C2C',
+      info: '#2C5282',
+      success: '#276749',
+      warning: '#744210'
     },
     dark: {
       primary: '#F6E05E',
@@ -260,10 +260,10 @@ export const colorThemes: Record<string, ColorTheme> = {
       secondary: '#2D3748',
       background: '#F7FAFC',
       surface: '#FFFFFF',
-      error: '#E53E3E',
-      info: '#3182CE',
-      success: '#38A169',
-      warning: '#DD6B20'
+      error: '#9B2C2C',
+      info: '#2C5282',
+      success: '#276749',
+      warning: '#9C4221'
     },
     dark: {
       primary: '#A0AEC0',
@@ -285,10 +285,10 @@ export const colorThemes: Record<string, ColorTheme> = {
       secondary: '#2D3748',
       background: '#F7FAFC',
       surface: '#FFFFFF',
-      error: '#E53E3E',
-      info: '#3182CE',
-      success: '#38A169',
-      warning: '#DD6B20'
+      error: '#9B2C2C',
+      info: '#2C5282',
+      success: '#276749',
+      warning: '#9C4221'
     },
     dark: {
       primary: '#E2E8F0',
@@ -310,10 +310,10 @@ export const colorThemes: Record<string, ColorTheme> = {
       secondary: '#E2E8F0',
       background: '#FFFFFF',
       surface: '#F7FAFC',
-      error: '#E53E3E',
-      info: '#3182CE',
-      success: '#38A169',
-      warning: '#DD6B20'
+      error: '#9B2C2C',
+      info: '#2C5282',
+      success: '#276749',
+      warning: '#9C4221'
     },
     dark: {
       primary: '#2D3748',
