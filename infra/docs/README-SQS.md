@@ -43,8 +43,10 @@ SNS and SQS bill per request, inside the free tier, and cost nothing while idle.
 
 ## Asynchronous movements
 
-`SQS_PROCESSAMENTO_ASSINCRONO_ENABLED=true` sends movement commands to `vortex-movimento-estoque-queue` instead of writing them in the request. It is off by default and not part of the cloud setup. Its consumer writes the movement without publishing the movement event, so no alert comes from it.
+`SQS_PROCESSAMENTO_ASSINCRONO_ENABLED=true` sends movement commands to `vortex-movimento-estoque-queue` instead of writing them in the request. It is off by default and not part of the cloud setup. Its consumer writes the movement and publishes the same events as a synchronous one: the movement with the stock before it, the stock alert and the audit event. So the alerting service sees it too.
 
 The consumer throws on every failure, a shortage and a missing product included, so the message comes back. The queue keeps no order: the entry that covers an exit may arrive after it. After the third failed receive the message moves to `vortex-movimento-estoque-dlq`. The reason stays in the log of the application service, next to the `operationId` of the message. When the failure comes from outside the consumer, as with the database down, the line only has the `MessageId` of SQS, which the DLQ keeps. Whoever sent the movement got a 201 and is not told.
 
-SQS delivers at least once, so a message may come back after it worked. The consumer records each `operationId` in `operacao_processada`, in the transaction of the movement, and a repeated message ends without writing anything. A message without an `operationId` goes to the DLQ.
+SQS delivers at least once, so a message may come back after it worked. The consumer records each `operationId` in `operacao_processada`, in the transaction of the movement, and a repeated message ends without writing or publishing anything. A message without an `operationId` goes to the DLQ.
+
+The events leave before the commit, as in the synchronous path. If the commit then fails, an event goes out for a movement that does not exist, and the next delivery publishes another one, with another movement id. The amendment of [ADR 0018](../../docs/adr/0018-events-through-sns-and-sqs-in-the-cloud.md) says why the opposite order would be worse.
