@@ -16,11 +16,14 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
+import java.security.InvalidKeyException;
 import java.security.KeyFactory;
+import java.security.MessageDigest;
 import java.security.PublicKey;
 import java.security.spec.X509EncodedKeySpec;
 import java.util.Base64;
 import java.util.Collection;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -34,9 +37,10 @@ import java.util.Optional;
  * {@code jwt.secret} HMAC desta aplicação não entra aqui; antes entrava, e o resultado era recusar os
  * tokens legítimos e aceitar qualquer HS256 forjado com o segredo padrão.
  *
- * <p>Falha fechada: sem chave configurada (ou com chave ilegível) nenhum token é válido. O que a
- * validação local não enxerga é o estado do servidor (usuário desativado ou papel trocado depois da
- * emissão), por isso ela só vale enquanto o serviço de autorização está fora.
+ * <p>Falha fechada: sem chave configurada (ou com chave ilegível, ou com a que esteve no git, registrada em
+ * {@code docs/security/exposed-keys.md}) nenhum token é válido. O que a validação local não enxerga é o
+ * estado do servidor (usuário desativado ou papel trocado depois da emissão), por isso ela só vale enquanto
+ * o serviço de autorização está fora.
  */
 @Component
 @Slf4j
@@ -48,6 +52,8 @@ public class AuthTokenVerifier {
     private static final long CLOCK_SKEW_SECONDS = 30;
     private static final String PEM_HEADER = "-----BEGIN PUBLIC KEY-----";
     private static final String PEM_FOOTER = "-----END PUBLIC KEY-----";
+    /** SHA-256 do SubjectPublicKeyInfo em DER, que é o que {@link PublicKey#getEncoded()} devolve. */
+    private static final String EXPOSED_KEY_SHA256 = "fc40826a697a7b5cb79afb6531da127d5aea60858932a621c166b0d6ddbed364";
 
     private final PublicKey publicKey;
     private final String issuer;
@@ -146,6 +152,7 @@ public class AuthTokenVerifier {
                 : new FileSystemResource(trimmed);
         try (InputStream in = resource.getInputStream()) {
             PublicKey key = parsePem(new String(in.readAllBytes(), StandardCharsets.US_ASCII));
+            refuseExposedKey(key);
             log.info("Auth public key loaded from {} for local token validation", trimmed);
             return key;
         } catch (IOException | GeneralSecurityException | IllegalArgumentException e) {
@@ -153,6 +160,15 @@ public class AuthTokenVerifier {
             log.error("Could not load the auth public key from {}: {}. Local token validation is disabled",
                     trimmed, e.getMessage());
             return null;
+        }
+    }
+
+    /** A privada desse par é pública: aceitar a chave deixaria qualquer um assinar um token com os papéis que quiser. */
+    private static void refuseExposedKey(PublicKey key) throws GeneralSecurityException {
+        byte[] sha256 = MessageDigest.getInstance("SHA-256").digest(key.getEncoded());
+        if (EXPOSED_KEY_SHA256.equals(HexFormat.of().formatHex(sha256))) {
+            throw new InvalidKeyException("it belongs to the pair exposed in the git history, "
+                    + "see docs/security/exposed-keys.md");
         }
     }
 
