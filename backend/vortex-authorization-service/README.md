@@ -110,7 +110,7 @@ Autentica usuário existente.
 **Response (200):** o mesmo envelope do cadastro (`success`, `message`, `data` e `timestamp`), com `"message": "Login successful"`. O `validate-token` é o único que responde sem o envelope.
 
 #### POST /api/auth/refresh
-Renova access token usando refresh token.
+Renova access token usando refresh token. O serviço confere a assinatura com o par de chaves atual, o emissor, a validade e o tipo `refresh`, e só então procura o token no banco, onde ele não pode estar revogado. Todas essas recusas respondem o mesmo 401, sem dizer o motivo.
 
 **Request Body:**
 ```json
@@ -120,7 +120,7 @@ Renova access token usando refresh token.
 ```
 
 #### POST /api/auth/logout
-Revoga refresh token (logout).
+Revoga refresh token (logout). O access token já emitido continua valendo até expirar.
 
 **Request Body:**
 ```json
@@ -223,7 +223,7 @@ Obrigatório:
 ### JWT Configuration
 - **Algorithm**: RS256 (RSA with SHA-256)
 - **Access Token TTL**: 15 minutos (`JWT_ACCESS_TOKEN_EXPIRATION`)
-- **Refresh Token TTL**: 7 dias (`JWT_REFRESH_TOKEN_EXPIRATION`; a sessão aberta pelo cadastro ignora a variável e dura sempre 7 dias)
+- **Refresh Token TTL**: 7 dias (`JWT_REFRESH_TOKEN_EXPIRATION`)
 - **Keys**: RSA 2048-bit (privateKey.pem / publicKey.pem), ver [Chaves RSA do JWT](#chaves-rsa-do-jwt)
 
 ### Chaves RSA do JWT
@@ -244,9 +244,8 @@ O `genpkey` grava a chave privada em PKCS#8 (`BEGIN PRIVATE KEY`), o formato que
 **Troca do par.** Se a chave privada vazou, a ordem importa:
 
 1. Pare primeiro o serviço de aplicação e o de alertas, e só depois o de autorização. Os dois primeiros guardam uma cópia da chave pública (`AUTH_JWT_PUBLIC_KEY_LOCATION`), lida uma vez na subida. Com a cópia antiga, sempre que a chamada ao `validate-token` falha (autorização fora do ar, lenta ou com erro, ou circuito aberto no de aplicação), eles aceitam qualquer token assinado com a chave vazada, com os papéis que o token disser.
-2. Com os três parados, revogue os refresh tokens no banco: `UPDATE auth.refresh_tokens SET revoked = true WHERE revoked = false`. A troca do par não os derruba, porque o `POST /api/auth/refresh` só procura o token no banco, sem conferir a assinatura. O `./start-vortex.sh --stop` para também o PostgreSQL; para subir só ele, da raiz: `docker compose -f infra/docker/docker-compose.auth.yml up -d auth-db`.
-3. Gere o par novo e reempacote o serviço de autorização. As chaves vão dentro do jar: reiniciar sem `./mvnw package`, ou sem refazer a imagem, volta com o par antigo. O `start-vortex.sh` e o `quarkus:dev` reempacotam sozinhos, e com as chaves fora do classpath basta trocar os arquivos.
-4. Dê a chave pública nova aos outros dois e suba os três. Para conferir que o jar levou o par novo, este comando, de dentro do módulo, não pode mostrar diferença: `unzip -p target/quarkus-app/app/*.jar jwt/publicKey.pem | diff - src/main/resources/jwt/publicKey.pem`. Um token antigo recusado não prova a troca: ele vence em 15 minutos com qualquer par.
+2. Com os três parados, gere o par novo e reempacote o serviço de autorização. As chaves vão dentro do jar: reiniciar sem `./mvnw package`, ou sem refazer a imagem, volta com o par antigo. O `start-vortex.sh` e o `quarkus:dev` reempacotam sozinhos, e com as chaves fora do classpath basta trocar os arquivos. Não é preciso revogar os refresh tokens no banco: o `POST /api/auth/refresh` confere a assinatura, então o par novo recusa todos os que o antigo assinou, e quem estava logado entra de novo com a senha.
+3. Dê a chave pública nova aos outros dois e suba os três. Para conferir que o jar levou o par novo, este comando, de dentro do módulo, não pode mostrar diferença: `unzip -p target/quarkus-app/app/*.jar jwt/publicKey.pem | diff - src/main/resources/jwt/publicKey.pem`. Um access token antigo recusado não prova a troca: ele vence em 15 minutos com qualquer par.
 
 **Checkout antigo.** Até a atualização de novembro de 2026 as chaves ficavam em `src/main/resources/META-INF/resources/`, pasta que o Quarkus serve como arquivo estático: `GET /privateKey.pem` entregava a chave de assinatura. O git não move arquivo ignorado, então num checkout antigo mova os dois `.pem` para `src/main/resources/jwt/` e apague os de `META-INF/resources/`. Sem isso o serviço sobe e o `/q/health` fica verde, porque as chaves só são lidas no primeiro uso, mas todo login e todo cadastro falham com 500. Apague também a pasta `target/` do módulo: o Maven não tira de `target/classes` o que sumiu da origem, e o `GET /privateKey.pem` continuaria respondendo.
 

@@ -204,7 +204,7 @@ public class AuthService {
         RefreshToken refreshToken = new RefreshToken();
         refreshToken.user = user;
         refreshToken.token = refreshTokenValue;
-        refreshToken.expiresAt = OffsetDateTime.now(BusinessTime.ZONE).plusDays(7);
+        refreshToken.expiresAt = OffsetDateTime.now(BusinessTime.ZONE).plus(jwtService.getRefreshTokenExpiration());
         refreshToken.persist();
 
         // Create response
@@ -237,7 +237,11 @@ public class AuthService {
 
     @Transactional
     public LoginResponse refreshToken(RefreshTokenRequest request) {
-        RefreshToken refreshToken = RefreshToken.findValidToken(request.refreshToken);
+        // A linha no banco não prova que o token saiu do par de chaves atual: sem conferir a assinatura
+        // antes, trocar o par não derruba os refresh tokens antigos. Toda falha tem a mesma resposta.
+        RefreshToken refreshToken = isGenuineRefreshToken(request.refreshToken)
+            ? RefreshToken.findValidToken(request.refreshToken)
+            : null;
         if (refreshToken == null) {
             throw unauthorized("Invalid or expired refresh token");
         }
@@ -440,6 +444,16 @@ public class AuthService {
         }
 
         return new ValidateTokenResponse(true, username, email, List.copyOf(roleNames(user)), subject);
+    }
+
+    // O jwtParser confere assinatura, emissor e expiração, como no validateToken
+    private boolean isGenuineRefreshToken(String token) {
+        try {
+            return jwtService.isRefreshToken(jwtParser.parse(token));
+        } catch (ParseException e) {
+            LOGGER.debug("Refresh token validation failed: {}", e.getMessage());
+            return false;
+        }
     }
 
     private static ValidateTokenResponse invalidToken() {

@@ -161,8 +161,9 @@ class AuthServiceCoverageTest {
     void refreshOfInactiveUserIsRefused() {
         User user = TestDataBuilder.createInactiveUser();
         user.persist();
-        TestDataBuilder.createRefreshToken(user, REFRESH_TOKEN).persist();
-        var request = TestDataBuilder.createRefreshTokenRequest(REFRESH_TOKEN);
+        String issuedToken = issueRefreshToken(user);
+        TestDataBuilder.createRefreshToken(user, issuedToken).persist();
+        var request = TestDataBuilder.createRefreshTokenRequest(issuedToken);
 
         NotAuthorizedException exception = assertThrows(NotAuthorizedException.class,
             () -> authService.refreshToken(request));
@@ -177,11 +178,12 @@ class AuthServiceCoverageTest {
     void logoutSurvivesEventFailure() {
         User user = TestDataBuilder.createTestUser();
         user.persist();
-        RefreshToken token = TestDataBuilder.createRefreshToken(user, REFRESH_TOKEN);
+        String issuedToken = issueRefreshToken(user);
+        RefreshToken token = TestDataBuilder.createRefreshToken(user, issuedToken);
         token.persist();
         doThrow(new IllegalStateException("broker down")).when(eventPublisher).publishEvent(any());
 
-        assertDoesNotThrow(() -> authService.logout(REFRESH_TOKEN, TEST_IP, TEST_USER_AGENT));
+        assertDoesNotThrow(() -> authService.logout(issuedToken, TEST_IP, TEST_USER_AGENT));
 
         verify(eventPublisher).publishEvent(any(UserLoggedOutEvent.class));
         entityManager.flush();
@@ -245,5 +247,11 @@ class AuthServiceCoverageTest {
         entityManager.flush();
         entityManager.clear();
         assertEquals("synthetic-new-hash", Credential.findByUserId(user.id).passwordHash);
+    }
+
+    /** A signed refresh token instead of the fixed text that setUp stubs for login and registration. */
+    private String issueRefreshToken(User user) {
+        doCallRealMethod().when(jwtService).generateRefreshToken(user);
+        return jwtService.generateRefreshToken(user);
     }
 }
