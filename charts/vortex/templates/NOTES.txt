@@ -1,0 +1,10 @@
+The light mode of Vortex, release {{ .Release.Name }} in the namespace {{ .Release.Namespace }}.
+
+The front ends call the back ends on localhost, so forward the ports of the light mode, each in a terminal of its own:
+
+  kubectl -n {{ .Release.Namespace }} port-forward svc/vortex-app 8080:8080
+  kubectl -n {{ .Release.Namespace }} port-forward svc/vortex-auth 8081:8081
+  kubectl -n {{ .Release.Namespace }} port-forward svc/vortex-front-app 5173:5173
+  kubectl -n {{ .Release.Namespace }} port-forward svc/vortex-front-auth 3001:3001
+
+Then open http://localhost:5173 and create an account. The stock starts over every time the pod vortex-app restarts.

@@ -1,0 +1,117 @@
+{{- $name := "vortex-auth-db" }}
+{{- $component := dict "root" $ "name" $name }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels: {{- include "vortex.labels" $component | nindent 4 }}
+spec:
+  clusterIP: None
+  selector: {{- include "vortex.selector" $component | nindent 4 }}
+  ports:
+    - name: postgres
+      port: 5432
+      targetPort: postgres
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ $name }}
+  labels: {{- include "vortex.labels" $component | nindent 4 }}
+spec:
+  serviceName: {{ $name }}
+  replicas: 1
+  selector:
+    matchLabels: {{- include "vortex.selector" $component | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- include "vortex.labels" $component | nindent 8 }}
+    spec:
+      {{- include "vortex.podSecurity" 70 | nindent 6 }}
+      containers:
+        - name: postgres
+          image: {{ include "vortex.image" (dict "root" $ "image" .Values.images.authDb) }}
+          {{- include "vortex.containerSecurity" . | nindent 10 }}
+          # The settings of infra/docker/docker-compose.auth.yml
+          args:
+            - postgres
+            - -c
+            - shared_buffers=32MB
+            - -c
+            - max_connections=30
+            - -c
+            - work_mem=2MB
+            - -c
+            - maintenance_work_mem=32MB
+            - -c
+            - io_method=sync
+          env:
+            - name: POSTGRES_DB
+              value: vortex_auth
+            - name: POSTGRES_USER
+              value: vortex_auth
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "vortex.databaseSecret" . }}
+                  key: password
+            - name: POSTGRES_INITDB_ARGS
+              value: --encoding=UTF8 --locale-provider=builtin --builtin-locale=C.UTF-8
+          ports:
+            - name: postgres
+              containerPort: 5432
+          # Over TCP: on a new volume initdb runs a temporary server that listens on the Unix socket only
+          startupProbe:
+            exec:
+              command: &ready [pg_isready, -h, 127.0.0.1, -U, vortex_auth, -d, vortex_auth]
+            periodSeconds: 3
+            timeoutSeconds: 3
+            failureThreshold: 40
+          readinessProbe:
+            exec:
+              command: *ready
+            periodSeconds: 10
+            timeoutSeconds: 3
+          livenessProbe:
+            exec:
+              command: *ready
+            periodSeconds: 20
+            timeoutSeconds: 5
+          resources: {{- toYaml .Values.resources.authDb | nindent 12 }}
+          volumeMounts:
+            # PostgreSQL 18 keeps each major version in a folder of its own under this path
+            - name: data
+              mountPath: /var/lib/postgresql
+            - name: run
+              mountPath: /var/run/postgresql
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: run
+          emptyDir: {}
+        - name: tmp
+          emptyDir: {}
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources:
+          requests:
+            storage: {{ .Values.database.storage }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $name }}
+  labels: {{- include "vortex.labels" $component | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels: {{- include "vortex.selector" $component | nindent 6 }}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: {{- include "vortex.selector" (dict "root" $ "name" "vortex-auth") | nindent 14 }}
+      ports:
+        - port: 5432

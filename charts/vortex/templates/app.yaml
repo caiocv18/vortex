@@ -1,0 +1,79 @@
+{{- $name := "vortex-app" }}
+{{- $component := dict "root" $ "name" $name }}
+apiVersion: v1
+kind: Service
+metadata:
+  # Fixed: the nginx.conf of the main front end forwards /api/ to http://vortex-app:8080
+  name: {{ $name }}
+  labels: {{- include "vortex.labels" $component | nindent 4 }}
+spec:
+  selector: {{- include "vortex.selector" $component | nindent 4 }}
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels: {{- include "vortex.labels" $component | nindent 4 }}
+spec:
+  # Not a value: the stock lives in an H2 database inside this JVM, so a second replica would answer with another stock.
+  # Recreate for the same reason, during an upgrade
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels: {{- include "vortex.selector" $component | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- include "vortex.labels" $component | nindent 8 }}
+    spec:
+      {{- include "vortex.podSecurity" 185 | nindent 6 }}
+      containers:
+        - name: app
+          image: {{ include "vortex.image" (dict "root" $ "image" .Values.images.app) }}
+          {{- include "vortex.containerSecurity" . | nindent 10 }}
+          env:
+            - name: SPRING_PROFILES_ACTIVE
+              value: dev,leve
+            - name: AUTH_SERVICE_URL
+              value: http://vortex-auth:8081
+            # Checks the tokens here while the authorization service is away
+            - name: AUTH_JWT_PUBLIC_KEY_LOCATION
+              value: /etc/vortex/jwt/publicKey.pem
+          ports:
+            - name: http
+              containerPort: 8080
+          startupProbe:
+            httpGet: { path: /health, port: http }
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 48
+          readinessProbe:
+            httpGet: { path: /health, port: http }
+            periodSeconds: 10
+            timeoutSeconds: 3
+          livenessProbe:
+            httpGet: { path: /health, port: http }
+            periodSeconds: 20
+            timeoutSeconds: 5
+          resources: {{- toYaml .Values.resources.app | nindent 12 }}
+          volumeMounts:
+            - name: jwt
+              mountPath: /etc/vortex/jwt
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: jwt
+          secret:
+            secretName: {{ include "vortex.jwtSecret" . }}
+            defaultMode: 0440
+            # Only the public key: this service never signs
+            items:
+              - key: publicKey.pem
+                path: publicKey.pem
+        - name: tmp
+          emptyDir: {}

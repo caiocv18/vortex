@@ -1,0 +1,92 @@
+{{- $name := "vortex-auth" }}
+{{- $component := dict "root" $ "name" $name }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels: {{- include "vortex.labels" $component | nindent 4 }}
+spec:
+  selector: {{- include "vortex.selector" $component | nindent 4 }}
+  ports:
+    - name: http
+      port: 8081
+      targetPort: http
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels: {{- include "vortex.labels" $component | nindent 4 }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {{- include "vortex.selector" $component | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- include "vortex.labels" $component | nindent 8 }}
+    spec:
+      {{- include "vortex.podSecurity" 185 | nindent 6 }}
+      containers:
+        - name: auth
+          image: {{ include "vortex.image" (dict "root" $ "image" .Values.images.auth) }}
+          {{- include "vortex.containerSecurity" . | nindent 10 }}
+          env:
+            - name: QUARKUS_PROFILE
+              value: leve
+            - name: POSTGRES_DB_URL
+              value: jdbc:postgresql://vortex-auth-db:5432/vortex_auth
+            - name: POSTGRES_DB_USERNAME
+              value: vortex_auth
+            - name: POSTGRES_DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "vortex.databaseSecret" . }}
+                  key: password
+            # Flyway connects first, and on a new volume PostgreSQL is still running initdb then
+            - name: QUARKUS_FLYWAY_CONNECT_RETRIES
+              value: "30"
+            - name: QUARKUS_FLYWAY_CONNECT_RETRIES_INTERVAL
+              value: 3s
+            # The published image carries no key pair
+            - name: SMALLRYE_JWT_SIGN_KEY_LOCATION
+              value: file:/etc/vortex/jwt/privateKey.pem
+            - name: MP_JWT_VERIFY_PUBLICKEY_LOCATION
+              value: file:/etc/vortex/jwt/publicKey.pem
+          ports:
+            - name: http
+              containerPort: 8081
+          startupProbe:
+            httpGet: { path: /q/health, port: http }
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 48
+          readinessProbe:
+            httpGet: { path: /q/health/ready, port: http }
+            periodSeconds: 10
+            timeoutSeconds: 3
+          # Without the database check of /q/health: restarting this pod does not bring PostgreSQL back
+          livenessProbe:
+            httpGet: { path: /q/health/live, port: http }
+            periodSeconds: 20
+            timeoutSeconds: 5
+          resources: {{- toYaml .Values.resources.auth | nindent 12 }}
+          volumeMounts:
+            - name: jwt
+              mountPath: /etc/vortex/jwt
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: jwt
+          secret:
+            secretName: {{ include "vortex.jwtSecret" . }}
+            defaultMode: 0440
+            # By name: a Secret without one of the two leaves the pod waiting with the reason in its events. Mounted whole,
+            # the pod would become ready and every sign-up and login would answer 500
+            items:
+              - key: privateKey.pem
+                path: privateKey.pem
+              - key: publicKey.pem
+                path: publicKey.pem
+        - name: tmp
+          emptyDir: {}
