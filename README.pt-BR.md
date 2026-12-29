@@ -164,17 +164,13 @@ Ele roda no DirectRunner localmente e como job em lote do Dataflow no Google Clo
 
 ## Decisões
 
-Os [registros de decisão de arquitetura](docs/adr/README.md) (em inglês) explicam as escolhas que moldam o código:
+Os [registros de decisão de arquitetura](docs/adr/README.md) (em inglês) explicam as escolhas que moldam o código, cada uma com as alternativas que perderam e o que ela custa. O índice tem todos. Cinco para começar:
 
-1. [Um workflow de CI por serviço, filtrado por caminho](docs/adr/0001-ci-per-service-with-paths-filter.md)
-2. [Uma matriz de papéis explícita, sem hierarquia de papéis](docs/adr/0002-explicit-role-matrix-without-hierarchy.md)
-3. [PostgreSQL com Flyway para a demo na nuvem](docs/adr/0003-postgres-with-flyway-for-the-cloud.md)
-4. [Imagens multiarquitetura no GHCR, construídas sem emulação e analisadas pelo Trivy](docs/adr/0004-multi-arch-images-on-ghcr.md)
-5. [Ruleset do master sem bypass, Dependabot com cooldown e releases imutáveis](docs/adr/0005-master-ruleset-dependabot-and-immutable-releases.md)
-6. [Instância de demo sob demanda, acessada só pelo Session Manager](docs/adr/0006-on-demand-demo-instance-behind-session-manager.md)
-7. [Aplicações de página única estáticas no S3 e no CloudFront](docs/adr/0007-static-spas-on-cloudfront.md)
-8. [Um pipeline Beam até o BigQuery, em dois projetos do Google Cloud, com pseudonimização](docs/adr/0008-data-pipeline-on-google-cloud-with-pseudonymization.md)
-9. [OpenTelemetry nativo nos dois backends, sem agente, exportado só quando pedido](docs/adr/0009-native-opentelemetry-without-an-agent.md)
+- [Um serviço de autorização separado, em Quarkus, com tokens RS256](docs/adr/0024-separate-authorization-service-in-quarkus-with-rs256-tokens.md)
+- [O broker de mensagens é escolhido pelo perfil](docs/adr/0025-message-broker-chosen-by-profile.md)
+- [Alertas de estoque num serviço Kotlin separado](docs/adr/0013-stock-alerts-in-a-kotlin-service.md)
+- [Um pipeline Beam até o BigQuery, em dois projetos do Google Cloud, com pseudonimização](docs/adr/0008-data-pipeline-on-google-cloud-with-pseudonymization.md)
+- [Um servidor MCP só de leitura dentro do serviço de aplicação](docs/adr/0015-read-only-mcp-server-in-the-application-service.md), que depois ganhou [uma ferramenta que grava](docs/adr/0016-idempotent-replenishment-and-an-api-key-for-the-mcp-server.md)
 
 ## Estrutura do repositório
 

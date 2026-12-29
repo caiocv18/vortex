@@ -166,17 +166,13 @@ It runs on the DirectRunner locally and as a Dataflow batch job on Google Cloud,
 
 ## Decisions
 
-The [architecture decision records](docs/adr/README.md) explain the choices that shape the code:
+The [architecture decision records](docs/adr/README.md) explain the choices that shape the code, each with the alternatives that lost and what it costs. The index has all of them. Five to start with:
 
-1. [One CI workflow per service, gated by a paths filter](docs/adr/0001-ci-per-service-with-paths-filter.md)
-2. [An explicit role matrix, without a role hierarchy](docs/adr/0002-explicit-role-matrix-without-hierarchy.md)
-3. [PostgreSQL with Flyway for the cloud demo](docs/adr/0003-postgres-with-flyway-for-the-cloud.md)
-4. [Multi-arch images on GHCR, built without emulation and scanned by Trivy](docs/adr/0004-multi-arch-images-on-ghcr.md)
-5. [A master ruleset without bypass, Dependabot with a cooldown and immutable releases](docs/adr/0005-master-ruleset-dependabot-and-immutable-releases.md)
-6. [An on-demand demo instance, reached only through Session Manager](docs/adr/0006-on-demand-demo-instance-behind-session-manager.md)
-7. [Static single-page apps on S3 and CloudFront](docs/adr/0007-static-spas-on-cloudfront.md)
-8. [A Beam pipeline into BigQuery, across two Google Cloud projects, with pseudonymization](docs/adr/0008-data-pipeline-on-google-cloud-with-pseudonymization.md)
-9. [Native OpenTelemetry in both backends, without an agent, exported only on demand](docs/adr/0009-native-opentelemetry-without-an-agent.md)
+- [A separate authorization service, in Quarkus, with RS256 tokens](docs/adr/0024-separate-authorization-service-in-quarkus-with-rs256-tokens.md)
+- [The message broker is chosen by profile](docs/adr/0025-message-broker-chosen-by-profile.md)
+- [Stock alerts in a separate Kotlin service](docs/adr/0013-stock-alerts-in-a-kotlin-service.md)
+- [A Beam pipeline into BigQuery, across two Google Cloud projects, with pseudonymization](docs/adr/0008-data-pipeline-on-google-cloud-with-pseudonymization.md)
+- [A read-only MCP server inside the application service](docs/adr/0015-read-only-mcp-server-in-the-application-service.md), which later got [one tool that writes](docs/adr/0016-idempotent-replenishment-and-an-api-key-for-the-mcp-server.md)
 
 ## Repository layout
 
