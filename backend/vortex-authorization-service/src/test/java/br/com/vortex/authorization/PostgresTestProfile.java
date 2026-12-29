@@ -37,7 +37,7 @@ public class PostgresTestProfile implements QuarkusTestProfile {
 
         @Override
         public Map<String, String> start() {
-            postgres = new PostgreSQLContainer("postgres:18.6-alpine").withDatabaseName("vortex_auth");
+            postgres = new PostgreSQLContainer("postgres:18.7-alpine").withDatabaseName("vortex_auth");
             postgres.start();
             return Map.of(
                 "quarkus.datasource.jdbc.url", postgres.getJdbcUrl(),

@@ -24,7 +24,7 @@ images:
   # The same image as infra/docker/docker-compose.auth.yml; bump the two together
   authDb:
     repository: postgres
-    tag: 18.6-alpine
+    tag: 18.7-alpine
 
 # Volume claimed for the authorization service's PostgreSQL. Uninstalling the chart leaves the claim behind
 database:
