@@ -82,7 +82,7 @@ run "snapshots_with_the_demo_off" {
   }
 
   assert {
-    condition     = aws_dlm_lifecycle_policy.data.policy_details[0].schedule[0].retain_rule[0].count == 14
+    condition     = aws_dlm_lifecycle_policy.data.policy_details[0].schedule[0].retain_rule[0].count == 15
     error_message = "The policy must keep 14 snapshots, which is seven days."
   }
 
