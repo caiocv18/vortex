@@ -40,6 +40,9 @@ x-airflow-common: &airflow-common
     - ../soda:/opt/airflow/data/soda:ro
     # vortex_common, the code of the DAG retail_carga
     - ../common/src:/opt/airflow/data/common/src:ro
+    # vortex_pipeline and the synthetic events of its tests, the code and the input of the DAG vortex_events
+    - ../pipeline/src:/opt/airflow/data/pipeline/src:ro
+    - ../pipeline/tests/fixtures:/opt/airflow/data/pipeline/tests/fixtures:ro
   user: "${AIRFLOW_UID:-50000}:0"
   extra_hosts:
     - host.docker.internal:host-gateway

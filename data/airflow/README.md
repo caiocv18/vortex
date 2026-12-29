@@ -44,7 +44,7 @@ Loads Online Retail II (UCI dataset 502, CC BY 4.0) into the DuckDB warehouse wi
 | `soda_scan` | Soda Core contract `data/soda/checks.yml` on `ouro.vendas_semanais`, read-only, from `/opt/soda-venv`; a failed check fails the task | `duckdb_writer` |
 | `dbt_docs` | `dbt docs generate --static`, copied to `data/artifacts/dbt-docs/index.html` (opens from the file, lineage bronze to ouro included), then emits the Asset `retail_ouro` | `duckdb_writer` |
 
-DuckDB takes one writer per file and refuses a reader while a writer holds it, so every task that opens the warehouse runs in `duckdb_writer`, whose single slot airflow-init creates. The containers see only `data/raw`, `data/warehouse`, `data/artifacts`, `data/dbt`, `data/soda` (read-only) and `data/common/src` (read-only), as bind mounts: `data/.env` holds the pipeline's HMAC key. Create the three git-ignored folders before the first `up`, or Docker creates them as root:
+DuckDB takes one writer per file and refuses a reader while a writer holds it, so every task that opens the warehouse runs in `duckdb_writer`, whose single slot airflow-init creates. The containers see only `data/raw`, `data/warehouse`, `data/artifacts`, `data/dbt`, `data/soda` (read-only), `data/common/src` (read-only), `data/pipeline/src` (read-only) and `data/pipeline/tests/fixtures` (read-only), as bind mounts: `data/.env` holds the pipeline's HMAC key. Create the three git-ignored folders before the first `up`, or Docker creates them as root:
 
 ```bash
 mkdir -p ../raw ../warehouse ../artifacts
@@ -79,13 +79,44 @@ No task retries on its own (five failed logins in 15 minutes block the user): tr
 
 Measured on 2026-12-15: 200 products and 3463 movements (1572 sales, 319 returns and 1572 replenishments), 3463 events and 172 s for a new load, 8 s for a second run with no POST. A load killed between a 201 and its ledger write resumed without a duplicate.
 
+## vortex_events
+
+Runs the Beam pipeline of [data/pipeline](../README.md) on the DirectRunner over its own test fixtures, with local output only: no Google Cloud project, no credential and no Vortex. The code and the fixtures are mounted read-only, and `apache-beam[gcp]==2.78.0`, the version that `data/pipeline` pins, is already in the image.
+
+| Task | What it does | Pool |
+|---|---|---|
+| `rodar_pipeline` | `python -m vortex_pipeline --runner=DirectRunner` in Airflow's own Python: one NDJSON file per table and `quarantine/rejected.ndjson`, in `data/artifacts/vortex-events/<run>/` | `default_pool` |
+| `conferir_saida` | Fails when one of the four tables is missing, empty or short of a row, or when the quarantine does not hold the seven lines of the fixtures that must be rejected, each with its reason | `default_pool` |
+
+```bash
+curl -s -X POST localhost:8090/api/v2/dags/vortex_events/dagRuns -H 'Content-Type: application/json' -d '{"logical_date":null}'
+wc -l ../artifacts/vortex-events/*/*.ndjson
+```
+
+- **Folder name:** the run id with `:` and `+` replaced by `-`. A run triggered with `"logical_date":null`, as above, has no logical date to name it after.
+- **HMAC key:** a new one in every run, created in the shell of the task and never written or printed. The fixtures are synthetic, so nobody has to link those pseudonyms back, and `data/.env` stays out of the containers. The pseudonyms of two runs do not match.
+- **Prism:** Beam hands the DirectRunner's work to this Go runner, which the first run in a new container downloads from the Apache Beam GitHub releases into `~/.apache_beam` (a 26 MB zip, 67 MB unpacked). When the download fails, Beam falls back to its Python runner and the run still ends green.
+- **Environment:** the download is not pinned by hash, so of the environment of the scheduler the command gets only `PATH` and `HOME`, never the JWT secret, the password of the metadata database or the login of `retail_carga`. That is no sandbox: Prism still runs in the container of the scheduler, as the same user.
+
+Measured on 2026-12-29, thirteen runs in three new containers: 13 to 80 s each, the slower ones on a busy machine. Downloading and unpacking Prism took 3.5 s, so its cache has no volume of its own. The scheduler container had about 270 MiB idle and peaked at about 550 MiB in the first run and at 838 MiB at most, below its limit of 1536 MB; in a series of eight runs the peak levelled off at about 800 MiB from the fourth on. A run at the same time as `retail_ingest` (939 MiB on its own) was not measured: trigger one after the other.
+
+**What the load into BigQuery still needs.** It is not here because it would hand a credential and the real HMAC key to the scheduler, where the tasks of every DAG run, to load synthetic rows that `data/scripts/sandbox.sh load` already loads from the host. A task for it needs:
+
+- the `gcp/data` stack applied, and its project id and `pipeline-launcher` e-mail in the environment of the scheduler;
+- the operator's Application Default Credentials mounted read-only, to impersonate `pipeline-launcher` (the organization forbids service account keys);
+- the real HMAC key: with a throwaway one, the new rows would not join the ones already in the tables;
+- a real sample as the input: the partitions expire by event date (30 days raw, 60 curated), and the fixtures are from November 2026;
+- a parameter that is off by default and no retry, because every load appends.
+
 ## Tests
 
-The tests (`tests/`) check the integrity of the DAGs (every DAG imports with no error, declares its owner and its `retries` and only uses known pools, the shape of `retail_ingest` and `retail_carga`, the download's checksum and extraction) and run `hello` from start to finish with `dag.test()`. They use a throwaway SQLite, never the metadata database of the stack. Inside the image:
+The tests (`tests/`) check the integrity of the DAGs (every DAG imports with no error, declares its owner and its `retries` and only uses known pools, the shape of `retail_ingest`, `retail_carga` and `vortex_events`, the download's checksum and extraction) and run `hello` and `vortex_events` from start to finish with `dag.test()`; a second run of the pipeline, over fixtures with a line less, has to fail the check. They use a throwaway SQLite and a throwaway output folder, never the metadata database or the artifacts of the stack. Inside the image:
 
 ```bash
 docker compose run --rm --no-deps --entrypoint "" airflow-scheduler python -m pytest /opt/airflow/tests -q -p no:cacheprovider
 ```
+
+That command skips the entrypoint of the image, so the home folder is `/`, where Beam cannot store Prism: there `vortex_events` runs on Beam's Python runner. In CI and in the stack it runs on Prism.
 
 In CI, the `data-airflow` job of `data.yml` runs the same suite on the hash-locked packages, after Ruff with the rules of `ruff.toml` (the `AIR` ones refuse what Airflow 3 removed or deprecated). It does not build the image: a change to the `Dockerfile` or to `docker-compose.yaml` still needs `docker compose build` and the command above.
 

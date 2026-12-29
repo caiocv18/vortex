@@ -34,8 +34,7 @@ jobs:
         with:
           # data/schemas is read by the tests, and by the gcp/data Terraform stack as the table schemas. bigquery.tf
           # is the one file outside data/ that a test reads: the SQL of the views (test_profit_sql.py).
-          # airflow is what the DAGs run or mount, besides themselves, and data/pipeline/src, which no DAG runs yet:
-          # it is there for the next one
+          # airflow is what the DAGs run or mount, besides themselves
           filters: |
             data:
               - 'data/**'
@@ -45,6 +44,7 @@ jobs:
               - 'data/airflow/**'
               - 'data/common/**'
               - 'data/pipeline/src/**'
+              - 'data/pipeline/tests/fixtures/**'
               - 'data/dbt/**'
               - 'data/soda/**'
               - '.github/workflows/data.yml'
@@ -204,5 +204,5 @@ jobs:
           uv pip install --python /opt/dbt-venv --require-hashes --only-binary :all: -r ../dbt/requirements.txt
           echo "$RUNNER_TEMP/airflow-venv/bin" >> "$GITHUB_PATH"
       - name: Tests
-        # Integrity of every DAG, and a real run of hello on a throwaway SQLite (tests/conftest.py)
+        # Integrity of every DAG, and real runs of hello and vortex_events on a throwaway SQLite (tests/conftest.py)
         run: python -m pytest tests
