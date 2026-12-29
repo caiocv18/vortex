@@ -38,7 +38,7 @@ flowchart LR
 | `spark/` | The Spark batch: `src/vortex_spark/aggregate.py` (movements per day, product and type, Spark SQL expressions only), `job.py` (BigQuery in and out through the connector) and `main.py`, the batch's main file; its own uv project on Python 3.13 |
 | `common/` | `vortex_common`, the Vortex API client and the idempotent Online Retail II load that the DAG `retail_carga` runs inside the Airflow image; its own uv project |
 | `schemas/` | The five table schemas (four of the pipeline, one of the Spark batch), read by the tests and by Terraform |
-| `airflow/` | Local Airflow 3.4 (LocalExecutor) and its DAGs, among them `retail_ingest`, which loads Online Retail II into the DuckDB warehouse, and `retail_carga`, which sends a slice of it through the Vortex API; DAG integrity tests in `airflow/tests/`; `requirements.txt` holds the hash-locked packages of the Airflow image |
+| `airflow/` | Local Airflow 3.4 (LocalExecutor) and its DAGs, among them `retail_ingest`, which loads Online Retail II into the DuckDB warehouse, `retail_carga`, which sends a slice of it through the Vortex API, and `vortex_events`, which runs this pipeline on the DirectRunner over `pipeline/tests/fixtures/`; DAG integrity tests in `airflow/tests/`; `requirements.txt` holds the hash-locked packages of the Airflow image |
 | `dbt/vortex_dw/` | The dbt-duckdb project of that warehouse (bronze, prata and ouro of Online Retail II, CC BY 4.0), run by `retail_ingest`; `dbt/requirements.txt` is the hash-locked venv of the Airflow image |
 | `soda/` | The Soda Core 4 contract (`checks.yml`) on the gold table, run by `retail_ingest` after `dbt build`; `requirements.txt` is its hash-locked venv |
 | `scripts/` | Key generation, the lock of the Airflow image (`lock-airflow.sh`), the user of `retail_carga`, the API sample and the Kafka capture, the local run, the sandbox load and proof and the Dataflow job and the Dataproc batch |
@@ -67,7 +67,7 @@ uv run ruff check . && uv run ruff format --check .
 uv run pytest
 ```
 
-The tests need no key and no cloud account, and the floor is 100% of lines and branches. On the first run, the DirectRunner of Beam 2.78 downloads Prism, the Go runner it hands the pipeline to, from the Apache Beam GitHub releases into `~/.apache_beam/cache/prism` (about 25 MB, 87 MB unpacked).
+The tests need no key and no cloud account, and the floor is 100% of lines and branches. On the first run, the DirectRunner of Beam 2.78 downloads Prism, the Go runner it hands the pipeline to, from the Apache Beam GitHub releases into `~/.apache_beam/cache/prism` (a 26 MB zip, 67 MB unpacked).
 
 To run the pipeline on the fixtures, create a key once and run it:
 
@@ -77,6 +77,8 @@ data/scripts/run-local.sh            # writes data/out/<run id>/*.ndjson and qua
 ```
 
 `run-local.sh MOVEMENTS_GLOB USER_EVENTS_GLOB` reads other files; with `--rebase-to-today` first (files, not globs), it shifts every date-time of both by one delta so the newest event lands now, keeping the intervals between events. The inventory API's date-times carry no offset, so they are read in `SOURCE_TIMEZONE` (default `America/Sao_Paulo`). `data/out/` and `data/.env` are git-ignored: the raw files and the quarantine hold personal data.
+
+The local Airflow runs the same pipeline over the fixtures with no key to create: DAG `vortex_events` ([airflow/README.md](airflow/README.md#vortex_events)), which writes to `data/artifacts/vortex-events/<run>/` and checks the result.
 
 ## Loading into BigQuery
 

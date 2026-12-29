@@ -44,7 +44,7 @@ Carrega o Online Retail II (UCI, dataset 502, CC BY 4.0) no warehouse DuckDB com
 | `soda_scan` | Contrato do Soda Core `data/soda/checks.yml` na `ouro.vendas_semanais`, só leitura, pelo `/opt/soda-venv`; uma checagem reprovada derruba a task | `duckdb_writer` |
 | `dbt_docs` | `dbt docs generate --static`, copiado para `data/artifacts/dbt-docs/index.html` (abre direto do arquivo, com a linhagem de bronze a ouro), depois emite o Asset `retail_ouro` | `duckdb_writer` |
 
-O DuckDB aceita um escritor por arquivo e recusa leitor enquanto um escritor segura o arquivo, então toda task que abre o warehouse roda no `duckdb_writer`, cujo slot único o airflow-init cria. Os containers só enxergam `data/raw`, `data/warehouse`, `data/artifacts`, `data/dbt`, `data/soda` (só leitura) e `data/common/src` (só leitura), por bind mounts: o `data/.env` guarda a chave HMAC do pipeline. Crie as três pastas ignoradas pelo git antes do primeiro `up`, senão o Docker as cria como root:
+O DuckDB aceita um escritor por arquivo e recusa leitor enquanto um escritor segura o arquivo, então toda task que abre o warehouse roda no `duckdb_writer`, cujo slot único o airflow-init cria. Os containers só enxergam `data/raw`, `data/warehouse`, `data/artifacts`, `data/dbt`, `data/soda` (só leitura), `data/common/src` (só leitura), `data/pipeline/src` (só leitura) e `data/pipeline/tests/fixtures` (só leitura), por bind mounts: o `data/.env` guarda a chave HMAC do pipeline. Crie as três pastas ignoradas pelo git antes do primeiro `up`, senão o Docker as cria como root:
 
 ```bash
 mkdir -p ../raw ../warehouse ../artifacts
@@ -79,13 +79,44 @@ Nenhuma task repete sozinha (cinco logins errados em 15 minutos bloqueiam o usu�
 
 Medido em 15/12/2026: 200 produtos e 3463 movimentos (1572 vendas, 319 devoluções e 1572 reposições), 3463 eventos e 172 s numa carga nova, 8 s numa segunda execução, sem nenhum POST. Uma carga morta entre o 201 e a gravação no registro foi retomada sem duplicar nada.
 
+## vortex_events
+
+Roda o pipeline Beam do [data/pipeline](../README.md) no DirectRunner sobre as fixtures dos testes dele, só com saída local: sem projeto do Google Cloud, sem credencial e sem o Vortex no ar. O código e as fixtures são montados só para leitura, e o `apache-beam[gcp]==2.78.0`, a versão que o `data/pipeline` fixa, já está na imagem.
+
+| Task | O que faz | Pool |
+|---|---|---|
+| `rodar_pipeline` | `python -m vortex_pipeline --runner=DirectRunner` no Python do próprio Airflow: um NDJSON por tabela e o `quarantine/rejected.ndjson`, em `data/artifacts/vortex-events/<run>/` | `default_pool` |
+| `conferir_saida` | Falha quando uma das quatro tabelas falta, vem vazia ou com uma linha a menos, ou quando a quarentena não tem as sete linhas das fixtures que devem ser recusadas, cada uma com o seu motivo | `default_pool` |
+
+```bash
+curl -s -X POST localhost:8090/api/v2/dags/vortex_events/dagRuns -H 'Content-Type: application/json' -d '{"logical_date":null}'
+wc -l ../artifacts/vortex-events/*/*.ndjson
+```
+
+- **Nome da pasta:** o run id com `:` e `+` trocados por `-`. Um run disparado com `"logical_date":null`, como acima, não tem data lógica que sirva de nome.
+- **Chave HMAC:** uma nova a cada run, criada no shell da task e nunca gravada nem impressa. As fixtures são sintéticas, então ninguém precisa religar esses pseudônimos a uma pessoa, e o `data/.env` continua fora dos containers. Os pseudônimos de dois runs não batem.
+- **Prism:** o Beam entrega o trabalho do DirectRunner a este runner em Go, que o primeiro run de um container novo baixa dos releases do Apache Beam no GitHub para `~/.apache_beam` (zip de 26 MB, 67 MB descompactado). Quando o download falha, o Beam cai para o runner em Python e o run termina verde do mesmo jeito.
+- **Ambiente:** o download não é fixado por hash, então, do ambiente do scheduler, o comando recebe só o `PATH` e o `HOME`, nunca o segredo JWT, a senha do banco de metadados nem o login do `retail_carga`. Isso não é uma sandbox: o Prism continua rodando no container do scheduler, com o mesmo usuário.
+
+Medido em 29/12/2026, treze runs em três containers novos: de 13 a 80 s cada um, os mais lentos numa máquina ocupada. Baixar e descompactar o Prism levou 3,5 s, por isso o cache dele não tem um volume próprio. O container do scheduler tinha uns 270 MiB parado e chegou a uns 550 MiB de pico no primeiro run e a 838 MiB no máximo, abaixo do limite de 1536 MB; numa série de oito runs, o pico se estabilizou em uns 800 MiB a partir do quarto. Um run ao mesmo tempo que o `retail_ingest` (939 MiB sozinho) não foi medido: dispare um depois do outro.
+
+**O que falta para a carga no BigQuery.** Ela não está aqui porque entregaria uma credencial e a chave HMAC real ao scheduler, onde rodam as tasks de todos os DAGs, para carregar linhas sintéticas que o `data/scripts/sandbox.sh load` já carrega a partir do host. Uma task para isso precisa de:
+
+- a stack `gcp/data` aplicada, com o id do projeto e o e-mail do `pipeline-launcher` no ambiente do scheduler;
+- as Application Default Credentials do operador montadas só para leitura, para personificar o `pipeline-launcher` (a organização proíbe chave de service account);
+- a chave HMAC real: com uma descartável, as linhas novas não se ligam às que já estão nas tabelas;
+- uma amostra real como entrada: as partições expiram pela data do evento (30 dias na camada raw, 60 na curated), e as fixtures são de novembro de 2026;
+- um parâmetro desligado por padrão e nenhum retry, porque toda carga acrescenta linhas.
+
 ## Testes
 
-Os testes (`tests/`) conferem a integridade dos DAGs (todo DAG importa sem erro, declara dono e `retries` e só usa pools conhecidos, o formato do `retail_ingest` e do `retail_carga`, o checksum e a extração do download) e rodam o `hello` do começo ao fim com `dag.test()`. Usam um SQLite descartável, nunca o banco de metadados da stack. Dentro da imagem:
+Os testes (`tests/`) conferem a integridade dos DAGs (todo DAG importa sem erro, declara dono e `retries` e só usa pools conhecidos, o formato do `retail_ingest`, do `retail_carga` e do `vortex_events`, o checksum e a extração do download) e rodam o `hello` e o `vortex_events` do começo ao fim com `dag.test()`; uma segunda rodada do pipeline, sobre fixtures com uma linha a menos, tem de reprovar na conferência. Usam um SQLite e uma pasta de saída descartáveis, nunca o banco de metadados nem os artefatos da stack. Dentro da imagem:
 
 ```bash
 docker compose run --rm --no-deps --entrypoint "" airflow-scheduler python -m pytest /opt/airflow/tests -q -p no:cacheprovider
 ```
+
+Esse comando pula o entrypoint da imagem, então a pasta do usuário é `/`, onde o Beam não consegue guardar o Prism: ali o `vortex_events` roda no runner em Python do Beam. No CI e na stack, ele roda no Prism.
 
 No CI, o job `data-airflow` do `data.yml` roda a mesma suíte sobre os pacotes travados por hash, depois do Ruff com as regras do `ruff.toml` (as `AIR` recusam o que o Airflow 3 removeu ou depreciou). Ele não constrói a imagem: mudança no `Dockerfile` ou no `docker-compose.yaml` ainda pede `docker compose build` e o comando acima.
 
