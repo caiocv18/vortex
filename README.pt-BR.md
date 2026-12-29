@@ -87,7 +87,7 @@ O serviço de autorização assina os tokens com um par de chaves RSA que fica f
 - O perfil `cloud` nem registra Swagger, console do H2 e endpoints de teste, nega qualquer caminho fora de `/api/**` e `/health`, e não sobe com o segredo JWT padrão.
 - O `master` só aceita mudança por pull request que passe nos cinco builds e no SonarCloud, com commits assinados e sem bypass, nem para o dono ([ADR 0005](docs/adr/0005-master-ruleset-dependabot-and-immutable-releases.md)).
 - Todo pull request passa por uma conferência do que ele traz: o `dependency-review` reprova dependência nova de runtime com aviso de severidade alta ou crítica (no Maven, só quando o próprio pom escreve a versão), e o `gitleaks` reprova segredo que as regras dele reconheçam numa linha adicionada por qualquer commit do histórico, mesmo apagada depois (o [ADR 0020](docs/adr/0020-secret-and-dependency-review-in-pull-requests.md) lista o que cada um deixa passar).
-- O CodeQL analisa os workflows, o Java e o TypeScript. O Dependabot abre correções de segurança assim que surge um alerta, além das atualizações mensais agrupadas, que esperam sete dias depois de cada versão nova. Os alertas dele cobrem os lockfiles do npm e as dependências Maven declaradas nos poms; os jars que o parent do Spring Boot e o BOM do Quarkus trazem são apontados pelo Trivy e mudam com a atualização do parent ou do BOM, ou ficam fixados no pom quando a correção não pode esperar.
+- O CodeQL analisa os workflows, o Java e o TypeScript. O Dependabot abre correções de segurança assim que surge um alerta, além das atualizações mensais agrupadas, que esperam sete dias depois de cada versão nova. Os alertas dele cobrem os lockfiles do npm e a árvore Maven inteira dos três back-ends, que um workflow resolve e envia ao GitHub depois de cada merge; os jars que o parent do Spring Boot e o BOM do Quarkus trazem continuam mudando com a atualização do parent ou do BOM, ou ficam fixados no pom quando a correção não pode esperar.
 - Todo alerta tem uma decisão escrita em [docs/security/alert-triage.md](docs/security/alert-triage.md) (em inglês): corrigido, dispensado com motivo (inclusive o risco aceito de guardar tokens no armazenamento do navegador) ou, enquanto a correção espera uma imagem base nova, aberto com data de revisão.
 - Os releases são imutáveis, e as tags deles são assinadas.
 
@@ -139,6 +139,8 @@ Os pushes no `master` publicam os três backends no GitHub Container Registry, p
 | `ghcr.io/caiocv18/vortex-alerting-service` | Alertas de estoque em Kotlin | 8082 |
 
 A `edge` acompanha o `master` e é reconstruída toda semana, para trazer as correções da JRE e do Alpine; `sha-<commit>` marca cada push que ganha execução própria, e cada release acrescenta `X.Y.Z`, `X.Y` e `latest`. Todas as imagens rodam com um usuário sem privilégios. Depois de cada publicação, a imagem arm64 do serviço de aplicação precisa responder no `/health` num runner arm64, e o Trivy reporta na aba Security do repositório os achados CRITICAL e HIGH que já têm correção, na variante arm64 de cada imagem.
+
+O workflow assina cada imagem que publica, com o `cosign` e sem chave, e atesta a proveniência dela e um SBOM CycloneDX da variante arm64 ([ADR 0019](docs/adr/0019-signed-images-with-sbom-and-provenance.md), em inglês). O [SECURITY.md](SECURITY.md) (em inglês) traz os comandos que conferem as três imagens e explica como relatar uma vulnerabilidade de forma privada. As imagens publicadas antes disso, inclusive as releases `0.1.0` e `0.1.1`, não têm assinatura.
 
 O serviço de aplicação roda sozinho, em H2:
 

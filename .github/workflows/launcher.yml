@@ -70,3 +70,6 @@ jobs:
       - name: Launcher tests
         # Sources start-vortex.sh without running main: no Docker, JVM or network
         run: bash scripts/test-start-vortex.sh
+      - name: Maven tree conversion tests
+        # The script of dependency-submission.yml, which runs only after the merge: this is its check in the pull request
+        run: bash scripts/test-maven-tree-to-snapshot.sh

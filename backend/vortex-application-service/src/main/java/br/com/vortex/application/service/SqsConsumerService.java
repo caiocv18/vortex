@@ -20,6 +20,7 @@ import org.springframework.util.StringUtils;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
 
 /**
  * Serviço responsável por consumir mensagens das filas Amazon SQS.
@@ -70,7 +71,8 @@ public class SqsConsumerService {
                 throw new IllegalArgumentException("Mensagem sem operationId");
             }
 
-            LocalDateTime agora = LocalDateTime.now(BusinessTime.ZONE);
+            // Até o microssegundo, que é o que a coluna guarda: o evento leva a mesma data que uma leitura depois
+            LocalDateTime agora = LocalDateTime.now(BusinessTime.ZONE).truncatedTo(ChronoUnit.MICROS);
             if (movimentoEstoqueRepository.marcarOperacao(message.getOperationId(), agora) == 0) {
                 // A mensagem inteira: ela sai da fila aqui, e este é o único registro do que trazia
                 log.warn("Mensagem repetida, descartada: a operação já foi processada. {}", message);

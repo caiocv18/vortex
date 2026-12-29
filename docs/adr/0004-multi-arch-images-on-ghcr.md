@@ -79,6 +79,10 @@ Maven Central limits traffic by network origin and answers 429 to the GitHub run
 - The mirror is not an official Google product, and the checksums come from the same host as the jars, so a publish now trusts that bucket the way it trusted Maven Central. Only the Maven distribution is checked against a hash kept in this repository.
 - Rejected: a Maven cache in `package-auth` (any job of a `master` run could write into a published image) and more retries (the throttle lasts for minutes, and Sonatype announced lower limits over time).
 
+## Amendment (2026-12-28): signatures, provenance and SBOM
+
+The decision that this record left for later, under *Provenance and SBOM attestations*, is [ADR 0019](0019-signed-images-with-sbom-and-provenance.md). It adds two jobs after `publish`, `sbom` and `attest`; `provenance: false` and `sbom: false` stay in both builds.
+
 ## References
 
 - `.github/workflows/images.yml`: the six jobs, their permissions and the Trivy pin.

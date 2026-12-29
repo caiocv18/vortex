@@ -78,6 +78,12 @@ class EndpointAuthorizationCoverageTest {
         if (path.startsWith("/api/relatorios/")) {
             return write ? null : EVERY_ROLE;
         }
+        if (path.equals("/api/previsoes")) {
+            return write ? null : EVERY_ROLE;
+        }
+        if (path.equals("/api/previsoes/lote")) {
+            return write ? WRITERS : null;
+        }
         for (String collection : CRUD_COLLECTIONS) {
             if (path.equals(collection) || path.startsWith(collection + "/")) {
                 return write ? WRITERS : EVERY_ROLE;

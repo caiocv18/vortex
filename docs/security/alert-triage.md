@@ -17,7 +17,7 @@ Release [v0.1.0](https://github.com/caiocv18/vortex/releases/tag/v0.1.0) shipped
 | #6, #7 | Trivy | CVE-2026-108106, CVE-2026-93451 | `org.xerial.snappy:snappy-java` 1.1.10.7 in the app image | Fixed | Pinned to 1.1.10.11 in `<dependencyManagement>`, the version Kafka 4.3.2 already uses | |
 | #1 | Trivy | CVE-2026-106451 | `at.yawk.lz4:lz4-java` 1.11.2 in the app image | Fixed | Pinned to 1.11.4 in `<dependencyManagement>`, the version Kafka 4.3.2 already uses | |
 
-The Trivy findings come from jars that the Spring Boot parent manages (`amqp-client`) or that `kafka-clients` 4.2.2 brings in (`snappy-java`, `lz4-java`). The dependency graph reads the poms statically and never sees them, so they raise no Dependabot alert ([ADR 0005](../adr/0005-master-ruleset-dependabot-and-immutable-releases.md)). RabbitMQ and Kafka are only enabled in the `rabbitmq` and `kafka` profiles, which the cloud deployment does not use, but the jars ship in the image, so they are fixed rather than dismissed.
+The Trivy findings come from jars that the Spring Boot parent manages (`amqp-client`) or that `kafka-clients` 4.2.2 brings in (`snappy-java`, `lz4-java`). The dependency graph read the poms statically at the time and never saw them, so they raised no Dependabot alert (since 2026-12-28 it receives the resolved tree: [ADR 0005](../adr/0005-master-ruleset-dependabot-and-immutable-releases.md), amendment). RabbitMQ and Kafka are only enabled in the `rabbitmq` and `kafka` profiles, which the cloud deployment does not use, but the jars ship in the image, so they are fixed rather than dismissed.
 
 ### Dependabot
 

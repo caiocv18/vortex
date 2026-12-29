@@ -159,8 +159,12 @@ const headers = [
 // Cada diálogo aberto ganha um número. A edição busca o produto antes de abrir, com a lista ainda clicável: se outro
 // diálogo abriu nesse meio-tempo, a resposta atrasada não põe os dados de um movimento no formulário do outro.
 let latestOpening = 0
+// Uma chave por diálogo aberto: tentar de novo sem fechar, depois de uma gravação sem resposta, repete a mesma, e a API
+// devolve o movimento que já gravou. Fora de HTTPS e do localhost não há randomUUID, e o POST vai sem chave
+let idempotencyKey: string | undefined
 const openDialog = async (movement?: MovimentoEstoque) => {
   const opening = ++latestOpening
+  idempotencyKey = crypto.randomUUID?.()
   saveError.value = ''
   chosenProduct.value = null
   productOptions.value = []
@@ -209,7 +213,7 @@ const openDeleteDialog = (movement: MovimentoEstoque) => {
 
 const onSubmit = handleSubmit(async (values) => {
   // O botão em carregamento só bloqueia o mouse: o Enter repetido chega aqui com a primeira gravação no ar,
-  // e cada POST é um movimento a mais no saldo
+  // e cada POST sem a chave é um movimento a mais no saldo
   if (sending.value) return
   sending.value = true
   saveError.value = ''
@@ -226,7 +230,7 @@ const onSubmit = handleSubmit(async (values) => {
         produtoId: values.produtoId,
         tipoMovimentacao: values.tipoMovimentacao,
         quantidadeMovimentada: values.quantidadeMovimentada
-      })
+      }, idempotencyKey)
     }
     closeDialog()
   } catch (error) {
