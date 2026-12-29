@@ -132,8 +132,8 @@ jobs:
     if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' && needs.app-service.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
-    # The only job that can write to the repository, so it runs no third-party code: GitHub's own
-    # actions fetch the files, and the shell below draws the SVG
+    # One of the two jobs that can write to the repository, with submit of dependency-submission.yml, so
+    # it runs no third-party code: GitHub's own actions fetch the files, and the shell below draws the SVG
     permissions:
       contents: write
     concurrency:
