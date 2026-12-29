@@ -417,7 +417,7 @@ sequenceDiagram
 - **Refresh Token**: 7 dias de validade  
 - **Rate Limiting**: 5 falhas de login em 15 minutos, contadas pela conta ou pelo IP
 - **Logout**: Revogação imediata do refresh token; o access token já emitido vale até expirar
-- **Timing Attack Protection**: Delays consistentes em validações
+- **Account Enumeration Protection**: A recuperação de senha responde igual para conta que existe e que não existe
 
 ### 7.4.2 Fluxo de Operações de Negócio
 
@@ -597,21 +597,28 @@ erDiagram
 **JWT (JSON Web Token) Implementation**:
 
 ```java
-@Component
+@ApplicationScoped
 public class JwtService {
-    private final String SECRET_KEY = "vortex-secret-key-2024";
-    private final int ACCESS_TOKEN_EXPIRATION = 15 * 60 * 1000; // 15 min
-    private final int REFRESH_TOKEN_EXPIRATION = 7 * 24 * 60 * 60 * 1000; // 7 days
-    
+    @ConfigProperty(name = "auth.jwt.issuer")
+    String issuer;
+
+    @ConfigProperty(name = "auth.jwt.access-token-expiration") // padrão: 15 minutos
+    Duration accessTokenExpiration;
+
     public String generateAccessToken(User user) {
-        return Jwts.builder()
-            .setSubject(user.email)
-            .claim("roles", user.roles.stream().map(Role::getName).toList())
-            .claim("userId", user.id)
-            .setIssuedAt(new Date())
-            .setExpiration(new Date(System.currentTimeMillis() + ACCESS_TOKEN_EXPIRATION))
-            .signWith(getSigningKey(), SignatureAlgorithm.HS256)
-            .compact();
+        Set<String> roles = user.roles.stream().map(role -> role.name).collect(Collectors.toSet());
+
+        // Assinado em RS256 com a chave privada do serviço; quem valida só precisa da pública
+        return Jwt.issuer(issuer)
+            .upn(user.email)
+            .subject(user.id.toString())
+            .claim("username", user.username)
+            .claim("email", user.email)
+            .claim("roles", roles)
+            .claim("active", user.isActive)
+            .claim("verified", user.isVerified)
+            .expiresAt(Instant.now().plus(accessTokenExpiration))
+            .sign();
     }
 }
 ```
@@ -663,8 +670,8 @@ public CorsConfigurationSource corsConfigurationSource() {
 
 **Password Security**:
 - **BCrypt**: Hashing com salt automático
-- **Password Policy**: Mínimo 8 caracteres, maiúscula, minúscula, número
-- **Password History**: Prevenção de reutilização de senhas antigas
+- **Password Policy**: Mínimo 8 caracteres, maiúscula, minúscula, número e caractere especial
+- **Password Reset**: A troca de senha encerra as sessões abertas da conta
 
 ## 7.7 Infraestrutura e Deployment
 
