@@ -87,7 +87,7 @@ The authorization service signs its tokens with an RSA key pair that stays out o
 - `EndpointAuthorizationCoverageTest` fails when a handler has no rule or disagrees with the matrix, and `RoleAuthorizationIntegrationTest` proves each cell over HTTP.
 - Agents read and replenish the stock through an MCP server at `/mcp`: six read-only tools and one that records a replenishment once per idempotency key, with the API's token and roles or an API key, on in `dev` and off elsewhere ([ADR 0015](docs/adr/0015-read-only-mcp-server-in-the-application-service.md), [ADR 0016](docs/adr/0016-idempotent-replenishment-and-an-api-key-for-the-mcp-server.md)).
 - The `cloud` profile does not register Swagger, the H2 console or the test endpoints, denies any path outside `/api/**` and `/health`, and refuses to start with the default JWT secret.
-- `master` takes changes only through pull requests that pass the five builds and SonarCloud, with signed commits and no bypass, not even for the owner ([ADR 0005](docs/adr/0005-master-ruleset-dependabot-and-immutable-releases.md)).
+- `master` takes changes only through pull requests that pass every required check, SonarCloud among them, with signed commits and no bypass, not even for the owner ([ADR 0005](docs/adr/0005-master-ruleset-dependabot-and-immutable-releases.md)).
 - Every pull request is checked for what it brings in: `dependency-review` fails on a new runtime dependency with a high or critical advisory (in Maven, only when the pom itself writes the version), and `gitleaks` on a secret that its rules recognize in a line that any commit of the history adds, even one deleted later ([ADR 0020](docs/adr/0020-secret-and-dependency-review-in-pull-requests.md) lists what each one misses).
 - CodeQL analyzes the workflows, the Java and the TypeScript. Dependabot opens security fixes as soon as an alert appears, plus grouped monthly version updates that wait seven days after each new release. Its alerts cover the npm lockfiles and the whole Maven tree of the three back ends, which a workflow resolves and sends to GitHub after each merge; the jars that the Spring Boot parent and the Quarkus BOM bring in still move with the parent or BOM update, or get pinned in the pom when the fix cannot wait.
 - Every alert has a written decision in [docs/security/alert-triage.md](docs/security/alert-triage.md): fixed, dismissed with a reason (including the accepted risk of keeping tokens in browser storage) or, while the fix waits for a new base image, left open with a review date.
@@ -101,10 +101,16 @@ Each service has its own GitHub Actions workflow, which builds only when that se
 |---|---|
 | `app-service` | `./mvnw -B -ntp verify`: unit and integration tests, PostgreSQL 18 through Testcontainers, JaCoCo gates at 100% of lines and branches |
 | `auth-service` | `./mvnw -B -ntp verify`: tests on H2, refresh token races and the V7 migration on PostgreSQL 18 through Testcontainers, JaCoCo gates at 100% of lines and branches |
+| `alerting-service` | `./mvnw -B -ntp verify`: ktlint, tests with an embedded Kafka broker and PostgreSQL 18 through Testcontainers, JaCoCo gates at 100% of lines and branches |
 | `front-app` | ESLint, `vue-tsc` type check, Vitest, production build |
 | `front-auth` | ESLint, type check, Vitest, production build |
+| `e2e` | The Playwright suite against the real stack, built from the commit: PostgreSQL, both back ends and both fronts. A test that passes only on a retry fails the run |
 | `launcher` | ShellCheck, `bash -n` and the executable bit on every script, plus the launcher's own tests |
-| `data` | uv with the locked dependencies, Ruff, and pytest with branch coverage: unit tests plus an end-to-end run of the Beam pipeline on the DirectRunner |
+| `data` | uv with the locked dependencies, Ruff, and pytest with branch coverage: unit tests plus an end-to-end run of the Beam pipeline on the DirectRunner. A second job tests the Airflow DAGs on the packages of their image |
+| `security` | `gitleaks` over the whole history, and `dependency-review` on what a pull request adds |
+| `architecture` | Fails a pull request that changes a key path without touching the architecture docs or a decision record, unless it carries the label that says nothing changed there |
+| `images` | Builds the three images for amd64 and arm64; on `master` and on version tags it publishes, scans and signs them |
+| `dependency-submission` | After each merge, sends the resolved Maven tree to GitHub's dependency graph |
 
 The coverage badge counts instructions (JaCoCo C0) of the application service, so it differs from the line gate. To run the same checks locally:
 
@@ -168,17 +174,13 @@ It runs on the DirectRunner locally and as a Dataflow batch job on Google Cloud,
 
 ## Decisions
 
-The [architecture decision records](docs/adr/README.md) explain the choices that shape the code:
+The [architecture decision records](docs/adr/README.md) explain the choices that shape the code, each with the alternatives that lost and what it costs. The index has all of them. Five to start with:
 
-1. [One CI workflow per service, gated by a paths filter](docs/adr/0001-ci-per-service-with-paths-filter.md)
-2. [An explicit role matrix, without a role hierarchy](docs/adr/0002-explicit-role-matrix-without-hierarchy.md)
-3. [PostgreSQL with Flyway for the cloud demo](docs/adr/0003-postgres-with-flyway-for-the-cloud.md)
-4. [Multi-arch images on GHCR, built without emulation and scanned by Trivy](docs/adr/0004-multi-arch-images-on-ghcr.md)
-5. [A master ruleset without bypass, Dependabot with a cooldown and immutable releases](docs/adr/0005-master-ruleset-dependabot-and-immutable-releases.md)
-6. [An on-demand demo instance, reached only through Session Manager](docs/adr/0006-on-demand-demo-instance-behind-session-manager.md)
-7. [Static single-page apps on S3 and CloudFront](docs/adr/0007-static-spas-on-cloudfront.md)
-8. [A Beam pipeline into BigQuery, across two Google Cloud projects, with pseudonymization](docs/adr/0008-data-pipeline-on-google-cloud-with-pseudonymization.md)
-9. [Native OpenTelemetry in both backends, without an agent, exported only on demand](docs/adr/0009-native-opentelemetry-without-an-agent.md)
+- [A separate authorization service, in Quarkus, with RS256 tokens](docs/adr/0024-separate-authorization-service-in-quarkus-with-rs256-tokens.md)
+- [The message broker is chosen by profile](docs/adr/0025-message-broker-chosen-by-profile.md)
+- [Stock alerts in a separate Kotlin service](docs/adr/0013-stock-alerts-in-a-kotlin-service.md)
+- [A Beam pipeline into BigQuery, across two Google Cloud projects, with pseudonymization](docs/adr/0008-data-pipeline-on-google-cloud-with-pseudonymization.md)
+- [A read-only MCP server inside the application service](docs/adr/0015-read-only-mcp-server-in-the-application-service.md), which later got [one tool that writes](docs/adr/0016-idempotent-replenishment-and-an-api-key-for-the-mcp-server.md)
 
 ## Repository layout
 
