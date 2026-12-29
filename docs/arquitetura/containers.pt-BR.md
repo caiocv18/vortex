@@ -82,3 +82,59 @@ flowchart LR
 
 Tópicos Kafka do serviço de aplicação (`application-kafka.properties`): `vortex.movimento.estoque`,
 `vortex.produto.events`, `vortex.alertas.estoque`, `vortex.relatorios.events` e `vortex.auditoria`.
+
+## A pilha da nuvem
+
+Os mesmos serviços como a demo pública os roda, numa instância EC2 com Docker Compose ([infra/cloud](../../infra/cloud/README.md), [ADR 0006](../adr/0006-on-demand-demo-instance-behind-session-manager.md)). Ela é testada numa máquina de desenvolvimento e ainda não rodou na instância. A seta tracejada do CloudFront é a rota `/api`, que fica desligada até a origem ter certificado.
+
+```mermaid
+flowchart LR
+    user([Visitante])
+    cloudfront[CloudFront<br/>os dois apps, do S3]
+    subgraph instance [EC2 t4g.small]
+        subgraph host [rede do host]
+            gateway[Gateway<br/>nginx<br/>:443]
+            app[Serviço de aplicação<br/>127.0.0.1:8080]
+            alerting[Serviço de alertas<br/>127.0.0.1:8082]
+        end
+        subgraph bridge [rede bridge]
+            auth[Serviço de autorização<br/>127.0.0.1:8081]
+            db[(PostgreSQL 18 + pgvector<br/>127.0.0.1:5432)]
+            otelcol[otelcol<br/>127.0.0.1:4318]
+        end
+        role[Papel da instância<br/>metadados, hop limit 1]
+    end
+    messaging{{Tópico SNS e<br/>filas SQS}}
+    grafana[Grafana Cloud]
+
+    user --> cloudfront
+    cloudfront -.->|/api, com X-Origin-Verify| gateway
+    gateway -->|/api/auth| auth
+    gateway -->|o resto de /api| app
+    app -->|validate-token| auth
+    alerting -->|validate-token| auth
+    app -->|vortex| db
+    auth -->|vortex_auth| db
+    alerting -->|vortex_alertas| db
+    app -->|credenciais| role
+    alerting -->|credenciais| role
+    app -->|eventos| messaging
+    messaging -->|movimentos| alerting
+    app -.->|OTLP| otelcol
+    auth -.->|OTLP| otelcol
+    alerting -.->|OTLP| otelcol
+    otelcol -.->|OTLP| grafana
+
+    classDef person fill:#08427b,color:#fff,stroke:#052e56
+    classDef container fill:#438dd5,color:#fff,stroke:#2e6295
+    classDef store fill:#438dd5,color:#fff,stroke:#2e6295
+    classDef external fill:#999,color:#fff,stroke:#6b6b6b
+    class user person
+    class gateway,app,alerting,auth,otelcol container
+    class db store
+    class cloudfront,role,messaging,grafana external
+```
+
+- O serviço de metadados responde a um salto de rede e não mais que isso. Os dois serviços que chamam a AWS usam por isso a rede do host, e um container na bridge não alcança o papel da instância.
+- Um PostgreSQL guarda um banco e um dono por serviço. O quarto banco, `turnward`, está pronto para um serviço que ainda não roda aqui.
+- Só o gateway escuta fora da instância. Ele recusa a requisição sem o cabeçalho que o CloudFront acrescenta e não tem rota para o serviço de alertas.

@@ -82,3 +82,59 @@ flowchart LR
 
 Kafka topics of the application service (`application-kafka.properties`): `vortex.movimento.estoque`,
 `vortex.produto.events`, `vortex.alertas.estoque`, `vortex.relatorios.events` and `vortex.auditoria`.
+
+## The cloud stack
+
+The same services as the public demo runs them, on one EC2 instance with Docker Compose ([infra/cloud](../../infra/cloud/README.md), [ADR 0006](../adr/0006-on-demand-demo-instance-behind-session-manager.md)). It is tested on a development machine and has not run on the instance yet. The dashed arrow from CloudFront is the `/api` route, which stays off until the origin has a certificate.
+
+```mermaid
+flowchart LR
+    user([Visitor])
+    cloudfront[CloudFront<br/>both apps, from S3]
+    subgraph instance [EC2 t4g.small]
+        subgraph host [host network]
+            gateway[Gateway<br/>nginx<br/>:443]
+            app[Application service<br/>127.0.0.1:8080]
+            alerting[Alerting service<br/>127.0.0.1:8082]
+        end
+        subgraph bridge [bridge network]
+            auth[Authorization service<br/>127.0.0.1:8081]
+            db[(PostgreSQL 18 + pgvector<br/>127.0.0.1:5432)]
+            otelcol[otelcol<br/>127.0.0.1:4318]
+        end
+        role[Instance role<br/>metadata, hop limit 1]
+    end
+    messaging{{SNS topic and<br/>SQS queues}}
+    grafana[Grafana Cloud]
+
+    user --> cloudfront
+    cloudfront -.->|/api, with X-Origin-Verify| gateway
+    gateway -->|/api/auth| auth
+    gateway -->|the rest of /api| app
+    app -->|validate-token| auth
+    alerting -->|validate-token| auth
+    app -->|vortex| db
+    auth -->|vortex_auth| db
+    alerting -->|vortex_alertas| db
+    app -->|credentials| role
+    alerting -->|credentials| role
+    app -->|events| messaging
+    messaging -->|movements| alerting
+    app -.->|OTLP| otelcol
+    auth -.->|OTLP| otelcol
+    alerting -.->|OTLP| otelcol
+    otelcol -.->|OTLP| grafana
+
+    classDef person fill:#08427b,color:#fff,stroke:#052e56
+    classDef container fill:#438dd5,color:#fff,stroke:#2e6295
+    classDef store fill:#438dd5,color:#fff,stroke:#2e6295
+    classDef external fill:#999,color:#fff,stroke:#6b6b6b
+    class user person
+    class gateway,app,alerting,auth,otelcol container
+    class db store
+    class cloudfront,role,messaging,grafana external
+```
+
+- The metadata service answers one network hop away and no further. The two services that call AWS therefore use the host's network, and a container on the bridge has no way to the instance role.
+- One PostgreSQL holds one database and one owner per service. The fourth database, `turnward`, is ready for a service that does not run here yet.
+- Only the gateway listens outside the instance. It refuses a request without the header that CloudFront adds, and has no route to the alerting service.

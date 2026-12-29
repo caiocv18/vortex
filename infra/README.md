@@ -1,6 +1,6 @@
 # 🏗️ Infraestrutura Vortex
 
-Esta pasta contém todos os componentes de infraestrutura do projeto Vortex, organizados de forma modular e reutilizável. Todos os arquivos usam o **Docker Compose v2** (`docker compose`, sem hífen), toda imagem tem versão fixa, todo serviço tem `mem_limit` e `restart: "no"`, e todo container se chama `vortex-...`, menos o `otel-lgtm` e o `otelcol` da observabilidade: o launcher para e remove todo container com "vortex" no nome antes de subir, e esses têm de sobreviver às reinicializações.
+Esta pasta contém todos os componentes de infraestrutura do projeto Vortex, organizados de forma modular e reutilizável. Todos os arquivos usam o **Docker Compose v2** (`docker compose`, sem hífen), toda imagem tem versão fixa, todo serviço tem `mem_limit` e `restart: "no"`, e todo container se chama `vortex-...`, menos o `otel-lgtm` e o `otelcol` da observabilidade: o launcher para e remove todo container com "vortex" no nome antes de subir, e esses têm de sobreviver às reinicializações. A pilha da demo, em `cloud/`, tem as próprias regras: reinicia sozinha com a instância e está descrita, em inglês, no [README dela](cloud/README.md).
 
 ## 📁 Estrutura
 
@@ -25,6 +25,7 @@ infra/
 │   ├── otelcol.yaml                   # OTLP 4317/4318, memory_limiter, batch, exporter para o otel-lgtm
 │   ├── otelcol.grafana-cloud.yaml     # Mesclado por cima: basicauth e exporter do Grafana Cloud
 │   └── .env.example                   # Variáveis do Grafana Cloud, vazias (o .env fica fora do git)
+├── cloud/                  # A pilha da demo pública na EC2: compose.yml, gateway, coletor, initdb e render-env.sh (cloud/README.md)
 ├── kafka/                  # Apache Kafka
 │   ├── fix-kafka-issues.sh           # Script de correção do Kafka
 │   └── application-kafka-test.properties # Configurações de teste

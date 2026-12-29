@@ -1,0 +1,272 @@
+# The public demo on one t4g.small (2 GiB of memory): three JVMs, PostgreSQL, the OpenTelemetry Collector and the
+# gateway that CloudFront reaches. How to run it, change it and read its limits: README.md in this folder.
+#
+# Secrets: none has a default here. render-env.sh reads them from Parameter Store and writes .env, which Compose loads by
+# itself, and keys/. A missing value stops Compose before it creates anything (":?").
+#
+# Network: the instance metadata answers with a hop limit of 1 (ADR 0006), so a container on a bridge network cannot read
+# the instance role. The two services that call AWS, app and alerting, use the host's network, and listen on the loopback
+# only. The gateway uses it too, to reach them, and is the only one that listens on every address. auth, db and otelcol
+# stay on the bridge, publish on 127.0.0.1 and have no way to the role.
+#
+# The *_PORT variables exist for scripts/test-cloud-stack.sh, which moves a port that is taken on the machine it runs on.
+name: vortex-cloud
+
+# The images built from this repository, in one place: a new release of the demo changes these three lines together. The
+# tag is the commit they were built from (ADR 0004). An authorization image older than sha-52f39fc ignores
+# AUTH_DEFAULT_ROLE and gives every new account the USER role, which writes.
+x-images:
+  application: &application-image ghcr.io/caiocv18/vortex-application-service:sha-920268f
+  authorization: &authorization-image ghcr.io/caiocv18/vortex-authorization-service:sha-920268f
+  alerting: &alerting-image ghcr.io/caiocv18/vortex-alerting-service:sha-920268f
+
+x-service: &service
+  # The instance stops and starts; Docker brings the stack back with it
+  restart: unless-stopped
+  security_opt: ["no-new-privileges:true"]
+  # The logs live on the root volume, which has 10 GiB
+  logging:
+    driver: json-file
+    options:
+      max-size: 10m
+      max-file: "3"
+
+services:
+  db:
+    <<: *service
+    image: pgvector/pgvector:0.8.7-pg18-trixie
+    cap_drop: [ALL]
+    # The entrypoint starts as root, gives the data directory to postgres and becomes that user
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
+    # 5 connections for each of the three services, 2 for the stock chat and 10 for Turnward, plus the superuser's 3
+    command: >
+      postgres
+      -c shared_buffers=32MB
+      -c max_connections=40
+      -c work_mem=2MB
+      -c maintenance_work_mem=32MB
+      -c io_method=sync
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run render-env.sh}
+      # The builtin locale does not change with the C library of the image, so an image update never breaks an index
+      POSTGRES_INITDB_ARGS: --encoding=UTF8 --locale-provider=builtin --builtin-locale=C.UTF-8
+      # The image starts and stops a temporary server around initdb/, and by default pg_ctl waits 60 seconds for it. On a
+      # busy disk the stop took longer than that once, and the container exited in the middle of its first start
+      PGCTLTIMEOUT: "180"
+      # Read by initdb/10-databases.sh
+      VORTEX_AUTH_DB_PASSWORD: ${VORTEX_AUTH_DB_PASSWORD:?run render-env.sh}
+      VORTEX_DB_PASSWORD: ${VORTEX_DB_PASSWORD:?run render-env.sh}
+      ALERTING_DB_PASSWORD: ${ALERTING_DB_PASSWORD:?run render-env.sh}
+      TURNWARD_DB_PASSWORD: ${TURNWARD_DB_PASSWORD:?run render-env.sh}
+      VORTEX_CHAT_DB_PASSWORD: ${VORTEX_CHAT_DB_PASSWORD:?run render-env.sh}
+    ports:
+      - "127.0.0.1:${DB_PORT:-5432}:5432"
+    volumes:
+      # Under /var/lib/docker/volumes, which is the data volume that outlives the instance. From PostgreSQL 18 on, the
+      # image keeps one folder per major version inside this mount
+      - db-data:/var/lib/postgresql
+      - ./initdb:/docker-entrypoint-initdb.d:ro
+    mem_limit: 144m
+    healthcheck:
+      # Over TCP: while the image initializes a new volume, its temporary server listens on the Unix socket only
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 180s
+      start_interval: 2s
+
+  auth:
+    <<: *service
+    image: *authorization-image
+    cap_drop: [ALL]
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      JAVA_OPTS: >-
+        -XX:+UseSerialGC -Xss512k -Xmx96m -XX:MaxMetaspaceSize=112m -XX:ReservedCodeCacheSize=40m
+        -XX:+ExitOnOutOfMemoryError
+      POSTGRES_DB_URL: jdbc:postgresql://db:5432/vortex_auth
+      POSTGRES_DB_USERNAME: vortex_auth
+      POSTGRES_DB_PASSWORD: ${VORTEX_AUTH_DB_PASSWORD:?run render-env.sh}
+      QUARKUS_DATASOURCE_JDBC_MAX_SIZE: "5"
+      QUARKUS_DATASOURCE_JDBC_MIN_SIZE: "1"
+      QUARKUS_HIBERNATE_ORM_LOG_SQL: "false"
+      QUARKUS_LOG_CATEGORY__BR_COM_VORTEX_AUTHORIZATION__LEVEL: INFO
+      # The published image has no key pair
+      SMALLRYE_JWT_SIGN_KEY_LOCATION: /run/keys/privateKey.pem
+      MP_JWT_VERIFY_PUBLICKEY_LOCATION: /run/keys/publicKey.pem
+      # Sign-up is open to anyone, so a new account only reads. Written here and not as a variable with a default: if it
+      # does not reach the service, the service starts anyway and gives every new account USER, which writes, in silence
+      AUTH_DEFAULT_ROLE: VIEWER
+      # CloudFront replaces the Host header, so the service sees the calls of both apps as cross-origin
+      CORS_ALLOWED_ORIGINS: https://caiocv.dev,https://login.caiocv.dev
+      # The gateway and the application service reach this container through the bridge, always from this address (see
+      # networks below). Without it every visitor has the same address and shares one limit of failed logins
+      TRUSTED_PROXIES: 172.30.26.1
+      AUTH_FRONTEND_URL: https://login.caiocv.dev
+      VORTEX_OTEL_ENABLED: "true"
+      VORTEX_OTEL_ENDPOINT: http://otelcol:4318
+    ports:
+      - "127.0.0.1:${AUTH_PORT:-8081}:8081"
+    volumes:
+      - &private-key
+        type: bind
+        source: ./keys/privateKey.pem
+        target: /run/keys/privateKey.pem
+        read_only: true
+        # Without this, Docker creates a folder in the place of a missing file
+        bind:
+          create_host_path: false
+      - &public-key
+        type: bind
+        source: ./keys/publicKey.pem
+        target: /run/keys/publicKey.pem
+        read_only: true
+        bind:
+          create_host_path: false
+    mem_limit: 280m
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8081/q/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 180s
+      start_interval: 3s
+
+  app:
+    <<: *service
+    image: *application-image
+    network_mode: host
+    cap_drop: [ALL]
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      JAVA_OPTS: >-
+        -XX:+UseSerialGC -Xss512k -Xmx176m -XX:MaxMetaspaceSize=176m -XX:ReservedCodeCacheSize=48m
+        -XX:+ExitOnOutOfMemoryError
+      # leve before postgres: the last profile wins a shared key
+      SPRING_PROFILES_ACTIVE: cloud,leve,postgres,sqs
+      SERVER_ADDRESS: 127.0.0.1
+      SERVER_PORT: ${APP_PORT:-8080}
+      VORTEX_DB_URL: jdbc:postgresql://127.0.0.1:${DB_PORT:-5432}/vortex
+      VORTEX_DB_USERNAME: vortex
+      VORTEX_DB_PASSWORD: ${VORTEX_DB_PASSWORD:?run render-env.sh}
+      JWT_SECRET: ${JWT_SECRET:?run render-env.sh}
+      AUTH_SERVICE_URL: http://127.0.0.1:${AUTH_PORT:-8081}
+      AUTH_JWT_PUBLIC_KEY_LOCATION: /run/keys/publicKey.pem
+      AWS_REGION: us-east-1
+      VORTEX_SNS_TOPICO_EVENTOS: ${VORTEX_SNS_TOPICO_EVENTOS:?run render-env.sh}
+      VORTEX_OTEL_ENABLED: "true"
+      VORTEX_OTEL_ENDPOINT: http://127.0.0.1:${OTLP_PORT:-4318}
+      # The cloud keeps Spring Boot's 10%; the leve profile, made for a developer's machine, samples everything
+      MANAGEMENT_TRACING_SAMPLING_PROBABILITY: "0.1"
+    volumes:
+      - *public-key
+    mem_limit: 456m
+    # The queue listeners finish a long poll before they stop
+    stop_grace_period: 30s
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:$$SERVER_PORT/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 180s
+      start_interval: 3s
+
+  alerting:
+    <<: *service
+    image: *alerting-image
+    network_mode: host
+    cap_drop: [ALL]
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      JAVA_OPTS: >-
+        -XX:+UseSerialGC -Xss512k -Xmx96m -XX:MaxMetaspaceSize=160m -XX:ReservedCodeCacheSize=40m
+        -XX:+ExitOnOutOfMemoryError
+      SPRING_PROFILES_ACTIVE: leve,postgres,sqs
+      SERVER_ADDRESS: 127.0.0.1
+      ALERTING_PORT: ${ALERTING_PORT:-8082}
+      ALERTING_DB_URL: jdbc:postgresql://127.0.0.1:${DB_PORT:-5432}/vortex_alertas
+      ALERTING_DB_USERNAME: vortex_alertas
+      ALERTING_DB_PASSWORD: ${ALERTING_DB_PASSWORD:?run render-env.sh}
+      AUTH_SERVICE_URL: http://127.0.0.1:${AUTH_PORT:-8081}
+      AUTH_JWT_PUBLIC_KEY_LOCATION: /run/keys/publicKey.pem
+      AWS_REGION: us-east-1
+      VORTEX_OTEL_ENABLED: "true"
+      VORTEX_OTEL_ENDPOINT: http://127.0.0.1:${OTLP_PORT:-4318}
+      MANAGEMENT_TRACING_SAMPLING_PROBABILITY: "0.1"
+    volumes:
+      - *public-key
+    mem_limit: 392m
+    stop_grace_period: 30s
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:$$ALERTING_PORT/actuator/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 180s
+      start_interval: 3s
+
+  otelcol:
+    <<: *service
+    # The core distribution. The contrib one, used on a developer's machine, never finished starting with 100 MiB: its
+    # binary is so large that the kernel keeps dropping its pages and reading them back. This one is 168 MB, starts, and
+    # did the same for 24 seconds with 100 MiB, against 2 with 128
+    image: otel/opentelemetry-collector:0.167.0
+    command: ["--config=/etc/otelcol-vortex/otelcol.yaml"]
+    cap_drop: [ALL]
+    environment:
+      # The Go runtime collects harder near this value; the container dies at mem_limit
+      GOMEMLIMIT: 80MiB
+      GRAFANA_CLOUD_OTLP_ENDPOINT: ${GRAFANA_CLOUD_OTLP_ENDPOINT:?run render-env.sh}
+      GRAFANA_CLOUD_BASIC_AUTH: ${GRAFANA_CLOUD_BASIC_AUTH:?run render-env.sh}
+    ports:
+      - "127.0.0.1:${OTLP_PORT:-4318}:4318"
+    volumes:
+      - ./otelcol.yaml:/etc/otelcol-vortex/otelcol.yaml:ro
+    mem_limit: 128m
+
+  gateway:
+    <<: *service
+    image: nginx:1.30.9-alpine
+    network_mode: host
+    cap_drop: [ALL]
+    # Port 443, the cache folders, and the workers that run as nginx
+    cap_add: [NET_BIND_SERVICE, CHOWN, SETGID, SETUID]
+    environment:
+      ORIGIN_VERIFY_SECRET: ${ORIGIN_VERIFY_SECRET:?run render-env.sh}
+      GATEWAY_PORT: ${GATEWAY_PORT:-443}
+      APP_PORT: ${APP_PORT:-8080}
+      AUTH_PORT: ${AUTH_PORT:-8081}
+      # Only these four change in gateway.conf; every other $name in it belongs to nginx
+      NGINX_ENVSUBST_FILTER: ^(ORIGIN_VERIFY_SECRET|GATEWAY_PORT|APP_PORT|AUTH_PORT)$$
+      NGINX_ENTRYPOINT_WORKER_PROCESSES_AUTOTUNE: "1"
+      NGINX_ENTRYPOINT_QUIET_LOGS: "1"
+    volumes:
+      - ./gateway.conf:/etc/nginx/templates/default.conf.template:ro
+    cpus: 1.0
+    mem_limit: 24m
+    healthcheck:
+      # A request without the secret header is a 403, so this only checks that the port is open
+      test: ["CMD-SHELL", "nc -z 127.0.0.1 $$GATEWAY_PORT"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+      start_interval: 1s
+
+volumes:
+  db-data:
+
+networks:
+  default:
+    ipam:
+      config:
+        # Fixed, because TRUSTED_PROXIES of the auth service needs the gateway's address to be known
+        - subnet: 172.30.26.0/24
+          gateway: 172.30.26.1
