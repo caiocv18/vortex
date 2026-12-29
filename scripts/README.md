@@ -264,6 +264,16 @@ Opções: `--origem VOLUME`, `--destino CONTAINER`, `--imagem-origem IMAGEM` e `
 
 ---
 
+### ☸️ k8s-smoke.sh
+Installs the Helm chart of the light mode in a throwaway kind cluster and proves it: five pods ready, sign-up, login, the product list behind its token, and a database that only the authorization service reaches. It deletes the cluster at the end, also when it fails or is interrupted. It needs kind, Helm 4 and kubectl, the four HTTP ports of the light mode free and about 2 GB of memory. See [charts/vortex/README.md](../charts/vortex/README.md) and [ADR 0023](../docs/adr/0023-helm-chart-for-the-light-mode.md).
+
+```bash
+./scripts/k8s-smoke.sh                                         # the whole proof, four to eight minutes
+WAIT_TIMEOUT=90s ./scripts/k8s-smoke.sh --without-jwt-secret   # has to fail and name the pods that did not start
+```
+
+---
+
 ### ☁️ publicar-fronts.sh
 Builds both single-page apps from the committed `HEAD` and publishes them to the static site stack (`infra/terraform/site`, [ADR 0007](../docs/adr/0007-static-spas-on-cloudfront.md)): hashed assets first, then the rest, then an invalidation of `/index.html`. See the "Site" section of [infra/terraform/README.md](../infra/terraform/README.md).
 

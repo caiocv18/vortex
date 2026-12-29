@@ -66,6 +66,8 @@ O modo leve roda os dois backends como jars com cache AOT, serve os dois fronten
 
 Outras opções: `--modo dev` para hot reload, `-m kafka`, `-m rabbitmq` ou `-m sqs` para mensageria, e `-e prd` para a stack Docker com Oracle. O [README-LAUNCHER.md](README-LAUNCHER.md) cobre as opções principais e o orçamento de memória; `./start-vortex.sh --help` lista todas.
 
+No Kubernetes, o chart Helm de [charts/vortex](charts/vortex/README.md) (em inglês) instala o modo leve, e o `./scripts/k8s-smoke.sh` prova isso num cluster kind descartável ([ADR 0023](docs/adr/0023-helm-chart-for-the-light-mode.md)).
+
 Sem o launcher, cada linha a partir da raiz do repositório, num terminal próprio:
 
 ```bash
@@ -192,6 +194,7 @@ frontend/
   vortex-authorization-service/   App de login em React
 data/                             Pipeline Beam, schemas das tabelas e scripts (Google Cloud)
 infra/                            Arquivos do Docker Compose, Oracle, Kafka, RabbitMQ, SQS, Terraform
+charts/vortex/                    Chart Helm do modo leve
 scripts/                          Scripts de teste, de memória e de manutenção
 docs/
   adr/                            Registros de decisão de arquitetura

@@ -68,6 +68,8 @@ This light mode runs both backends as jars with an AOT cache, serves both built 
 
 Other options: `--modo dev` for hot reload, `-m kafka`, `-m rabbitmq` or `-m sqs` for messaging, and `-e prd` for the Docker stack on Oracle. [README-LAUNCHER.md](README-LAUNCHER.md) (in Portuguese) covers the main options and the memory budget; `./start-vortex.sh --help` lists every flag.
 
+On Kubernetes, the Helm chart in [charts/vortex](charts/vortex/README.md) installs the light mode, and `./scripts/k8s-smoke.sh` proves it in a throwaway kind cluster ([ADR 0023](docs/adr/0023-helm-chart-for-the-light-mode.md)).
+
 Without the launcher, each line from the repository root, in its own terminal:
 
 ```bash
@@ -194,6 +196,7 @@ frontend/
   vortex-authorization-service/   React sign-in app
 data/                             Beam pipeline, table schemas and scripts (Google Cloud)
 infra/                            Docker Compose files, Oracle, Kafka, RabbitMQ, SQS, Terraform
+charts/vortex/                    Helm chart of the light mode
 scripts/                          Test, memory and maintenance scripts
 docs/
   adr/                            Architecture decision records

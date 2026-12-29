@@ -1,0 +1,47 @@
+# Two Secrets created outside the chart, so no key and no password enters a release, a values file or the git history.
+# There is no default on purpose: with a name missing the installation stops before it creates anything.
+secrets:
+  # Secret with the keys privateKey.pem and publicKey.pem: the RSA pair that signs and checks the access tokens
+  jwt: ""
+  # Secret with the key password: the password of the authorization service's PostgreSQL
+  database: ""
+
+images:
+  # An empty tag means the appVersion of Chart.yaml
+  app:
+    repository: ghcr.io/caiocv18/vortex-application-service
+    tag: ""
+  auth:
+    repository: ghcr.io/caiocv18/vortex-authorization-service
+    tag: ""
+  # The front ends have no published image (ADR 0023): build them and load them into the cluster (README.md)
+  frontApp:
+    repository: vortex-front-app
+    tag: local
+  frontAuth:
+    repository: vortex-front-auth
+    tag: local
+  # The same image as infra/docker/docker-compose.auth.yml; bump the two together
+  authDb:
+    repository: postgres
+    tag: 18.6-alpine
+
+# Volume claimed for the authorization service's PostgreSQL. Uninstalling the chart leaves the claim behind
+database:
+  storage: 1Gi
+
+# The memory limits are the mem_limit of the same services in infra/docker. No CPU limit: it would throttle the two JVMs
+# while they start, which is when they need the CPU
+resources:
+  app:
+    requests: { cpu: 100m, memory: 448Mi, ephemeral-storage: 64Mi }
+    limits: { memory: 768Mi, ephemeral-storage: 512Mi }
+  auth:
+    requests: { cpu: 100m, memory: 256Mi, ephemeral-storage: 64Mi }
+    limits: { memory: 512Mi, ephemeral-storage: 512Mi }
+  front:
+    requests: { cpu: 10m, memory: 16Mi, ephemeral-storage: 16Mi }
+    limits: { memory: 32Mi, ephemeral-storage: 128Mi }
+  authDb:
+    requests: { cpu: 50m, memory: 64Mi, ephemeral-storage: 16Mi }
+    limits: { memory: 256Mi, ephemeral-storage: 128Mi }

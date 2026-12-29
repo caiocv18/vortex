@@ -26,6 +26,7 @@ Each record states one decision, the context that forced it, the alternatives th
 | [0020](0020-secret-and-dependency-review-in-pull-requests.md) | Secret and dependency review in pull requests | Accepted | 2026-12-28 |
 | [0021](0021-read-only-sql-for-the-stock-chat.md) | Read-only SQL for the stock chat | Accepted | 2026-12-28 |
 | [0022](0022-refresh-token-rotation-and-reuse-detection.md) | Refresh token rotation and reuse detection | Accepted | 2026-12-28 |
+| [0023](0023-helm-chart-for-the-light-mode.md) | A Helm chart of our own for the light mode | Accepted | 2026-12-29 |
 | [0024](0024-separate-authorization-service-in-quarkus-with-rs256-tokens.md) | A separate authorization service, in Quarkus, with RS256 tokens | Accepted | 2026-12-28 |
 | [0025](0025-message-broker-chosen-by-profile.md) | The message broker is chosen by profile | Accepted | 2026-12-28 |
 

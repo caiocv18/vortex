@@ -1,0 +1,61 @@
+{{- /* The ports are those of the light mode, forwarded to the same numbers on localhost: the back ends know the front ends
+       by these origins (CORS), and each front end knows the other by its address */ -}}
+{{- range $front := list
+      (dict "name" "vortex-front-app" "image" .Values.images.frontApp "port" 5173)
+      (dict "name" "vortex-front-auth" "image" .Values.images.frontAuth "port" 3001) }}
+{{- $component := dict "root" $ "name" $front.name }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $front.name }}
+  labels: {{- include "vortex.labels" $component | nindent 4 }}
+spec:
+  selector: {{- include "vortex.selector" $component | nindent 4 }}
+  ports:
+    - name: http
+      port: {{ $front.port }}
+      targetPort: http
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $front.name }}
+  labels: {{- include "vortex.labels" $component | nindent 4 }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {{- include "vortex.selector" $component | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- include "vortex.labels" $component | nindent 8 }}
+    spec:
+      {{- include "vortex.podSecurity" 101 | nindent 6 }}
+      containers:
+        - name: nginx
+          image: {{ include "vortex.image" (dict "root" $ "image" $front.image) }}
+          {{- include "vortex.containerSecurity" . | nindent 10 }}
+          ports:
+            - name: http
+              containerPort: 8080
+          startupProbe:
+            httpGet: { path: /, port: http }
+            periodSeconds: 2
+            timeoutSeconds: 3
+            failureThreshold: 30
+          readinessProbe:
+            httpGet: { path: /, port: http }
+            periodSeconds: 10
+            timeoutSeconds: 3
+          livenessProbe:
+            httpGet: { path: /, port: http }
+            periodSeconds: 20
+            timeoutSeconds: 5
+          resources: {{- toYaml $.Values.resources.front | nindent 12 }}
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}
+{{- end }}

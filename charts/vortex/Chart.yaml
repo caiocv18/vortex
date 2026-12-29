@@ -1,0 +1,9 @@
+apiVersion: v2
+name: vortex
+description: The light mode of Vortex for a local or study cluster, without messaging and with throwaway stock data
+type: application
+# The version of every module of the repository (CLAUDE.md, Version)
+version: 0.1.1
+# The tag of the two backend images, published for that commit by .github/workflows/images.yml. To move it, pick a
+# commit of master that has both images and run scripts/k8s-smoke.sh
+appVersion: sha-65965d3
