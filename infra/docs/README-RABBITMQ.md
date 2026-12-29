@@ -101,7 +101,8 @@ if ("rabbitmq".equals(brokerType)) {
 ├── vortex.movimento.exchange (topic)
 ├── vortex.produto.exchange (topic)  
 ├── vortex.alerta.exchange (topic)
-└── vortex.auditoria.exchange (topic)
+├── vortex.auditoria.exchange (topic)
+└── vortex.user.events (topic, do serviço de login)
 
 📋 QUEUES:
 ├── vortex.movimento.queue
@@ -116,8 +117,11 @@ if ("rabbitmq".equals(brokerType)) {
 ├── produto.atualizado
 ├── alerta.estoque.baixo
 ├── alerta.estoque.esgotado
-└── auditoria.*
+├── auditoria.*
+└── user.auth.auth
 ```
+
+A `vortex.user.events` é do serviço de login, que a declara no primeiro evento (cadastro, login) quando roda no perfil `rabbitmq`. Nenhuma fila vem ligada a ela: ligue a sua por `user.auth.*`. `AUTH_EVENT_ENABLED=false` desliga esses eventos.
 
 ### Fluxo de Mensagens
 

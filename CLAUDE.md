@@ -201,7 +201,7 @@ npm run test:coverage         # Coverage report
 - **Row lock of `auth.users`**: `User` is `@DynamicUpdate` for its lock, not for speed. PostgreSQL picks the lock of an `UPDATE` with a `BEFORE` trigger from the columns in the `SET`, changed or not. With all of them there, `email` and `username` (unique) ask for the strongest lock, which conflicts with the one that the foreign key of the login's refresh token has just taken: simultaneous logins of one account deadlocked, and one got a 500. `ConcurrentLoginPostgresTest` guards it; H2 has neither the trigger nor those locks
 - **No e-mail address in the log or in a trace**, which go to Grafana Cloud in the demo: log `user.id`, never `user.email` nor the payload of an event (it also carries the IP and the browser). `EmailService` logs nothing, and its caller logs a failure without the address, which mail servers repeat in the refusal. `logServerErrorDetail=false` on the datasource drops PostgreSQL's `Key (email)=(...) already exists` from the exception, and `quarkus.otel.instrument.rest=false` keeps the exception of a request off its span, because the one of a malformed body repeats what the parser read (an address, a password). A test that reaches a new log line opens a `CapturedLog` and checks `linesWithAnAddress()`, as the ones of `AuthService` and `EventPublisher`, `LogWithoutEmailTest` and `DuplicateAccountPostgresTest` do
 - **Testing**: 42 focused tests for registration flow with JaCoCo coverage
-- **Test heap**: Quarkus prepares every `QuarkusTestProfile` before the first test and never lets go of them, so each one costs about 120 MB of live heap (460 MB with three, 578 MB with four). `test.jvm.args` in the pom gives the test JVM 1 GB; at 512 MB it spent 73% of its time in the collector and CI hit its time limit, with no failed test in the log
+- **Test heap**: Quarkus prepares every `QuarkusTestProfile` before the first test and never lets go of them, so each one costs about 100 MB of live heap (460 MB with three, 578 MB with four, 754 MB with six, which is what there is now). `test.jvm.args` in the pom gives the test JVM 1 GB, and a seventh profile needs more; at 512 MB it spent 73% of its time in the collector and CI hit its time limit, with no failed test in the log
 - **Quality Assurance**: Maven plugin with automated coverage reporting
 
 ### Frontend Architecture
@@ -234,6 +234,7 @@ npm run test:coverage         # Coverage report
   - `vortex.movimento.estoque` - Inventory movements
   - `vortex.produto.events` - Product events
   - `vortex.alertas.estoque` - Stock alerts
+- **Authentication events** (channel `user-events` of the authorization service): on by default in the `kafka` profile (topic `vortex-user-events`) and in `rabbitmq` (exchange `vortex.user.events`, routing key `user.auth.auth`: bind by `user.auth.*`); `AUTH_EVENT_ENABLED=false` turns them off, and without the broker a sign-in still works. A connector ignores an attribute that it does not know without a warning, and the in-memory one of the tests accepts any name, so `routing-key` instead of `default-routing-key` left the key empty unnoticed. `RabbitProfileUserEventsTest` therefore runs on a real RabbitMQ
 
 ### Configuration Management
 - **Profile-Based**: Environment-specific configuration files

@@ -1,8 +1,11 @@
 package br.com.vortex.authorization.service;
 
+import br.com.vortex.authorization.util.MainProperties;
 import org.apache.kafka.clients.producer.ProducerConfig;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.IOException;
 import java.io.Reader;
@@ -57,20 +60,17 @@ class KafkaProfileProducerConfigTest {
             "acks efetivo: " + config.getString(ProducerConfig.ACKS_CONFIG));
     }
 
-    @Test
-    @DisplayName("Events are on by default only in the kafka profile")
-    void eventsAreOnByDefaultOnlyInTheKafkaProfile() throws IOException {
-        Properties file = new Properties();
-        try (Reader reader = Files.newBufferedReader(MAIN_PROPERTIES, StandardCharsets.UTF_8)) {
-            file.load(reader);
-        }
+    @ParameterizedTest
+    @ValueSource(strings = {"kafka", "rabbitmq"})
+    @DisplayName("Events are off by default, and a messaging profile turns them on")
+    void aMessagingProfileTurnsTheEventsOn(String profile) {
+        String withoutProfile = MainProperties.get("auth.event.enabled");
+        String withProfile = MainProperties.get("%" + profile + ".auth.event.enabled");
 
-        assertEquals("false", resolveDefault(file.getProperty("auth.event.enabled")), "padrão sem perfil");
-        assertEquals("true", resolveDefault(file.getProperty("%kafka.auth.event.enabled")), "padrão no perfil kafka");
+        assertEquals("false", resolveDefault(withoutProfile), "padrão sem perfil");
+        assertEquals("true", resolveDefault(withProfile), "padrão no perfil");
         // A variável continua mandando: é a mesma nos dois
-        assertEquals(file.getProperty("auth.event.enabled").replace("false", "true"),
-            file.getProperty("%kafka.auth.event.enabled"));
-        assertNull(file.getProperty("%rabbitmq.auth.event.enabled"), "o rabbitmq segue desligado por padrão");
+        assertEquals(withoutProfile.replace("false", "true"), withProfile);
     }
 
     private static String resolveDefault(String value) {

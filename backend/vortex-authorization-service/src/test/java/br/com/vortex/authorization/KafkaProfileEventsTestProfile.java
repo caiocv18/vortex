@@ -1,15 +1,9 @@
 package br.com.vortex.authorization;
 
+import br.com.vortex.authorization.util.MainProperties;
 import io.quarkus.test.junit.QuarkusTestProfile;
 
-import java.io.IOException;
-import java.io.Reader;
-import java.io.UncheckedIOException;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.Map;
-import java.util.Properties;
 
 /**
  * O perfil kafka como o launcher o ativa no auth (start-vortex.sh -m kafka roda com o perfil kafka), com o
@@ -26,7 +20,6 @@ import java.util.Properties;
 public class KafkaProfileEventsTestProfile implements QuarkusTestProfile {
 
     public static final String EVENTS_IN_KAFKA_PROFILE = "%kafka.auth.event.enabled";
-    private static final Path MAIN_PROPERTIES = Path.of("src", "main", "resources", "application.properties");
 
     @Override
     public String getConfigProfile() {
@@ -39,21 +32,7 @@ public class KafkaProfileEventsTestProfile implements QuarkusTestProfile {
             // Troca o smallrye-kafka da linha %kafka do principal. O que vem daqui ganha dos dois arquivos, com ou sem
             // o prefixo do perfil
             "%kafka.mp.messaging.outgoing.user-events.connector", "smallrye-in-memory",
-            EVENTS_IN_KAFKA_PROFILE, mainProperty(EVENTS_IN_KAFKA_PROFILE)
+            EVENTS_IN_KAFKA_PROFILE, MainProperties.get(EVENTS_IN_KAFKA_PROFILE)
         );
-    }
-
-    private static String mainProperty(String key) {
-        Properties file = new Properties();
-        try (Reader reader = Files.newBufferedReader(MAIN_PROPERTIES, StandardCharsets.UTF_8)) {
-            file.load(reader);
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
-        }
-        String value = file.getProperty(key);
-        if (value == null) {
-            throw new IllegalStateException(key + " sumiu de " + MAIN_PROPERTIES);
-        }
-        return value;
     }
 }
