@@ -104,6 +104,8 @@ class PrevisaoSemanalH2IntegrationTest extends PrevisaoSemanalCenarios {
         previsao.put("limiteSuperior", 0);
 
         gravar(List.of(previsao));
+
+        assertThat(linhas()).hasSize(1);
     }
 
     /** O H2 guardaria o caractere nulo e o PostgreSQL responderia 500: a API recusa antes, igual nos dois. */
@@ -233,8 +235,8 @@ class PrevisaoSemanalH2IntegrationTest extends PrevisaoSemanalCenarios {
         gravar(List.of(previsao));
 
         previsao.put("geradoEm", minutoCheio.toString());
-        assertThat(corpo(HttpStatus.OK, consulta("?produtoId={id}&semanas=1", previsao.get("produtoId"))).get("content"))
-                .isEqualTo(List.of(previsao));
+        assertThat(corpo(HttpStatus.OK, consulta("?produtoId={id}&semanas=1", previsao.get("produtoId"))))
+                .containsEntry("content", List.of(previsao));
     }
 
     @ParameterizedTest
@@ -248,7 +250,7 @@ class PrevisaoSemanalH2IntegrationTest extends PrevisaoSemanalCenarios {
     @ParameterizedTest
     @ValueSource(strings = {"?semanas=4", "?produtoId=1", "?produtoId=&semanas=4", "?produtoId=1&semanas=", "?produtoId=1&semanas=x"})
     void consultaSemUmDosParametrosEhRecusada(String parametros) {
-        corpo(HttpStatus.BAD_REQUEST, consulta(parametros));
+        assertThat(corpo(HttpStatus.BAD_REQUEST, consulta(parametros))).containsKey("errorCode");
     }
 
     @Test

@@ -129,8 +129,8 @@ abstract class PrevisaoSemanalCenarios {
 
         Map<String, Object> pagina = consultar(produtoId, 4);
         assertThat(content(pagina)).containsExactly(atual, seguinte);
-        assertThat(pagina.get("page"))
-                .isEqualTo(Map.of("size", 20, "number", 0, "totalElements", 2, "totalPages", 1));
+        assertThat(pagina)
+                .containsEntry("page", Map.of("size", 20, "number", 0, "totalElements", 2, "totalPages", 1));
         assertThat(content(consultar(outroProdutoId, 4))).containsExactly(doOutroProduto);
     }
 
@@ -307,8 +307,8 @@ abstract class PrevisaoSemanalCenarios {
                 consulta("?produtoId={id}&semanas=3&page=1&size=2&sort=quantidadePrevista,desc", produtoId));
 
         assertThat(quantidades(ultima)).containsExactly(0.5);
-        assertThat(ultima.get("page"))
-                .isEqualTo(Map.of("size", 2, "number", 1, "totalElements", 3, "totalPages", 2));
+        assertThat(ultima)
+                .containsEntry("page", Map.of("size", 2, "number", 1, "totalElements", 3, "totalPages", 2));
     }
 
     @Test

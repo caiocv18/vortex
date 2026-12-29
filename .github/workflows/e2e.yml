@@ -156,17 +156,18 @@ jobs:
             java -jar backend/vortex-application-service/target/backend-*.jar > "$LOGS/app.log" 2>&1 &
           app=$!
 
-          wait_for() { # name, URL, PID
+          wait_for() {
+            local name=$1 url=$2 pid=$3
             for _ in $(seq 1 60); do
-              if curl -fsS --max-time 3 -o /dev/null "$2" 2>/dev/null; then
-                echo "$1 answered $SECONDS s after the step started"
+              if curl -fsS --max-time 3 -o /dev/null "$url" 2>/dev/null; then
+                echo "$name answered $SECONDS s after the step started"
                 return 0
               fi
-              kill -0 "$3" 2>/dev/null || break
+              kill -0 "$pid" 2>/dev/null || break
               sleep 2
             done
-            echo "::error::the $1 service did not answer at $2"
-            tail -n 40 "$LOGS/$1.log"
+            echo "::error::the $name service did not answer at $url"
+            tail -n 40 "$LOGS/$name.log"
             return 1
           }
           wait_for auth http://localhost:8081/q/health "$auth"
