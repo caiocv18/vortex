@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import process from 'node:process'
 import { fileURLToPath } from 'node:url'
 // Same helper as the app (src/utils/url.ts imports nothing from Vite, so it runs under Playwright's Node)
@@ -16,6 +17,15 @@ export const AUTH_APP_URL = withoutTrailingSlash(
 )
 
 /**
+ * App principal para onde o login manda quem abriu o app de login direto, sem dizer de onde veio:
+ * a VITE_MAIN_APP_URL com que ele foi compilado ou, sem ela, a 5173. Não acompanha a
+ * PLAYWRIGHT_BASE_URL, porque o app de login não a conhece.
+ */
+export const LOGIN_DEFAULT_APP_URL = withoutTrailingSlash(
+  process.env.PLAYWRIGHT_LOGIN_DEFAULT_APP_URL || 'http://localhost:5173',
+)
+
+/**
  * storageState gerado pelo projeto "setup". É o mesmo arquivo que playwright.config.ts
  * entrega aos projetos de browser (lá resolvido a partir do próprio config). Fica fora do git.
  */
@@ -29,3 +39,24 @@ export const AUTH_STORAGE_KEYS = {
   refreshToken: 'refreshToken',
   user: 'vortex_user',
 } as const
+
+export interface TestUser {
+  email: string
+  username: string
+  password: string
+}
+
+/**
+ * Conta única por execução: o H2 do app zera a cada subida, o Postgres do auth não.
+ * UUID do gerador criptográfico do Node: o id também compõe a senha (alerta js/insecure-randomness).
+ */
+export function newTestUser(): TestUser {
+  const id = randomUUID()
+  const username = `e2e_${id}`
+  return {
+    email: `${username}@vortex.test`,
+    username,
+    // Política de senha: maiúscula, minúscula, dígito, especial e 8 ou mais caracteres
+    password: `E2e!${id}Aa1`,
+  }
+}

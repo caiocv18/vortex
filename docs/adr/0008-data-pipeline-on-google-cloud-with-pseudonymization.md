@@ -282,6 +282,40 @@ Results (2026-12-04), four submissions, each fixing what the previous one showed
 
 No Dataflow job has run on 2.78.0 yet, and the Airflow image was resolved with the new overrides but not rebuilt.
 
+## Amendment (2026-12-28): the profit is computed from the unit values
+
+The movement event carries the price (`valorVenda`) and the cost (`valorFornecedor`) of one unit, and its `lucro` should cover all of them. Until the fix of 2026-12-22 (#167, merged on 2026-12-24), the application took the cost of all the units away from the price of one. A sale of one unit came out right; with the application's margin of 35%, any other became a loss.
+
+The pipeline loads the event as it comes, so `profit` is wrong in the rows of those sales, and every reader repeated it: `v_movements`, `v_daily_sales` through it, the Spark batch and the SQL of `dataproc.sh verify`. `verify` could not notice, because both sides summed the same column. The unit values and the quantity of those rows are right. The test fixtures already had the right profit, so no test of this pipeline noticed either. Read in BigQuery on 2026-12-28, over the newest copy of each event: 3 of the 14 movements were wrong, all of them sales of two units from a sample captured from Kafka before the fix (`seed-api.sh` sells two at a time). The recorded profit added up to a loss of 2,812.30; computed from the unit values, it is a gain of 3,330.20. The only Spark snapshot holds the same loss.
+
+Decisions:
+
+- **The readers compute it:** `(sale_value - supplier_value) * quantity`, in `v_movements`, in the Spark aggregate and in `verify`. `v_daily_sales` sums the profit of `v_movements`, so it needs no change. An entry has no sale value, so its profit is still null.
+- **The Spark job selects nine columns** of `curated_movements`, no longer ten: `profit` stays out. Each value is cast to decimal(27,9) before the subtraction, and the difference is cast to it again before the product: without either cast, Spark drops the ninth decimal place.
+- **The loaded rows stay as they are,** in both layers, and the schema of `curated_movements` says what its `profit` holds.
+- **A test reads the SQL** of `bigquery.tf` and `dataproc.sh` and fails when either takes the raw column.
+
+Alternatives considered:
+
+- **Reloading the tables with the right value.** `WRITE_TRUNCATE` and `CREATE OR REPLACE` are forbidden here, because they drop the column policy tags.
+- **An `UPDATE` of the curated rows.** It keeps the tags, but the rows would no longer be what the pipeline wrote from the events, and the operands are all in the row.
+- **Computing it in the pipeline.** It would reach only the rows loaded from now on, and the events are right since the fix.
+
+Consequences:
+
+- The snapshots already in `vortex_spark.daily_product_movements` keep the wrong sum. The next batch appends a right one under its own `run_id`, and `verify` on an older batch now reports a difference if it holds such a sale.
+- The views change in BigQuery only when the owner applies the stack: no workflow runs Terraform, and the tests read the SQL without running it in BigQuery. Until that apply, the views answer with the profit of the events.
+
+## Amendment (2026-12-28): what the jobs cost
+
+Two results above were left open: the cost of the Dataflow jobs, "not read yet" on 2026-11-25, and the billing report that would confirm the Dataproc estimate. Both were read on 2026-12-28 from the budget notifications in Cloud Logging (month to date, gross, in BRL), the usage of each batch in the Dataproc API and the public price catalog:
+
+- **Dataproc: US$ 0.070 at list price, as estimated.** The three batches that ran add up to 3,767 DCU-seconds and 443,139 GB-seconds of shuffle. The month went from R$ 0.09 to R$ 0.63 in the early hours of 2026-12-05: R$ 0.54, about 19% above the same usage at the catalog's exchange rate (R$ 0.45, at R$ 6.52 to the dollar). The difference is not explained.
+- **Dataflow: at most R$ 0.33.** The API no longer lists the three jobs, so the ceiling is all of November, which closed at that value.
+- **With no job at all, about R$ 0.04 a day.** December stood at R$ 1.47 on 2026-12-28.
+- **The guardrails are tighter than designed.** They were set at roughly R$ 5 to the dollar. At R$ 6.52, the budget of R$ 25 is US$ 3.83 and the kill-switch at R$ 15 is US$ 2.30, not US$ 5 and US$ 3. The amounts stay as they are.
+- **A month can be read until the end of the next one:** Cloud Logging keeps the notifications for 30 days.
+
 ## References
 
 - `data/pipeline/`: the pipeline, its tests and fixtures; `data/schemas/`: the table schemas, read by the tests and by Terraform; `data/policy_tags.json`: the tagged columns, read by both too.

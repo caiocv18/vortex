@@ -1,10 +1,13 @@
 import { ref, computed } from 'vue'
 import { defineStore } from 'pinia'
 import { AUTH_LOGOUT_URL, redirectToAuthPage, type AuthPage } from '@/api/authService'
-import { postToAuthService, requestSessionRefresh, type User } from '@/api/authHttp'
+import { isSessionRefused, postToAuthService, requestSessionRefresh, type User } from '@/api/authHttp'
 import { createLogger } from '@/utils/logger'
 
 export type { User, LoginResponse } from '@/api/authHttp'
+
+// refused encerra a sessão; unavailable a mantém, porque o serviço falhou sem recusar nada
+export type SessionRefresh = 'renewed' | 'refused' | 'unavailable'
 
 // Não depende do estado da store: fica fora do setup e a store só o reexpõe
 function isTokenExpired(token: string): boolean {
@@ -29,7 +32,7 @@ export const useAuthStore = defineStore('auth', () => {
   const isAuthenticated = computed(() => !!token.value && !!user.value)
 
   // Renovação em andamento (single-flight): chamadas concorrentes recebem a mesma promise
-  let refreshInFlight: Promise<boolean> | null = null
+  let refreshInFlight: Promise<SessionRefresh> | null = null
 
   // Initialize user from localStorage
   const storedUser = localStorage.getItem('vortex_user')
@@ -102,9 +105,10 @@ export const useAuthStore = defineStore('auth', () => {
           expirationTime: new Date(tokenPayload.exp * 1000),
           currentTime: new Date()
         })
-        const refreshed = await attemptTokenRefresh()
-        if (!refreshed) {
-          logger.warn('Token refresh failed, initiating logout')
+        // Com o serviço fora do ar o usuário entra assim mesmo: as telas mostram o erro da API, e cada chamada
+        // tenta renovar de novo (interceptor 401 de api/config.ts)
+        if (await attemptTokenRefresh() === 'refused') {
+          logger.warn('Token refresh refused, initiating logout')
           // Sem await, como antes: checkAuth responde false já, e o logout segue para o redirecionamento
           void logout()
           return false
@@ -127,18 +131,18 @@ export const useAuthStore = defineStore('auth', () => {
   // compartilham a mesma chamada a POST /api/auth/refresh enquanto ela estiver em andamento.
   // A chamada termina em até AUTH_REQUEST_TIMEOUT_MS (postToAuthService), então a promise
   // compartilhada sempre se resolve e a próxima renovação começa do zero.
-  function attemptTokenRefresh(): Promise<boolean> {
+  function attemptTokenRefresh(): Promise<SessionRefresh> {
     refreshInFlight ??= refreshTokens().finally(() => {
       refreshInFlight = null
     })
     return refreshInFlight
   }
 
-  async function refreshTokens(): Promise<boolean> {
+  async function refreshTokens(): Promise<SessionRefresh> {
     // localStorage é a fonte de verdade dos tokens (o interceptor de api/config.ts lê de lá)
     const storedRefreshToken = localStorage.getItem('refreshToken') || refreshToken.value
     if (!storedRefreshToken) {
-      return false
+      return 'refused'
     }
 
     try {
@@ -149,7 +153,8 @@ export const useAuthStore = defineStore('auth', () => {
       token.value = payload.accessToken
       localStorage.setItem('accessToken', payload.accessToken)
 
-      // Guardar o refresh token devolvido (hoje o serviço repete o mesmo; se passar a rotacionar, segue funcionando)
+      // O serviço troca o refresh token a cada uso: o anterior só vale por alguns segundos, para outra aba, e usá-lo
+      // depois disso derruba a sessão
       if (payload.refreshToken) {
         refreshToken.value = payload.refreshToken
         localStorage.setItem('refreshToken', payload.refreshToken)
@@ -161,10 +166,13 @@ export const useAuthStore = defineStore('auth', () => {
       }
 
       logger.info('Token refresh completed successfully')
-      return true
+      return 'renewed'
     } catch (error: unknown) {
       logger.error('Token refresh failed', String(error))
-      
+      if (!isSessionRefused(error)) {
+        return 'unavailable'
+      }
+
       // Clear invalid tokens
       token.value = null
       refreshToken.value = null
@@ -173,7 +181,7 @@ export const useAuthStore = defineStore('auth', () => {
       localStorage.removeItem('refreshToken')
       localStorage.removeItem('vortex_user')
       
-      return false
+      return 'refused'
     }
   }
 

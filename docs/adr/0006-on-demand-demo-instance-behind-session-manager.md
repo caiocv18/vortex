@@ -60,6 +60,29 @@ Facts that shaped the design, as of 2026-11-14:
 - AWS extended the free trial. The EC2 FAQ, read on 2026-12-22, gives 2027-12-31 as the last day, where the Context and the Consequences above say 2026-12-31. The terms are the same: up to 750 hours a month of `t4g.small`, added up across Regions, without the surplus CPU credits.
 - The rest of the cost does not change: the public IPv4 address, the disks and any surplus CPU credits, as in the Consequences above. The deadline of the plan B, a `t3.small`, moves to the end of 2027. Source: https://aws.amazon.com/ec2/faqs/, section on the T4g free trial.
 
+## Amendment (2026-12-28): the data volume gets a snapshot every 12 hours
+
+`prevent_destroy` keeps Terraform away from the data volume, but nothing covered a damaged database or a volume deleted outside Terraform. The targets are to lose at most 24 hours of data (RPO) and to be back within one hour (RTO).
+
+- **What takes them:** a Data Lifecycle Manager (DLM) policy in `infra/terraform/demo/backup.tf`. It targets the volume by a tag of its own, `Backup = vortex-demo-data`, and never the instance, which does not exist while `demo_enabled` is false. The policy reads the tag from the volume resource, so removing it there breaks the plan instead of quietly ending the backup.
+- **When:** 07:00 and 19:00 UTC, 04:00 and 16:00 in São Paulo. The first one comes an hour after 03:00 in São Paulo, the time planned for a nightly stop of the instance (not in the stack yet), so that it reads a disk at rest. DLM starts a run up to an hour after its time, so daily snapshots could be 25 hours apart; with 12 hours, two runs in a row are at most 13 hours apart. One missed run still leaves up to 25.
+- **How many:** the last 14, which is seven days. Damage noticed later than that cannot be undone from here.
+- **The role:** only DLM policies of this account and Region can assume it, and it holds AWS's own `AWSDataLifecycleManagerServiceRole`. That policy (version 10, read on 2026-12-28) allows more than this one needs: deleting any snapshot of the account, the old ones that a restore keeps included; copying, sharing and archiving snapshots; and fast snapshot restore, which costs US$ 0.75 an hour per snapshot and zone. Only a lifecycle policy written to do so would use any of it. A narrower one can only be tested by the service itself, in the real account, and a permission missing from it would stop the backup in silence.
+- **Consistency:** a snapshot is one instant of the whole volume, so all the databases on it match each other. Taken while the demo runs, it is what a power cut would leave, and PostgreSQL recovers from its log.
+- **Cost:** DLM is free, and snapshots cost US$ 0.05 per GB-month in `us-east-1` (AWS price list, read on 2026-12-28). The first one holds at most the 5 GiB of the volume, about US$ 0.25 a month, and the next ones only the blocks that changed. With the demo off most of the time the total should stay near that. The ceiling, with every block rewritten between all 14, is US$ 3.50.
+
+Alternatives considered:
+
+- **An EventBridge schedule that creates the snapshot.** Expiring the old ones would be code to write and keep, and DLM already does it.
+- **One snapshot a day.** Cheaper by cents, and outside the RPO as shown above.
+
+Not proven yet:
+
+- No snapshot exists until the first run after the apply. That DLM also covers a volume with no instance is read from its documentation, which selects volumes by tag and does not mention attachment.
+- Nothing has been restored. [The runbook](../runbooks/restore-demo-data.md) has an empty table of times, and its Terraform steps ran only against a local EC2 emulator. The RTO is a target, not a measurement, and it cannot be measured before the application runs on the instance.
+- Nothing warns when a run fails: the policy's state has to be read.
+- The snapshots live in the account and Region of the volume, so they do not cover the loss of either.
+
 ## References
 
 - `infra/terraform/demo/`: the stack.

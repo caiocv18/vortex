@@ -60,7 +60,7 @@ describe('auth store', () => {
     expect(session).toHaveLength(0)
   })
 
-  it('gives up on a refresh the auth service never answers and lets the next refresh start over', async () => {
+  it('gives up on a refresh the auth service never answers, keeps the session and lets the next refresh start over', async () => {
     const authService = hangingAuthService()
     postSpy.mockImplementation(authService.post)
     const store = useAuthStore()
@@ -73,24 +73,29 @@ describe('auth store', () => {
     expect(authService.signals[0]!.aborted).toBe(false)
 
     await vi.advanceTimersByTimeAsync(1)
-    await expect(first).resolves.toBe(false)
-    await expect(second).resolves.toBe(false)
+    await expect(first).resolves.toBe('unavailable')
+    await expect(second).resolves.toBe('unavailable')
     expect(authService.signals[0]!.aborted).toBe(true)
-    expect(storage.getItem('accessToken')).toBeNull()
-    expect(storage.getItem('refreshToken')).toBeNull()
-    expect(storage.getItem('vortex_user')).toBeNull()
+    expect(storage.getItem('accessToken')).toBe('access-old')
+    expect(storage.getItem('refreshToken')).toBe('refresh-1')
+    expect(store.isAuthenticated).toBe(true)
 
     // A renovação pendurada não fica presa no single-flight: a próxima é uma chamada nova
-    storage.setItem('refreshToken', 'refresh-2')
-    postSpy.mockResolvedValue(refreshResponse('access-new', 'refresh-3'))
-    await expect(store.attemptTokenRefresh()).resolves.toBe(true)
+    postSpy.mockResolvedValue(refreshResponse('access-new', 'refresh-2'))
+    await expect(store.attemptTokenRefresh()).resolves.toBe('renewed')
     expect(postSpy).toHaveBeenCalledTimes(2)
     expect(postSpy).toHaveBeenLastCalledWith(
       AUTH_REFRESH_URL,
-      { refreshToken: 'refresh-2' },
+      { refreshToken: 'refresh-1' },
       expect.objectContaining({ signal: expect.any(AbortSignal) }),
     )
     expect(storage.getItem('accessToken')).toBe('access-new')
+    expect(storage.getItem('refreshToken')).toBe('refresh-2')
+
+    // Cada renovação troca o token: a próxima manda o que a anterior devolveu
+    postSpy.mockResolvedValue(refreshResponse('access-newer', 'refresh-3'))
+    await expect(store.attemptTokenRefresh()).resolves.toBe('renewed')
+    expect(postSpy).toHaveBeenLastCalledWith(AUTH_REFRESH_URL, { refreshToken: 'refresh-2' }, expect.anything())
     expect(storage.getItem('refreshToken')).toBe('refresh-3')
   })
 

@@ -6,7 +6,7 @@ Infrastructure as code for the AWS account that hosts the Vortex portfolio, and 
 |---|---|---|
 | `bootstrap/` | `bootstrap/terraform.tfstate` | The S3 bucket that stores every stack's state, its own included |
 | `foundation/` | `foundation/terraform.tfstate` | The public Route 53 zone of the portfolio domain and the gross monthly cost budget |
-| `demo/` | `demo/terraform.tfstate` | The on-demand demo instance, reached only through Session Manager, with its network, role and data volume ([ADR 0006](../../docs/adr/0006-on-demand-demo-instance-behind-session-manager.md)) |
+| `demo/` | `demo/terraform.tfstate` | The on-demand demo instance, reached only through Session Manager, with its network, role and data volume, and the snapshots of that volume ([ADR 0006](../../docs/adr/0006-on-demand-demo-instance-behind-session-manager.md)) |
 | `site/` | `site/terraform.tfstate` | The two single-page apps on private S3 buckets behind CloudFront, with their certificate, headers policy, routing function and DNS records ([ADR 0007](../../docs/adr/0007-static-spas-on-cloudfront.md)) |
 | `gcp/data/` | `gcp/data/terraform.tfstate` | On Google Cloud: a folder with the ingestion and analytics projects, the BigQuery datasets, tables and views of the data pipeline, and its service accounts ([ADR 0008](../../docs/adr/0008-data-pipeline-on-google-cloud-with-pseudonymization.md)) |
 
@@ -26,7 +26,7 @@ A later stack gets its own folder and state key. Google Cloud stacks live under 
 ## Prerequisites
 
 - Terraform 1.17+, AWS CLI 2.32+ (for `aws login`), tflint and checkov.
-- A profile that can manage S3, Route 53 and Budgets (plus EC2, IAM and Systems Manager for the demo, and CloudFront and ACM for the site): run `aws login --profile <profile>`, then `export AWS_PROFILE=<profile>`.
+- A profile that can manage S3, Route 53 and Budgets (plus EC2, IAM, Systems Manager and Data Lifecycle Manager for the demo, and CloudFront and ACM for the site): run `aws login --profile <profile>`, then `export AWS_PROFILE=<profile>`.
 
 ## First run (once per account)
 
@@ -103,6 +103,24 @@ aws ssm start-session --target "$(terraform output -raw instance_id)"
 A script without a terminal can run one command through `--document-name AWS-StartNonInteractiveCommand`. The plugin then needs a stdin that stays open, such as `< <(sleep 600)`; with a closed one it stops at `Cannot perform start session: EOF`.
 
 The first boot runs `infra/cloud/user-data.sh` and logs to `/var/log/vortex-user-data.log`. A changed user data or a newer image applies on the next launch only (`ignore_changes`), so turning the demo off and on is how either reaches the instance.
+
+## Demo backup
+
+A Data Lifecycle Manager policy (`demo/backup.tf`) snapshots the data volume at 07:00 and 19:00 UTC, up to an hour late, and keeps the last 14, which is seven days. It works with the demo on or off, because it targets the volume by its tag `Backup`. The reasons, the cost and what is not proven yet are in the amendment of 2026-12-28 to [ADR 0006](../../docs/adr/0006-on-demand-demo-instance-behind-session-manager.md).
+
+The first plan that brings the policy creates `aws_dlm_lifecycle_policy.data`, `aws_iam_role.snapshots` and `aws_iam_role_policy_attachment.snapshots`, and updates `aws_ebs_volume.data` in place, tags only.
+
+Nothing warns when a run fails, so check from time to time, from `infra/terraform/demo`. The state must be `ENABLED`, and the newest snapshot of the volume in use less than 13 hours old:
+
+```sh
+aws dlm get-lifecycle-policy --policy-id "$(terraform output -raw data_snapshot_policy_id)" \
+  --query 'Policy.[State, StatusMessage]' --output text
+aws ec2 describe-snapshots --owner-ids self \
+  --filters "Name=volume-id,Values=$(terraform output -raw data_volume_id)" \
+  --query 'reverse(sort_by(Snapshots, &StartTime))[].[StartTime, SnapshotId, State]' --output table
+```
+
+To restore one, follow [docs/runbooks/restore-demo-data.md](../../docs/runbooks/restore-demo-data.md). It has not been rehearsed yet.
 
 ## Site
 
@@ -215,10 +233,13 @@ terraform -chdir=foundation validate
 terraform -chdir=demo validate
 terraform -chdir=site validate
 terraform -chdir=gcp/data validate
+terraform -chdir=demo test
 tflint --init --config "$PWD/.tflint.hcl"
 tflint --recursive --config "$PWD/.tflint.hcl"
 checkov -d . --framework terraform --quiet
 ```
+
+`terraform test` plans the demo stack against a mocked provider (`demo/tests/`), so it needs no credentials and creates nothing. No workflow runs these checks yet.
 
 Every `#checkov:skip` in the code states why the control does not pay for itself in this account.
 
@@ -230,6 +251,7 @@ Every `#checkov:skip` in the code states why the control does not pay for itself
 | State bucket (a few KB, a few requests per run) | cents |
 | Budget | free (the first two budgets cost nothing) |
 | Demo data volume (5 GiB gp3, always there) | US$ 0.40 |
+| Demo data snapshots (the last 14, incremental) | about US$ 0.25 for the first full one, then US$ 0.05 per GB-month of changed blocks; Data Lifecycle Manager is free |
 | Demo instance (`t4g.small`), only while on | instance hours free under the T4g trial until 2027-12-31, then about US$ 0.017/hour; CPU above the baseline not earned back before stop or terminate costs US$ 0.04 per vCPU-hour (unlimited credits, not covered by the trial) |
 | Demo public IPv4 address and 10 GiB root volume, only while on | US$ 0.005/hour plus about US$ 0.001/hour |
 | Site distributions and their function | free within the CloudFront always free tier (1 TB out, 10 million requests and 2 million function invocations a month) |
@@ -238,7 +260,7 @@ Every `#checkov:skip` in the code states why the control does not pay for itself
 | Site buckets (a few MB) and invalidations (the first 1,000 paths a month are free) | cents |
 | Google Cloud projects without billing (BigQuery sandbox) | free: 10 GB of storage and 1 TB of queries a month |
 | Dataflow landing and temporary buckets, HMAC secret, network, between jobs | free within the free tiers (a few KB, one secret version); a VPC costs nothing |
-| Dataflow job over the fixtures, only while it runs (about 5 minutes, one `n1-standard-1`) | paid per run; not measured yet, because billing data arrives hours late |
+| Dataflow job over the fixtures, only while it runs (about 5 minutes, one `n1-standard-1`) | paid per run; at most R$ 0.33 for three jobs, the whole cost of November 2026 ([ADR 0008](../../docs/adr/0008-data-pipeline-on-google-cloud-with-pseudonymization.md)) |
 | Google Cloud with billing: budgets, Pub/Sub topic, policy tag, kill-switch function and its source bucket | free within the free tiers (a few notifications a day, one function instance); the paid usage (Dataflow, BigQuery above the free tier) is capped by the kill-switch |
 
 Domain registration is paid by card: AWS credits do not cover it.
