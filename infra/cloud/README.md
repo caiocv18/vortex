@@ -5,7 +5,7 @@ What the public demo runs on one `t4g.small` (2 vCPU, 2 GiB, arm64): three JVMs,
 **State:** the stack runs and is tested on a development machine (`scripts/test-cloud-stack.sh`). It has not run on the instance yet, and the CloudFront route to it is written but off. [API route](../terraform/README.md#api-route) lists what has to be true before it opens. Two of those points are still missing here:
 
 - the origin has a certificate. The gateway listens on port 443 but speaks plain HTTP for now, and CloudFront connects to it with TLS or not at all;
-- the authorization service no longer writes the e-mail address of a visitor to its log, which goes to Grafana Cloud ([known limits](#known-limits)).
+- the authorization image in `compose.yml` is new enough to keep the e-mail address of a visitor out of its log and its traces, which go to Grafana Cloud ([known limits](#known-limits)).
 
 | File | What it is |
 |---|---|
@@ -127,5 +127,5 @@ The second one runs the profiles of `compose.yml`. Without AWS credentials `app`
 ## Known limits
 
 - No e-mail leaves the demo: there is no SMTP server, and the security group opens only port 443 out. "Forgot my password" answers as usual and nothing arrives.
-- **"Forgot my password" writes the visitor's e-mail address to the log** of the authorization service, once when it tries to send and again when it fails, and the collector sends that log to Grafana Cloud. The reset token stays out of it. The account id would do instead.
+- **"Forgot my password" writes the visitor's e-mail address to the log** of the authorization image pinned in `compose.yml`, once when it tries to send and again when it fails, and the collector sends that log to Grafana Cloud. The reset token stays out of it. The same image attaches the exception of a malformed request to the trace, with the piece of the body that the parser refused, which can be an address or a password. The code does neither since 2026-12-29, so this limit goes when the tag moves to an image built after that.
 - The alerting service has no route in the gateway, so its rules and alerts are reachable only from the instance.

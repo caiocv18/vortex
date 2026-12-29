@@ -3,6 +3,7 @@ package br.com.vortex.authorization.service;
 import br.com.vortex.authorization.config.MessagingConfig;
 import br.com.vortex.authorization.event.AuthEvent;
 import br.com.vortex.authorization.event.UserLoggedOutEvent;
+import br.com.vortex.authorization.util.CapturedLog;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.transaction.Status;
@@ -54,6 +55,7 @@ class EventPublisherCoverageTest {
             // Nothing to release
         }
     };
+    private final CapturedLog log = new CapturedLog(EventPublisher.class.getPackageName());
     private final Logger publisherLogger = Logger.getLogger(EventPublisher.class.getName());
     private final Logger mockLogger = Logger.getLogger(MockEventPublisher.class.getName());
 
@@ -72,8 +74,11 @@ class EventPublisherCoverageTest {
     void tearDown() {
         publisherLogger.removeHandler(handler);
         mockLogger.removeHandler(handler);
+        log.close();
         // Never leak an interrupt flag into the next test
         Thread.interrupted();
+        // Whatever the path of the test, the log names the account by its id: the event also carries the e-mail
+        assertEquals(List.of(), log.linesWithAnAddress());
     }
 
     @Test

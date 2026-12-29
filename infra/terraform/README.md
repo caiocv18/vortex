@@ -174,7 +174,7 @@ Turn it on only when all of this is true:
    git grep AUTH_DEFAULT_ROLE <commit> -- backend/vortex-authorization-service/src/main/resources/application.properties
    ```
 
-4. **The authorization service no longer writes the e-mail address of a visitor to its log**, as "forgot my password" does today.
+4. **The authorization image it runs keeps the e-mail address of a visitor out of its log and its traces**, which go to Grafana Cloud. The code does it since 2026-12-29, and the image pinned today is older. The command of point 3 answers here too, with `logServerErrorDetail` in place of `AUTH_DEFAULT_ROLE`.
 5. **Both apps are clean in the browser console.** The content security policy only reports while the route is off, and is enforced from the same apply on. Open the pages of both apps first and look for violations.
 
 Then, with the demo on, from `infra/terraform/site`:

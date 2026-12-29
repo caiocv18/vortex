@@ -1,6 +1,5 @@
 package br.com.vortex.authorization.service;
 
-import io.quarkus.logging.Log;
 import io.quarkus.mailer.Mail;
 import io.quarkus.mailer.reactive.ReactiveMailer;
 import io.smallrye.mutiny.Uni;
@@ -8,6 +7,10 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 
+/**
+ * Monta e envia os e-mails. Não escreve no log: o que esta classe sabe da pessoa é o endereço, e ele não pode ir para lá. Quem
+ * chama registra o resultado com o id da conta, e recebe a falha pelo Uni.
+ */
 @ApplicationScoped
 public class EmailService {
 
@@ -35,15 +38,8 @@ public class EmailService {
             Mail mail = Mail.withHtml(toEmail, subject, htmlBody)
                           .setText(textBody);
 
-            Log.infof("Sending password reset email to: %s", toEmail);
-            
-            return mailer.send(mail)
-                    .invoke(() -> Log.infof("Password reset email sent successfully to: %s", toEmail))
-                    .onFailure()
-                    .invoke(throwable -> Log.errorf(throwable, "Failed to send password reset email to: %s", toEmail));
-                    
+            return mailer.send(mail);
         } catch (Exception e) {
-            Log.errorf(e, "Error preparing password reset email for: %s", toEmail);
             return Uni.createFrom().failure(e);
         }
     }
@@ -57,15 +53,8 @@ public class EmailService {
             Mail mail = Mail.withHtml(toEmail, subject, htmlBody)
                           .setText(textBody);
 
-            Log.infof("Sending welcome email to: %s", toEmail);
-            
-            return mailer.send(mail)
-                    .invoke(() -> Log.infof("Welcome email sent successfully to: %s", toEmail))
-                    .onFailure()
-                    .invoke(throwable -> Log.errorf(throwable, "Failed to send welcome email to: %s", toEmail));
-                    
+            return mailer.send(mail);
         } catch (Exception e) {
-            Log.errorf(e, "Error preparing welcome email for: %s", toEmail);
             return Uni.createFrom().failure(e);
         }
     }

@@ -6,6 +6,8 @@ import br.com.vortex.authorization.event.PasswordResetRequestedEvent;
 import br.com.vortex.authorization.event.UserCreatedEvent;
 import br.com.vortex.authorization.event.UserLoggedInEvent;
 import br.com.vortex.authorization.event.UserLoggedOutEvent;
+import br.com.vortex.authorization.util.CapturedLog;
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -16,6 +18,7 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
 import java.util.List;
+import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.logging.Handler;
 import java.util.logging.Level;
@@ -38,10 +41,13 @@ import static org.mockito.Mockito.*;
 class AuthEventConsumerTest {
 
     private static final String EMAIL = "consumer@test.invalid";
+    private static final UUID USER_ID = UUID.fromString("7d9f3a52-0c1e-4b7a-9a55-3f0c6b1d2e4f");
+    private static final String USER = "\"userId\":\"" + USER_ID + "\",\"userEmail\":\"" + EMAIL + "\"";
 
     private ObjectMapper objectMapper;
     private AuthEventConsumer consumer;
     private final List<LogRecord> records = new CopyOnWriteArrayList<>();
+    private CapturedLog log;
     private Logger consumerLogger;
     private Handler handler;
 
@@ -67,11 +73,15 @@ class AuthEventConsumerTest {
         };
         consumerLogger = Logger.getLogger(AuthEventConsumer.class.getName());
         consumerLogger.addHandler(handler);
+        log = new CapturedLog(AuthEventConsumer.class.getName());
     }
 
     @AfterEach
     void tearDown() {
         consumerLogger.removeHandler(handler);
+        log.close();
+        // O evento leva o e-mail, e nem a leitura que falha pode levá-lo ao log
+        assertEquals(List.of(), log.linesWithAnAddress());
     }
 
     static Stream<Arguments> knownEvents() {
@@ -102,7 +112,7 @@ class AuthEventConsumerTest {
     @DisplayName("Each known event type is read into its own class and logged by its handler")
     void knownEventIsHandledByItsOwnHandler(String eventType, Class<?> eventClass, String extraFields,
                                             String handledPrefix, String failurePrefix) throws Exception {
-        String json = "{\"eventType\":\"" + eventType + "\",\"userEmail\":\"" + EMAIL + "\"" + extraFields + "}";
+        String json = "{\"eventType\":\"" + eventType + "\"," + USER + extraFields + "}";
 
         consumer.handleUserEvent(json);
 
@@ -110,7 +120,7 @@ class AuthEventConsumerTest {
         verify(objectMapper, times(1)).readValue(anyString(), any(Class.class));
         LogRecord handled = single(handledPrefix);
         assertEquals(Level.INFO, handled.getLevel());
-        assertEquals(EMAIL, handled.getParameters()[0], "o handler precisa registrar o e-mail lido do evento");
+        assertEquals(USER_ID, handled.getParameters()[0], "o handler precisa registrar o id lido do evento");
         assertTrue(messagesStartingWith(failurePrefix).isEmpty(), "um evento válido não pode gerar erro");
         assertTrue(messagesStartingWith("Unknown event type").isEmpty());
         assertTrue(messagesStartingWith("Failed to process auth event").isEmpty());
@@ -122,7 +132,7 @@ class AuthEventConsumerTest {
     void handlerFailureIsLoggedAndSwallowed(String eventType, Class<?> eventClass, String extraFields,
                                             String handledPrefix, String failurePrefix) throws Exception {
         // readTree aceita o campo extra; readValue na classe do evento recusa (FAIL_ON_UNKNOWN_PROPERTIES)
-        String json = "{\"eventType\":\"" + eventType + "\",\"userEmail\":\"" + EMAIL + "\",\"notAField\":1}";
+        String json = "{\"eventType\":\"" + eventType + "\"," + USER + ",\"notAField\":1}";
 
         assertDoesNotThrow(() -> consumer.handleUserEvent(json));
 
@@ -138,7 +148,7 @@ class AuthEventConsumerTest {
     @Test
     @DisplayName("An unknown event type only logs a warning and reads no event class")
     void unknownEventTypeLogsWarning() throws Exception {
-        consumer.handleUserEvent("{\"eventType\":\"user.teleported\",\"userEmail\":\"" + EMAIL + "\"}");
+        consumer.handleUserEvent("{\"eventType\":\"user.teleported\"," + USER + "}");
 
         LogRecord warning = single("Unknown event type");
         assertEquals(Level.WARNING, warning.getLevel());
@@ -154,7 +164,7 @@ class AuthEventConsumerTest {
 
         LogRecord failure = single("Failed to process auth event");
         assertEquals(Level.SEVERE, failure.getLevel());
-        assertEquals("not json", failure.getParameters()[0]);
+        assertInstanceOf(JsonProcessingException.class, failure.getThrown());
         assertTrue(messagesStartingWith("Processing auth event").isEmpty());
         verify(objectMapper, never()).readValue(anyString(), any(Class.class));
     }
@@ -162,7 +172,7 @@ class AuthEventConsumerTest {
     @Test
     @DisplayName("A JSON without eventType is logged as a processing failure and swallowed")
     void missingEventTypeIsLoggedAndSwallowed() throws Exception {
-        String json = "{\"userEmail\":\"" + EMAIL + "\"}";
+        String json = "{" + USER + "}";
 
         assertDoesNotThrow(() -> consumer.handleUserEvent(json));
 
