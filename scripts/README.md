@@ -212,6 +212,38 @@ bash scripts/test-start-vortex.sh   # sai com 1 se algum teste falhar
 
 ---
 
+### ☁️ test-render-env.sh
+Testes do `infra/cloud/render-env.sh` com um `aws` de mentira: não precisa de Docker, conta na AWS nem root, e roda no check `launcher`.
+
+```bash
+bash scripts/test-render-env.sh   # sai com 1 se algum teste falhar
+```
+
+- Parâmetro ausente, valor que não serve e acesso negado param o script antes de qualquer escrita, e o `.env` anterior fica como estava
+- O `.env` sai com modo 600 e o par de chaves com modo 400, entregue ao UID 185
+- Nenhum valor aparece na saída, nem com `bash -x`
+- Os valores que o `compose.yml` exige são os mesmos que o `.env` traz, e o git ignora o `.env` e as chaves
+
+---
+
+### ☁️ test-cloud-stack.sh
+Sobe a pilha da demo (`infra/cloud`) nesta máquina com valores gerados na hora, prova pelo gateway e derruba tudo, inclusive o volume. Precisa de Docker, `curl`, `jq`, `openssl` e `ss`. Não fala com a AWS nem com o Grafana Cloud: o SNS e o SQS são um Moto local.
+
+```bash
+scripts/test-cloud-stack.sh                       # com as imagens do compose.yml
+AUTH_IMAGE=<imagem> scripts/test-cloud-stack.sh   # com outra imagem do serviço de autorização
+```
+
+- 403 sem o cabeçalho do CloudFront, cadastro, login, renovação do token e leitura pelo gateway, e a escrita recusada para a conta nova
+- Swagger, `/api/test` e a saúde de cada serviço fechados, e cada porta interna só em `127.0.0.1`
+- Limite de tentativas de login por visitante, bancos isolados entre si e o role `vortex_chat_ro` só leitura
+- Uma saída de estoque vai da API ao alerta, pelo tópico e pela fila
+- Memória de cada container em repouso e depois de uso, contra o limite, e nenhum segredo nos logs
+- Usa as portas de sempre; uma que esteja ocupada muda para uma livre
+- A imagem do serviço de autorização que o `compose.yml` cita hoje ainda não lê o `AUTH_DEFAULT_ROLE`, então com ela a checagem do papel falha
+
+---
+
 ### 🐘 migrar-auth-db-pg18.sh
 Traz os usuários do PostgreSQL 17 do serviço de autorização (volume antigo `docker_auth-db-data`) para o PostgreSQL 18 (volume `vortex-auth-db-data-pg18`). A imagem 18 não sobe em cima do cluster 17, por isso o compose usa um volume novo e a migração é por `pg_dump` e restauração.
 
