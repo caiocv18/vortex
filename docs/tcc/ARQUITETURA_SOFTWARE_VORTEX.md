@@ -415,7 +415,7 @@ sequenceDiagram
 
 - **Access Token**: 15 minutos de validade
 - **Refresh Token**: 7 dias de validade  
-- **Rate Limiting**: 5 tentativas por minuto por IP
+- **Rate Limiting**: 5 falhas de login em 15 minutos, contadas pela conta ou pelo IP
 - **Logout**: Revogação imediata do refresh token; o access token já emitido vale até expirar
 - **Timing Attack Protection**: Delays consistentes em validações
 
@@ -627,14 +627,21 @@ public class JwtService {
 
 **Rate Limiting**:
 ```java
-@Component
+@ApplicationScoped
 public class RateLimitService {
-    private final int MAX_ATTEMPTS = 5;
-    private final int WINDOW_MINUTES = 60;
-    
-    public boolean isAllowed(String identifier) {
-        // Implementação com Redis/Cache para controle de taxa
-        return getAttempts(identifier) < MAX_ATTEMPTS;
+    @ConfigProperty(name = "auth.rate-limit.login-attempts") // padrão: 5
+    int maxLoginAttempts;
+
+    @ConfigProperty(name = "auth.rate-limit.window-minutes") // padrão: 15
+    int windowMinutes;
+
+    public boolean isAllowed(String email, String ipAddress) {
+        OffsetDateTime windowStart = OffsetDateTime.now(BusinessTime.ZONE).minusMinutes(windowMinutes);
+
+        // Falhas gravadas no PostgreSQL (auth.login_attempts) com a mesma conta ou o mesmo IP
+        long recentFailedAttempts = LoginAttempt.countRecentFailedAttempts(email, ipAddress, windowStart);
+
+        return recentFailedAttempts < maxLoginAttempts;
     }
 }
 ```
