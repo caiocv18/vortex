@@ -35,7 +35,7 @@
   - Sem proxy de `/api/`: o navegador chama os backends direto em `8080` e `8081`
 
 ### 📊 Infraestrutura
-- **PostgreSQL** (`postgres:18.6-alpine`): `5432` (dados do serviço de autorização)
+- **PostgreSQL** (`postgres:18.7-alpine`): `5432` (dados do serviço de autorização)
 - **Kafka** (`apache/kafka-native:4.4.0`, KRaft): `9092` (host) / `kafka:19092` (rede Docker). Não há mais ZooKeeper (a `2181` saiu)
 - **Kafka UI** (`kafbat/kafka-ui:v1.5.1`): `8090`, só com o profile `ui` (`--profile ui up -d kafka-ui`)
 - **Schema Registry** (profile `schema-registry` do `docker-compose.kafka.yml`): `8085` no host (dentro da rede continua `8081`)
@@ -113,7 +113,7 @@ docker ps --format 'table {{.Names}}\t{{.Ports}}'
 | Main Backend | Spring Boot 4.2 + Java 27 | 8080 | Dev/Prod | API principal do negócio |
 | Alerting Backend | Kotlin 2.4 + Spring Boot 4.2 | 8082 | Dev com `-m kafka` | Alertas de estoque mínimo (consome `vortex.movimento.estoque`) |
 | vortex-static | nginx 1.30.9 | 5173 e 3001 | Modo leve | Serve os dois frontends compilados |
-| PostgreSQL | PostgreSQL 18.6 | 5432 | Dev/Prod | Dados de autenticação |
+| PostgreSQL | PostgreSQL 18.7 | 5432 | Dev/Prod | Dados de autenticação |
 | Oracle | Oracle Database Free 23ai | 1521 | Prod | Dados da aplicação |
 | H2 Console | Database | 8080/h2-console | Dev | Console de desenvolvimento |
 | Kafka | Kafka 4.4 nativo (KRaft) | 9092 | Dev/Prod | Mensageria assíncrona |

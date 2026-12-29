@@ -73,7 +73,7 @@ jobs:
         run: printf '%s\n' 'tries = 10' 'waitretry = 60' 'retry_connrefused = on' 'retry_on_http_error = 429,500,502,503,504' > ~/.wgetrc
       - name: Build, lint, test and check coverage
         # Shorter than the job timeout, so the summary and the reports still run after a hang. The verify runs
-        # ktlint:check, the tests (embedded Kafka, Testcontainers PostgreSQL 18.6) and jacoco:check
+        # ktlint:check, the tests (embedded Kafka, Testcontainers PostgreSQL 18.7) and jacoco:check
         timeout-minutes: 15
         run: |
           ./mvnw -B -ntp verify

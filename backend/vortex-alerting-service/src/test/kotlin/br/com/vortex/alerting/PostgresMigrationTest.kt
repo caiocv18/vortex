@@ -24,7 +24,7 @@ import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 /**
- * The postgres profile on a real PostgreSQL 18.6: Flyway applies V1 and V2 and Hibernate validates the entities
+ * The postgres profile on a real PostgreSQL 18.7: Flyway applies V1 and V2 and Hibernate validates the entities
  * against it (ddl-auto=validate). Fails without Docker instead of skipping, like the app's Postgres tests.
  */
 @SpringBootTest
@@ -93,7 +93,7 @@ class PostgresMigrationTest
 
         companion object {
             private val postgres =
-                PostgreSQLContainer("postgres:18.6-alpine")
+                PostgreSQLContainer("postgres:18.7-alpine")
                     .withDatabaseName("vortex_alertas")
                     .withPassword(UUID.randomUUID().toString())
                     .apply { start() }

@@ -52,7 +52,7 @@ infra/
 
 | Serviço | Imagem | mem_limit |
 |---------|--------|-----------|
-| PostgreSQL (auth) | `postgres:18.6-alpine` | 256m |
+| PostgreSQL (auth) | `postgres:18.7-alpine` | 256m |
 | nginx estático (modo leve) | `nginx:1.30.9-alpine` | 32m |
 | Kafka | `apache/kafka-native:4.4.0` (GraalVM, KRaft, sem ZooKeeper) | 384m |
 | Kafka UI (profile `ui`) | `kafbat/kafka-ui:v1.5.1` | 384m |

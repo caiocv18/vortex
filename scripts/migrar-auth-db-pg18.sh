@@ -102,7 +102,7 @@ if [[ "$DESTINO" == "$DESTINO_PADRAO" ]] && command -v ss > /dev/null 2>&1 && ss
 fi
 
 IMAGEM_NOVA=$(sed -n 's/^[[:space:]]*image:[[:space:]]*\(postgres:[^[:space:]]*\).*/\1/p' "$AUTH_COMPOSE" | head -1)
-IMAGEM_NOVA=${IMAGEM_NOVA:-postgres:18.6-alpine}
+IMAGEM_NOVA=${IMAGEM_NOVA:-postgres:18.7-alpine}
 
 SUFIXO="$(date +%s)-$$"
 TEMP="vortex-auth-db-migracao-$SUFIXO"

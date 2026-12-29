@@ -20,7 +20,7 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
  */
 public abstract class PostgresContainerSupport {
 
-    protected static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:18.6-alpine")
+    protected static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:18.7-alpine")
             .withDatabaseName("vortex")
             .withPassword(StrongTestPasswords.generate());
 

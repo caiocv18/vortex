@@ -59,7 +59,7 @@ helm install vortex charts/vortex -n vortex --wait \
 | `secrets.database` | none, required | Secret with `password`. PostgreSQL reads it only on the first start of its volume |
 | `images.app.tag`, `images.auth.tag` | the chart's `appVersion` | A `sha-` tag that `images.yml` published |
 | `images.frontApp`, `images.frontAuth` | `vortex-front-app:local`, `vortex-front-auth:local` | The images built above |
-| `images.authDb` | `postgres:18.6-alpine` | The image of `docker-compose.auth.yml`; Dependabot updates it there, not here |
+| `images.authDb` | `postgres:18.7-alpine` | The image of `docker-compose.auth.yml`; Dependabot updates it there, not here |
 | `database.storage` | `1Gi` | Volume of the authorization service's PostgreSQL |
 | `resources.*` | see `values.yaml` | Requests and limits per workload |
 
