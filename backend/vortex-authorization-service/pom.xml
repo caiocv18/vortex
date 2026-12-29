@@ -42,6 +42,15 @@
                 <type>pom</type>
                 <scope>import</scope>
             </dependency>
+            <!--
+                A plataforma 3.40.2.1 traz a 5.35.0, com dois alertas. Sai quando ela trouxer a 5.36.1 ou mais nova. Ver
+                docs/security/alert-triage.md.
+            -->
+            <dependency>
+                <groupId>com.rabbitmq</groupId>
+                <artifactId>amqp-client</artifactId>
+                <version>5.37.1</version>
+            </dependency>
         </dependencies>
     </dependencyManagement>
 
