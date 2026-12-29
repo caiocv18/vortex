@@ -1,6 +1,6 @@
 # The N+1 queries of the reports: before and after
 
-The two report endpoints used to run one query per product. This page records how much that cost, measured on 2026-12-01 on commit `e0dafc7` plus the load test itself (the baseline), and the same measurement on 2026-12-02 after each report became one projection query (commit `ff341ab`, see [After the projection](#after-the-projection)).
+The two report endpoints used to run one query per product. This page records how much that cost, measured on 2026-12-01 on commit `e0dafc7` plus the load test itself (the baseline), and the same measurement on 2026-12-02 after each report became one projection query (commit `ff341ab`, see [After the projection](#after-the-projection)). [The paged movement list](#the-paged-movement-list) has numbers of its own, from 2026-12-29.
 
 ## What the code did
 
@@ -98,6 +98,51 @@ Runs 1 and 3 met every threshold and exited with 0. Run 2 met both p95 and error
 | Products by type: median | 173 to 207 ms | 21 to 25 ms |
 | Products by type: p95 | 390 to 547 ms | 35 to 95 ms |
 
+## The paged movement list
+
+`GET /api/movimentos` answers one page at a time and fetches the product and its type with an `@EntityGraph`. Until 2026-12-29 this page only said so; these are the numbers, measured on commit `65965d3` plus the k6 script of this section, `load/k6/movimentos.js`.
+
+**There is no "before".** The list became paged on 2026-11-20 (`69b45c1`) and the seed of 20,000 movements arrived on 2026-12-01 (`572396e`), so no commit has both the seed and the old list. The numbers below are a reference for the next change, not an improvement.
+
+The procedure is the one of [How it was measured](#how-it-was-measured), with these differences:
+
+- **Load:** the first page at `size=20`, the default, and at `size=100`, the largest the API serves, each at two requests per second for 5 minutes after the 60 seconds of warm-up. Each size has the objective of the reports as its own thresholds. Before the load, the script stops if a page comes back with fewer rows than it asked for.
+- **Data:** a new `perf-db`, with the migrations V1 to V6 and the same V1000 seed.
+- **Around the application:** the authorization service ran the same jar and JVM flags on a throwaway PostgreSQL kept in memory, without the launcher. The observability stack was off, so the application's OTLP exports failed on a closed port.
+- **Machine:** the same, with no other job in its queue and 5.8 to 6.1 GB free on the Windows host.
+
+### Queries per request
+
+Three requests of each size under `perf.sh app --calibrate`, after ten of warm-up:
+
+| Page | Statements (Hibernate session metrics) | Rows | Response |
+|---|---|---|---|
+| `size=20` | 2, 2, 2 | 20 of 20,000 | 3.7 kB |
+| `size=100` | 2, 2, 2 | 100 of 20,000 | 18 kB |
+
+The first statement brings the page, the product and the product type in one `SELECT` with two joins; the second is the `COUNT` behind `totalElements`. An N+1 would add a statement per product on the page; here the count is the same for 20 and for 100 rows.
+
+### Latency under load
+
+Three runs, each on an application that had just started. Times in milliseconds.
+
+| Page | Run | Requests | Requests/s | Median | p95 | p99 | Max | Errors | Objective (p95 < 500) |
+|---|---|---|---|---|---|---|---|---|---|
+| `size=20` | 1 | 601 | 2.0 | 46 | 103 | 209 | 569 | 0% | met |
+| | 2 | 601 | 2.0 | 34 | 58 | 100 | 212 | 0% | met |
+| | 3 | 601 | 2.0 | 35 | 80 | 117 | 768 | 0% | met |
+| `size=100` | 1 | 600 | 2.0 | 47 | 106 | 174 | 572 | 0% | met |
+| | 2 | 600 | 2.0 | 36 | 59 | 88 | 212 | 0% | met |
+| | 3 | 601 | 2.0 | 36 | 76 | 127 | 744 | 0% | met |
+
+The three runs dropped no iteration, met every threshold and exited with 0. The k6 summaries are in [after/](after/) (`k6-movimentos-run1.json` to `run3`). With the limit lowered to 1 ms the same script exits with 99, so the thresholds are enforced.
+
+- **The page size barely matters.** Five times the rows cost less than 2 ms at the median. No index covers `data_movimento`, so for either size PostgreSQL reads and joins the 20,000 movements and keeps the newest in a top-N sort. That part grows with the table, not with the page.
+- **That query is roughly half of the median request.** `EXPLAIN ANALYZE` of the statement Hibernate sends took 18 to 22 ms, in eight executions of each size over two sessions, with no load on the application. An earlier reading, a single execution of an equivalent statement for each size, gave 50 and 61 ms while another program was using four threads of the CPU on the Windows host. Repeated five times next to Hibernate's on the quiet machine, that statement took 18 to 21 ms.
+- **One more run was discarded.** An Airflow stack was running one DAG after another on the machine during it (71% of the CPU in use on average, against 13 to 23% in the three runs above), and `size=100` missed the objective with a p95 of 513 ms. It was repeated because it measured that load too, and it shows how little of the margin survives on a busy machine.
+
+Every consumer already reads the paged shape: the front uses the generated client, `data/scripts/seed-api.sh` and the client of `data/common` read `content`, and the MCP tool `listar_movimentos` calls the service and returns an envelope of its own.
+
 ## Reproduce it
 
 From the repository root, with the stack of [load/README.md](../../load/README.md) up (`perf-db`, the authorization service and `./load/perf.sh app`):
@@ -106,9 +151,15 @@ From the repository root, with the stack of [load/README.md](../../load/README.m
 docker compose -f load/docker-compose.yml --profile run run --rm k6
 ```
 
-The summary lands in `load/results/summary.json` and the flight recording in `load/results/baseline.jfr` when `./load/perf.sh stop` ends the JVM; both are overwritten by the next run, so rename them before it. The baseline is reproduced from `e0dafc7` (or any commit before `ff341ab`) and the after from `ff341ab` on: the launcher rebuilds the jar of the checked-out commit. The recordings of these six runs were not committed (about 19 MB of binary each).
+and for the movement list:
 
-The statement counts need no stack:
+```bash
+K6_SCRIPT=movimentos.js docker compose -f load/docker-compose.yml --profile run run --rm k6
+```
+
+The summary lands in `load/results/summary.json` and the flight recording in `load/results/baseline.jfr` when `./load/perf.sh stop` ends the JVM; both are overwritten by the next run, so rename them before it. The baseline is reproduced from `e0dafc7` (or any commit before `ff341ab`) and the after from `ff341ab` on: the launcher rebuilds the jar of the checked-out commit. The recordings of the six report runs were not committed (about 19 MB of binary each).
+
+The statement counts of the reports need no stack:
 
 ```bash
 cd backend/vortex-application-service && ./mvnw test -Dtest=RelatorioServiceQueryCountTest

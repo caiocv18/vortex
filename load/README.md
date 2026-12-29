@@ -1,6 +1,6 @@
 # Load test
 
-A [k6](https://k6.io) run against the two report endpoints of the main application, on a PostgreSQL seeded with 2,000 products and 20,000 stock movements. It exists to put a number on the reports before and after a change; the numbers themselves are in [docs/performance/n-plus-one.md](../docs/performance/n-plus-one.md).
+Two [k6](https://k6.io) runs against the main application, on a PostgreSQL seeded with 2,000 products and 20,000 stock movements: one on the two report endpoints, the other on the paged movement list. They exist to put a number on those endpoints before and after a change; the numbers themselves are in [docs/performance/n-plus-one.md](../docs/performance/n-plus-one.md).
 
 ## Layout
 
@@ -8,6 +8,8 @@ A [k6](https://k6.io) run against the two report endpoints of the main applicati
 |---|---|
 | `docker-compose.yml` | Project `perf`: the throwaway PostgreSQL `perf-db` (port 5433) and the `k6` service |
 | `k6/relatorios.js` | Two scenarios at a constant arrival rate, one per report, with the service level objective as thresholds |
+| `k6/movimentos.js` | The same for the first page of `GET /api/movimentos`, one scenario with `size=20` and one with `size=100` |
+| `k6/common.js` | What both scripts share: login, request, pace of a scenario and summary |
 | `perf.sh` | Writes `load/.env`, starts and stops the application on `perf-db`, registers the load user |
 | `.env.example` | Shape of `load/.env`, which holds every credential and stays out of git |
 | `results/` | Output of a run (k6 summary, application log, flight recording); git-ignored |
@@ -71,17 +73,27 @@ docker compose -f load/docker-compose.yml --profile run run --rm k6
 
 The two reports have different paces on purpose. One profit report keeps a database connection for seconds, and the pool has five: at two requests per second the run would measure the queue for a connection and end in errors, not the report. Start the application again before each run you want to compare, so every run begins from the same cold JVM and the same warm-up.
 
+The `k6` service runs `relatorios.js`. `K6_SCRIPT` picks another script of `k6/`, here the movement list:
+
+```bash
+K6_SCRIPT=movimentos.js docker compose -f load/docker-compose.yml --profile run run --rm k6
+```
+
+Before the load it reads one page of each size and stops when the answer is not a 200, or when the page comes back short: an application on the demo data (20 movements) would meet every threshold without measuring anything.
+
 k6 exits with 99 when a threshold fails. The summary, without the access token k6 keeps from its setup, goes to `load/results/summary.json`, and the flight recording to `load/results/baseline.jfr` when the application stops. Open the recording with JDK Mission Control or `jfr summary load/results/baseline.jfr`.
 
 ### Settings
 
-Environment variables of the `k6` service, with their defaults:
+Environment variables of the `k6` service, with their defaults (`K6_SCRIPT` is read by Compose, the others by the scripts):
 
 | Variable | Default | Meaning |
 |---|---|---|
+| `K6_SCRIPT` | `relatorios.js` | The file of `k6/` to run |
 | `LUCRO_EVERY` | `10s` | One request of the profit report every this long |
 | `TIPO_RATE` | `2` | Requests per second of the report by type |
-| `WARMUP` | `60s` | Both reports run this long first, at the same pace, outside every threshold |
+| `MOVIMENTOS_RATE` | `2` | Requests per second of the movement list, for each of the two page sizes |
+| `WARMUP` | `60s` | Both scenarios run this long first, at the same pace, outside every threshold |
 | `DURATION` | `5m` | Length of the measured part; with the warm-up, keep the run under the 15 minutes an access token lasts |
 | `PRODUCT_TYPE_ID` | `1` | Product type of the report by type; every type has 200 products |
 | `SUMMARY_FILE` | `/results/summary.json` | Where the summary is written, inside the container |
@@ -94,7 +106,7 @@ Time and query count are measured in different runs, because counting changes th
 ./load/perf.sh app --calibrate
 ```
 
-Call a report once with a token of the load user, then read the count from either side:
+Call the endpoint once with a token of the load user, then read the count from either side:
 
 - in `load/results/app.log`, the `org.hibernate.session.metrics` entry of the request has a line `executing <n> JDBC statements`;
 - in Grafana (`http://localhost:3030`, Explore, Tempo), the trace of the request has one span per statement.
