@@ -85,7 +85,8 @@ resource "aws_ebs_volume" "data" {
   encrypted         = true
 
   tags = {
-    Name = "vortex-demo-data"
+    Name   = "vortex-demo-data"
+    Backup = "vortex-demo-data" # what the snapshot policy in backup.tf looks for
   }
 
   lifecycle {
