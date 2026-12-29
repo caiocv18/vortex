@@ -2,7 +2,7 @@ package br.com.vortex.authorization.config;
 
 import io.opentelemetry.context.propagation.TextMapPropagator;
 import io.quarkus.opentelemetry.runtime.propagation.TextMapPropagatorCustomizer;
-import jakarta.inject.Singleton;
+import jakarta.enterprise.context.ApplicationScoped;
 
 /**
  * Descarta um {@code tracestate} longo antes de o OpenTelemetry o ler. Com a telemetria ligada o cabeçalho é lido em
@@ -11,7 +11,7 @@ import jakarta.inject.Singleton;
  * API corrigida não serve, porque o SDK da plataforma não sobe com ela. Esta classe sai quando a plataforma trouxer o
  * opentelemetry-api 1.67.0 ou mais novo.
  */
-@Singleton
+@ApplicationScoped
 public class TracestateLimit implements TextMapPropagatorCustomizer {
 
     @Override
