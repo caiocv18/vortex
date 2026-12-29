@@ -10,7 +10,8 @@ from pyspark.sql import Column, DataFrame, Window
 from pyspark.sql import functions as F
 from pyspark.sql.types import DecimalType
 
-# The only columns read from curated_movements: user_key and every other column stay in BigQuery
+# The only columns read from curated_movements: user_key and every other column stay in BigQuery. So does
+# profit: events of an application without the fix of 2026-12-22 carry a wrong one (ADR 0008)
 SOURCE_COLUMNS = (
     "event_id",
     "event_ts",
@@ -21,13 +22,14 @@ SOURCE_COLUMNS = (
     "quantity",
     "sale_value",
     "supplier_value",
-    "profit",
 )
 TIMEZONE = "America/Sao_Paulo"
 # BigQuery NUMERIC; a wider scale would make the connector write BIGNUMERIC
 MONEY = DecimalType(38, 9)
 # Operands of value times quantity. decimal(38,9) times a long would need 59 digits, so Spark would cut the
-# scale to 6; 27 + 10 + 1 = 38 digits keep all 9 (18 integer digits of value, 10 of quantity)
+# scale to 6; 27 + 10 + 1 = 38 digits keep all 9 (18 integer digits of value, 10 of quantity). A difference of
+# two values is cast before and after: decimal(38,9) minus decimal(38,9) has scale 8, and decimal(27,9) minus
+# decimal(27,9) is a decimal(28,9), whose product with the quantity has scale 8
 UNIT_VALUE = DecimalType(27, 9)
 QUANTITY = DecimalType(10, 0)
 
@@ -40,8 +42,8 @@ def _money(column: Column) -> Column:
     return column.cast(MONEY)
 
 
-def _times_quantity(value: str) -> Column:
-    return F.col(value).cast(UNIT_VALUE) * F.col("quantity").cast(QUANTITY)
+def _times_quantity(value: Column) -> Column:
+    return value.cast(UNIT_VALUE) * F.col("quantity").cast(QUANTITY)
 
 
 def daily_movements(movements: DataFrame, run_id: str, computed_at: datetime) -> DataFrame:
@@ -61,15 +63,17 @@ def daily_movements(movements: DataFrame, run_id: str, computed_at: datetime) ->
         .where(F.col("_copy") == 1)
     )
     day = F.to_date(F.from_utc_timestamp(F.col("event_ts"), TIMEZONE))
+    sale = F.col("sale_value").cast(UNIT_VALUE)
+    supplier = F.col("supplier_value").cast(UNIT_VALUE)
     return (
         events.groupBy(day.alias("movement_date"), "product_id", "movement_type")
         .agg(
             F.max("product_description").alias("product_description"),
             F.count(F.lit(1)).alias("movements"),
             F.sum("quantity").alias("units"),
-            _money(F.sum(_times_quantity("sale_value"))).alias("revenue"),
-            _money(F.sum(_times_quantity("supplier_value"))).alias("supplier_cost"),
-            _money(F.sum("profit")).alias("profit"),
+            _money(F.sum(_times_quantity(sale))).alias("revenue"),
+            _money(F.sum(_times_quantity(supplier))).alias("supplier_cost"),
+            _money(F.sum(_times_quantity(sale - supplier))).alias("profit"),
         )
         .select(
             "movement_date",

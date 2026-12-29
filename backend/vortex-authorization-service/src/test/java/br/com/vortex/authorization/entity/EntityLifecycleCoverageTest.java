@@ -46,38 +46,6 @@ class EntityLifecycleCoverageTest {
         assertSame(FIXED, token.createdAt);
     }
 
-    @Test
-    void refreshTokenIsInvalidWhenRevokedEvenBeforeExpiry() {
-        RefreshToken token = new RefreshToken();
-        token.expiresAt = OffsetDateTime.now(BusinessTime.ZONE).plusHours(1);
-
-        token.revoke();
-
-        assertEquals(Boolean.TRUE, token.revoked);
-        assertFalse(token.isValid());
-    }
-
-    @Test
-    void refreshTokenIsInvalidWithoutExpiry() {
-        RefreshToken token = new RefreshToken();
-        token.revoked = false;
-        token.expiresAt = null;
-
-        assertFalse(token.isValid());
-    }
-
-    @Test
-    void refreshTokenWithNullRevokedIsValidUntilExpiry() {
-        RefreshToken token = new RefreshToken();
-        token.revoked = null;
-        token.expiresAt = OffsetDateTime.now(BusinessTime.ZONE).plusHours(1);
-
-        assertTrue(token.isValid());
-
-        token.expiresAt = OffsetDateTime.now(BusinessTime.ZONE).minusSeconds(1);
-        assertFalse(token.isValid());
-    }
-
     // PasswordResetToken
 
     @Test

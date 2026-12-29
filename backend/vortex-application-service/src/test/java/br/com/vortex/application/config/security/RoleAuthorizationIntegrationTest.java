@@ -19,6 +19,10 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.client.EntityExchangeResult;
 import org.springframework.test.web.servlet.client.RestTestClient;
 
+import java.time.DayOfWeek;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.temporal.TemporalAdjusters;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -81,6 +85,7 @@ class RoleAuthorizationIntegrationTest {
                 ApiCall.get("/api/movimentos"),
                 ApiCall.get("/api/movimentos?q=a&tipo=SAIDA&page=0&size=5&sort=dataMovimento,asc"),
                 ApiCall.get("/api/movimentos/1"),
+                ApiCall.get("/api/previsoes?produtoId=1&semanas=4"),
                 ApiCall.get("/api/relatorios/lucro-por-produto"),
                 ApiCall.get("/api/relatorios/produtos-por-tipo?tipoProdutoId=1"));
     }
@@ -102,7 +107,8 @@ class RoleAuthorizationIntegrationTest {
                 new ApiCall(HttpMethod.DELETE, "/api/produtos/1", null),
                 new ApiCall(HttpMethod.POST, "/api/movimentos", movimento),
                 new ApiCall(HttpMethod.PUT, "/api/movimentos/1", movimento),
-                new ApiCall(HttpMethod.DELETE, "/api/movimentos/1", null));
+                new ApiCall(HttpMethod.DELETE, "/api/movimentos/1", null),
+                new ApiCall(HttpMethod.POST, "/api/previsoes/lote", previsoes(1)));
     }
 
     static Stream<ApiCall> queues() {
@@ -176,6 +182,16 @@ class RoleAuthorizationIntegrationTest {
         assertEquals(HttpStatus.NO_CONTENT, delete(role, "/api/produtos/" + productId));
     }
 
+    @ParameterizedTest(name = "{0} grava previsões")
+    @ValueSource(strings = {"USER", "MANAGER", "ADMIN"})
+    void writerRolesStoreForecasts(String role) {
+        long productId = Long.parseLong(create(role, "/api/produtos", produto("Produto das previsões de " + role)));
+
+        assertEquals(HttpStatus.NO_CONTENT,
+                send(new ApiCall(HttpMethod.POST, "/api/previsoes/lote", previsoes(productId)), role).getStatus());
+        assertEquals(HttpStatus.NO_CONTENT, delete(role, "/api/produtos/" + productId));
+    }
+
     @ParameterizedTest(name = "token sem papel não acessa {0}")
     @MethodSource("everyCall")
     void tokenWithoutRolesIsForbidden(ApiCall call) {
@@ -233,6 +249,14 @@ class RoleAuthorizationIntegrationTest {
 
     private static Map<String, Object> movimento(long produtoId, int quantidade) {
         return Map.of("tipoMovimentacao", "ENTRADA", "quantidadeMovimentada", quantidade, "produtoId", produtoId);
+    }
+
+    /** Um lote de uma previsão, de uma semana passada que nenhuma consulta alcança. */
+    private static Map<String, Object> previsoes(long produtoId) {
+        LocalDate semana = LocalDate.now().minusWeeks(4).with(TemporalAdjusters.previous(DayOfWeek.MONDAY));
+        return Map.of("previsoes", List.of(Map.of("produtoId", produtoId, "semana", semana.toString(),
+                "quantidadePrevista", 5, "limiteInferior", 3, "limiteSuperior", 8, "modelo", "teste",
+                "geradoEm", Instant.now().toString())));
     }
 
     private static Map<String, Object> validationFor(String token) {

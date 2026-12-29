@@ -362,8 +362,20 @@
         ]
       },
       "post": {
-        "description": "Cria um novo movimento de estoque com os dados fornecidos",
+        "description": "Cria um novo movimento de estoque com os dados fornecidos. Com o cabeçalho Idempotency-Key, repetir o mesmo pedido devolve o movimento já criado, sem criar outro.",
         "operationId": "createMovimento",
+        "parameters": [
+          {
+            "description": "UUID escolhido por quem chama, um por movimento. Repetido pelo mesmo usuário com os mesmos dados, devolve o movimento já criado; é o que torna segura uma nova tentativa depois de uma chamada sem resposta",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -383,13 +395,16 @@
                 }
               }
             },
-            "description": "Movimento de estoque criado com sucesso"
+            "description": "Movimento de estoque criado com sucesso, ou o que a Idempotency-Key já tinha criado"
           },
           "400": {
-            "description": "Dados inválidos, estoque insuficiente ou saldo acima do máximo"
+            "description": "Dados ou Idempotency-Key inválidos, estoque insuficiente ou saldo acima do máximo"
           },
           "404": {
             "description": "Produto não encontrado"
+          },
+          "409": {
+            "description": "A Idempotency-Key já foi usada com outros dados, ou o movimento dela foi excluído"
           }
         },
         "summary": "Cria um novo movimento de estoque",

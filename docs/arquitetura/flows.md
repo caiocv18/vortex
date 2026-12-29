@@ -20,7 +20,7 @@ sequenceDiagram
     S->>I: redirect, refresh token in the URL fragment
     I->>I: reads and clears the fragment before the router
     I->>A: POST /api/auth/refresh
-    A-->>I: new access token
+    A-->>I: new access and refresh tokens
     I->>P: GET /api/... with Authorization: Bearer
     P->>A: POST /api/auth/validate-token (JwtAuthenticationFilter)
     alt authorization service answers
@@ -30,6 +30,33 @@ sequenceDiagram
     end
     P-->>I: data allowed by the role matrix
 ```
+
+## Renewing the session
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant I as Inventory app
+    participant A as Authorization service
+    participant D as Auth database
+
+    I->>A: POST /api/auth/refresh, the stored refresh token
+    A->>A: checks signature, issuer, expiration and type
+    A->>D: finds the row by the SHA-256 of the token, in a family with no revoked row
+    alt first use, or rotated less than 10 s ago
+        A->>D: marks the row as rotated, adds the next one to the family
+        A-->>I: new access and refresh tokens
+    else rotated before that: a copy
+        A->>D: revokes the family, writes REFRESH_TOKEN_REUSED to the audit log
+        A-->>I: 401, and the app goes to the sign-in page
+    else the service fails
+        A-->>I: 500, and the app keeps the session
+    end
+```
+
+A family is a session: it starts at the sign-in, keeps that expiration however many times it is renewed, and
+ends as a whole on logout, password reset or reuse
+([ADR 0022](../adr/0022-refresh-token-rotation-and-reuse-detection.md)).
 
 ## A stock movement
 

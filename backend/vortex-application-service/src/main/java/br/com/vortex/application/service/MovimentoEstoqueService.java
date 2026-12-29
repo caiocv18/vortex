@@ -22,6 +22,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.stream.Stream;
 
 import static br.com.vortex.application.repository.MovimentoEstoqueSpecifications.comDescricaoDoProdutoContendo;
@@ -31,8 +32,8 @@ import static br.com.vortex.application.repository.MovimentoEstoqueSpecification
  * Serviço para operações relacionadas a MovimentoEstoque.
  *
  * <p>O produto guardado no cache leva o saldo, então toda gravação daqui o limpa. A edição pode mexer em dois produtos,
- * e a exclusão só recebe o id do movimento: as duas limpam todos. {@link #criarNaHora} não limpa, porque roda dentro da
- * transação de quem a chama: é essa classe que limpa, depois do commit.
+ * e a exclusão só recebe o id do movimento: as duas limpam todos. {@link #criarNaHora} e {@link #criarComOperationId} não
+ * limpam, porque rodam dentro da transação de quem as chama: é essa classe que limpa, depois do commit.
  */
 @Service
 public class MovimentoEstoqueService {
@@ -75,9 +76,29 @@ public class MovimentoEstoqueService {
     @CacheEvict(value = "produtos", key = "#movimentoEstoqueDTO.produtoId")
     @Transactional
     public MovimentoEstoqueDTO criar(MovimentoEstoqueDTO movimentoEstoqueDTO, String usuarioId) {
+        return criarNoModoLigado(movimentoEstoqueDTO, usuarioId, null);
+    }
+
+    /**
+     * Como {@link #criar}, para quem já reconhece a repetição do pedido ({@link MovimentoIdempotenteService}).
+     *
+     * @param movimentoEstoqueDTO DTO com os dados do movimento de estoque
+     * @param usuarioId ID do usuário que está realizando a operação
+     * @param operationId id da mensagem no modo assíncrono, o mesmo a cada repetição; no síncrono não é usado
+     * @return DTO do movimento de estoque criado
+     * @throws ResourceNotFoundException se o produto não for encontrado
+     * @throws EstoqueInsuficienteException se não houver estoque suficiente para uma saída
+     */
+    @Transactional
+    public MovimentoEstoqueDTO criarComOperationId(MovimentoEstoqueDTO movimentoEstoqueDTO, String usuarioId, String operationId) {
+        return criarNoModoLigado(movimentoEstoqueDTO, usuarioId, operationId);
+    }
+
+    /** Com o {@code operationId} nulo, quem gera o da mensagem é o {@link SqsProducerService}. */
+    private MovimentoEstoqueDTO criarNoModoLigado(MovimentoEstoqueDTO movimentoEstoqueDTO, String usuarioId, String operationId) {
         // Se processamento assíncrono estiver habilitado, envia para SQS
         if (processamentoAssincronoEnabled) {
-            return criarAssincrono(movimentoEstoqueDTO, usuarioId);
+            return criarAssincrono(movimentoEstoqueDTO, usuarioId, operationId);
         }
         
         // Processamento síncrono (comportamento original)
@@ -100,13 +121,14 @@ public class MovimentoEstoqueService {
     /**
      * Cria movimento de estoque de forma assíncrona via SQS.
      */
-    private MovimentoEstoqueDTO criarAssincrono(MovimentoEstoqueDTO movimentoEstoqueDTO, String usuarioId) {
+    private MovimentoEstoqueDTO criarAssincrono(MovimentoEstoqueDTO movimentoEstoqueDTO, String usuarioId, String operationId) {
         // Valida se o produto existe antes de enviar para a fila
         Produto produto = produtoRepository.findById(movimentoEstoqueDTO.getProdutoId())
                 .orElseThrow(() -> new ResourceNotFoundException(PRODUTO, "id", movimentoEstoqueDTO.getProdutoId()));
 
         // Cria mensagem para SQS
         MovimentoEstoqueMessageDTO message = new MovimentoEstoqueMessageDTO();
+        message.setOperationId(operationId);
         message.setTipoMovimentacao(movimentoEstoqueDTO.getTipoMovimentacao());
         message.setQuantidadeMovimentada(movimentoEstoqueDTO.getQuantidadeMovimentada());
         message.setProdutoId(movimentoEstoqueDTO.getProdutoId());
@@ -123,7 +145,7 @@ public class MovimentoEstoqueService {
         responseDTO.setQuantidadeMovimentada(movimentoEstoqueDTO.getQuantidadeMovimentada());
         responseDTO.setProdutoId(movimentoEstoqueDTO.getProdutoId());
         responseDTO.setProdutoDescricao(produto.getDescricao());
-        responseDTO.setDataMovimento(LocalDateTime.now(BusinessTime.ZONE));
+        responseDTO.setDataMovimento(agora());
 
         // Envia auditoria
         sqsProducerService.enviarAuditoria(
@@ -152,7 +174,7 @@ public class MovimentoEstoqueService {
         Integer estoqueAnterior = produto.getQuantidadeEmEstoque();
         
         MovimentoEstoque movimentoEstoque = new MovimentoEstoque();
-        movimentoEstoque.setDataMovimento(LocalDateTime.now(BusinessTime.ZONE));
+        movimentoEstoque.setDataMovimento(agora());
         movimentoEstoque.setTipoMovimentacao(movimentoEstoqueDTO.getTipoMovimentacao());
         movimentoEstoque.setQuantidadeMovimentada(movimentoEstoqueDTO.getQuantidadeMovimentada());
         movimentoEstoque.setProduto(produto);
@@ -191,6 +213,11 @@ public class MovimentoEstoqueService {
         publicarMovimentoCriado(savedMovimento, estoqueAnterior, usuarioId);
 
         return mapToDTO(savedMovimento);
+    }
+
+    /** Só até o microssegundo, que é o que a coluna guarda: a resposta da criação traz a mesma data que uma leitura depois. */
+    private static LocalDateTime agora() {
+        return LocalDateTime.now(BusinessTime.ZONE).truncatedTo(ChronoUnit.MICROS);
     }
 
     /**

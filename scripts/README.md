@@ -274,6 +274,15 @@ AWS_PROFILE=<profile> scripts/publicar-fronts.sh login    # one site
 
 ---
 
+### 🌳 maven-tree-to-snapshot.sh
+Turns the resolved tree of a Maven module into a snapshot for GitHub's Dependency submission API. The workflow `dependency-submission.yml` runs it after each merge and sends the result ([ADR 0005](../docs/adr/0005-master-ruleset-dependabot-and-immutable-releases.md), amendment of 2026-12-28). It needs `jq` and the variables of GitHub Actions, and sends nothing by itself. Its tests need no Maven and no network:
+
+```bash
+bash scripts/test-maven-tree-to-snapshot.sh   # exits 1 when a test fails
+```
+
+---
+
 ## Convenções de Scripts
 
 ### Estrutura Padrão

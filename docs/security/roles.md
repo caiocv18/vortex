@@ -10,6 +10,8 @@ While the authorization service is unreachable, `AuthServiceClient` falls back t
 |---|:---:|:---:|:---:|:---:|
 | `GET /api/tipos-produto`, `/api/produtos`, `/api/movimentos` (list, paged on products and movements whatever the filters, and `/{id}`) | yes | yes | yes | yes |
 | `GET /api/relatorios/**` | yes | yes | yes | yes |
+| `GET /api/previsoes` (weekly forecasts of a product) | yes | yes | yes | yes |
+| `POST /api/previsoes/lote` (stores a batch of weekly forecasts) | no | yes | yes | yes |
 | `POST`, `PUT`, `DELETE` on `/api/tipos-produto`, `/api/produtos`, `/api/movimentos` | no | yes | yes | yes |
 | `/api/queues/**` (queue monitoring and `POST /{nomeFila}/test-message`) | no | no | no | yes |
 | Purchase order approval (planned, not implemented yet) | no | no | yes | no |

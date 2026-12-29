@@ -13,6 +13,11 @@ output "data_volume_id" {
   value       = aws_ebs_volume.data.id
 }
 
+output "data_snapshot_policy_id" {
+  description = "Id of the Data Lifecycle Manager policy that snapshots the data volume, to check its state."
+  value       = aws_dlm_lifecycle_policy.data.id
+}
+
 output "security_group_id" {
   description = "Id of the demo-origin security group (IPv4 ingress and all egress)."
   value       = aws_security_group.origin.id

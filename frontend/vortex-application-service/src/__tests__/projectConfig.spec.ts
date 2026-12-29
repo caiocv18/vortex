@@ -59,7 +59,7 @@ describe('index.html', () => {
   })
 })
 
-describe('playwright.config.ts target', () => {
+describe('playwright.config.ts', () => {
   async function loadConfig(env: { PLAYWRIGHT_BASE_URL: string; CI: string }) {
     vi.resetModules()
     vi.stubEnv('PLAYWRIGHT_BASE_URL', env.PLAYWRIGHT_BASE_URL)
@@ -104,5 +104,27 @@ describe('playwright.config.ts target', () => {
       url: 'http://localhost:5173',
       reuseExistingServer: false,
     })
+  })
+
+  // Sem isto o teste que falha e passa na nova tentativa deixa o job verde
+  it('fails a run with a flaky test on CI, where the retries are', async () => {
+    const onCi = await loadConfig({ PLAYWRIGHT_BASE_URL: '', CI: 'true' })
+    const local = await loadConfig({ PLAYWRIGHT_BASE_URL: '', CI: '' })
+
+    expect(onCi).toMatchObject({ retries: 2, failOnFlakyTests: true })
+    expect(local).toMatchObject({ retries: 0, failOnFlakyTests: false })
+  })
+
+  // O relatório HTML só é gravado quando o próprio Playwright encerra a execução. O limite do passo do workflow mata o
+  // shell sem avisar o Playwright, então o globalTimeout tem de chegar antes, com folga para gravar o relatório
+  it('ends a CI run on its own before the e2e workflow step is killed', async () => {
+    const workflow = readFileSync(path.join(projectRoot, '../../.github/workflows/e2e.yml'), 'utf8')
+    const [, stepMinutes] = /- name: Run the suite\n[\s\S]*?timeout-minutes: (\d+)/.exec(workflow)!
+    const onCi = await loadConfig({ PLAYWRIGHT_BASE_URL: '', CI: 'true' })
+    const local = await loadConfig({ PLAYWRIGHT_BASE_URL: '', CI: '' })
+
+    expect(onCi.globalTimeout).toBeGreaterThan(0)
+    expect(onCi.globalTimeout).toBeLessThanOrEqual((Number(stepMinutes) - 2) * 60 * 1000)
+    expect(local.globalTimeout).toBe(0)
   })
 })
