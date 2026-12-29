@@ -75,6 +75,28 @@ class SecurityConfigurationValidatorTest {
         assertDoesNotThrow(() -> validate("dev", strongSecret(), H2_URL, "vortex"));
     }
 
+    /** O role do chat do estoque é mais um login no banco da aplicação: vale para ele a regra da senha do dono. */
+    @Test
+    void productionRefusesAWeakPasswordForTheChatRole() {
+        assertThrows(IllegalStateException.class, () -> validateProductionWith(
+                "vortex.chat.enabled", "true", "vortex.chat.datasource.password", "vortex"));
+        assertDoesNotThrow(() -> validateProductionWith(
+                "vortex.chat.enabled", "true", "vortex.chat.datasource.password", StrongTestPasswords.generate()));
+    }
+
+    /** Com o chat desligado, a variável da senha dele pode não existir. */
+    @Test
+    void productionDoesNotReadTheChatPasswordWithTheChatOff() {
+        assertDoesNotThrow(() -> validateProductionWith(
+                "vortex.chat.enabled", "false", "vortex.chat.datasource.password", "${VORTEX_CHAT_DB_PASSWORD}"));
+    }
+
+    /** Fora do perfil postgres o chat não roda, e a chave da senha nem existe: o prd com Oracle sobe. */
+    @Test
+    void productionDoesNotAskForTheChatPasswordWithoutThePostgresProfile() {
+        assertDoesNotThrow(() -> validateProductionWith("vortex.chat.enabled", "true"));
+    }
+
     @Test
     void productionRefusesAnEnabledH2Console() {
         assertThrows(IllegalStateException.class,
@@ -113,15 +135,17 @@ class SecurityConfigurationValidatorTest {
         assertDoesNotThrow(() -> validator.run(null));
     }
 
-    /** Produção (cloud) que passaria no validador, mais uma propriedade em teste. */
-    private static void validateProductionWith(String key, String value) {
+    /** Produção (cloud) que passaria no validador, mais as propriedades em teste: chave, valor, chave, valor. */
+    private static void validateProductionWith(String... properties) {
         JwtProperties jwt = new JwtProperties();
         jwt.setSecret(strongSecret());
         MockEnvironment environment = new MockEnvironment()
                 .withProperty("spring.datasource.url", POSTGRES_URL)
                 .withProperty("spring.datasource.password", StrongTestPasswords.generate())
-                .withProperty("spring.datasource.hikari.maximum-pool-size", "5")
-                .withProperty(key, value);
+                .withProperty("spring.datasource.hikari.maximum-pool-size", "5");
+        for (int i = 0; i < properties.length; i += 2) {
+            environment.setProperty(properties[i], properties[i + 1]);
+        }
         environment.setActiveProfiles("cloud");
 
         new SecurityConfigurationValidator(jwt, environment).run(null);

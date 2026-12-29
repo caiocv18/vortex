@@ -42,6 +42,7 @@
 		<!-- A 2.34.0-alpha é a que foi compilada contra o SDK 1.68.0 gerenciado pelo Boot 4.2.1. Só muda junto com
 		     o parent (o Dependabot ignora esta dependência): a do instrumentation que casa com o novo SDK -->
 		<opentelemetry-logback-appender.version>2.34.0-alpha</opentelemetry-logback-appender.version>
+		<jsqlparser.version>5.4</jsqlparser.version>
 		<!-- Vazio de propósito: o surefire usa @{argLine}, que um agente (ex.: JaCoCo) pode preencher -->
 		<argLine/>
 		<!-- Mesma versão do auth -->
@@ -270,6 +271,14 @@
 			<artifactId>jjwt-jackson</artifactId>
 			<version>${jjwt.version}</version>
 			<scope>runtime</scope>
+		</dependency>
+
+		<!-- Guarda do chat do estoque (ADR 0021): lê o SELECT antes de ele chegar ao banco. LGPL 2.1 ou Apache 2.0,
+		     à escolha; sem dependências -->
+		<dependency>
+			<groupId>com.github.jsqlparser</groupId>
+			<artifactId>jsqlparser</artifactId>
+			<version>${jsqlparser.version}</version>
 		</dependency>
 
 		<!-- Testes -->
