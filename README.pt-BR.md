@@ -98,7 +98,7 @@ Cada serviço tem o próprio workflow no GitHub Actions, que só compila quando 
 | Workflow | O que roda |
 |---|---|
 | `app-service` | `./mvnw -B -ntp verify`: testes unitários e de integração, PostgreSQL 18 pelo Testcontainers, gates do JaCoCo em 100% das linhas e dos branches |
-| `auth-service` | `./mvnw -B -ntp verify`: testes em H2, gates do JaCoCo em 100% das linhas e dos branches |
+| `auth-service` | `./mvnw -B -ntp verify`: testes em H2, corridas do refresh token e a migração V7 no PostgreSQL 18 pelo Testcontainers, gates do JaCoCo em 100% das linhas e dos branches |
 | `front-app` | ESLint, checagem de tipos com `vue-tsc`, Vitest, build de produção |
 | `front-auth` | ESLint, checagem de tipos, Vitest, build de produção |
 | `launcher` | ShellCheck, `bash -n` e o bit de execução em todo script, mais os testes do próprio launcher |
@@ -108,7 +108,7 @@ O badge de cobertura conta instruções (C0 do JaCoCo) do serviço de aplicaçã
 
 ```bash
 cd backend/vortex-application-service && ./mvnw verify        # precisa de Docker para o Testcontainers
-cd backend/vortex-authorization-service && ./mvnw verify
+cd backend/vortex-authorization-service && ./mvnw verify      # precisa de Docker para o Testcontainers
 cd backend/vortex-alerting-service && ./mvnw verify           # ktlint, Kafka embutido, Testcontainers
 cd frontend/vortex-application-service && npx eslint . && npm run type-check && npx vitest run
 cd frontend/vortex-authorization-service && npm run lint && npm run type-check && npx vitest run

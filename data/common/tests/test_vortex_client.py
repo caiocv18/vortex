@@ -39,6 +39,11 @@ def test_refreshes_before_the_token_expires(api, novo_cliente):
     cliente.obter("/api/tipos-produto")
     assert (api.posts(LOGIN), api.posts(REFRESH)) == (1, 1)
     assert api.cabecalhos[-1]["Authorization"] == "Bearer access-2"
+    # Renewing again only works with the refresh token of the last answer
+    agora[0] = 1680
+    cliente.obter("/api/tipos-produto")
+    assert (api.posts(LOGIN), api.posts(REFRESH)) == (1, 2)
+    assert api.cabecalhos[-1]["Authorization"] == "Bearer access-3"
 
 
 def test_a_401_in_the_middle_refreshes_and_posts_once(api, novo_cliente):

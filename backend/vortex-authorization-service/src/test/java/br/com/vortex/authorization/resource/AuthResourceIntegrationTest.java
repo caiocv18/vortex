@@ -432,7 +432,7 @@ class AuthResourceIntegrationTest {
             .body("success", is(true))
             .body("message", is("Token refreshed successfully"))
             .body("data.accessToken", notNullValue())
-            .body("data.refreshToken", is(issuedRefreshToken))
+            .body("data.refreshToken", allOf(notNullValue(), not(issuedRefreshToken)))
             .body("data.user.email", is(registerRequest.email));
     }
     
@@ -689,7 +689,7 @@ class AuthResourceIntegrationTest {
         // Controle: mesmas claims e mesma linha no banco; o que muda entre os dois é só a chave
         String genuine = refreshTokenClaims(registerRequest.email).sign();
         storeRefreshToken(registerRequest.email, genuine);
-        refresh(genuine).statusCode(200).body("data.refreshToken", is(genuine));
+        refresh(genuine).statusCode(200);
 
         String foreign = refreshTokenClaims(registerRequest.email).sign(foreignKey);
         storeRefreshToken(registerRequest.email, foreign);

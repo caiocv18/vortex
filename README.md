@@ -100,7 +100,7 @@ Each service has its own GitHub Actions workflow, which builds only when that se
 | Workflow | What it runs |
 |---|---|
 | `app-service` | `./mvnw -B -ntp verify`: unit and integration tests, PostgreSQL 18 through Testcontainers, JaCoCo gates at 100% of lines and branches |
-| `auth-service` | `./mvnw -B -ntp verify`: tests on H2, JaCoCo gates at 100% of lines and branches |
+| `auth-service` | `./mvnw -B -ntp verify`: tests on H2, refresh token races and the V7 migration on PostgreSQL 18 through Testcontainers, JaCoCo gates at 100% of lines and branches |
 | `front-app` | ESLint, `vue-tsc` type check, Vitest, production build |
 | `front-auth` | ESLint, type check, Vitest, production build |
 | `launcher` | ShellCheck, `bash -n` and the executable bit on every script, plus the launcher's own tests |
@@ -110,7 +110,7 @@ The coverage badge counts instructions (JaCoCo C0) of the application service, s
 
 ```bash
 cd backend/vortex-application-service && ./mvnw verify        # needs Docker for Testcontainers
-cd backend/vortex-authorization-service && ./mvnw verify
+cd backend/vortex-authorization-service && ./mvnw verify      # needs Docker for Testcontainers
 cd backend/vortex-alerting-service && ./mvnw verify           # ktlint, embedded Kafka, Testcontainers
 cd frontend/vortex-application-service && npx eslint . && npm run type-check && npx vitest run
 cd frontend/vortex-authorization-service && npm run lint && npm run type-check && npx vitest run

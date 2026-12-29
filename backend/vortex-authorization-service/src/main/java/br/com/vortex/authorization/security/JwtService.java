@@ -8,6 +8,7 @@ import org.eclipse.microprofile.jwt.JsonWebToken;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.time.OffsetDateTime;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -22,6 +23,9 @@ public class JwtService {
 
     @ConfigProperty(name = "auth.jwt.refresh-token-expiration")
     Duration refreshTokenExpiration;
+
+    @ConfigProperty(name = "auth.jwt.refresh-token-reuse-tolerance")
+    Duration refreshTokenReuseTolerance;
 
     public String generateAccessToken(User user) {
         Set<String> roles = user.roles != null ? 
@@ -40,12 +44,12 @@ public class JwtService {
             .sign();
     }
 
-    public String generateRefreshToken(User user) {
+    public String generateRefreshToken(User user, OffsetDateTime expiresAt) {
         return Jwt.issuer(issuer)
             .upn(user.email)
             .subject(user.id.toString())
             .claim("type", "refresh")
-            .expiresAt(Instant.now().plus(refreshTokenExpiration))
+            .expiresAt(expiresAt.toInstant())
             .sign();
     }
 
@@ -59,5 +63,9 @@ public class JwtService {
 
     public Duration getRefreshTokenExpiration() {
         return refreshTokenExpiration;
+    }
+
+    public Duration getRefreshTokenReuseTolerance() {
+        return refreshTokenReuseTolerance;
     }
 }

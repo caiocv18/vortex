@@ -185,6 +185,13 @@
             <artifactId>quarkus-jdbc-h2</artifactId>
             <scope>test</scope>
         </dependency>
+        <!-- PostgreSQL 18 real para as migrações e a corrida do refresh token (PostgresTestProfile); versão
+             gerenciada pelo quarkus-bom -->
+        <dependency>
+            <groupId>org.testcontainers</groupId>
+            <artifactId>testcontainers-postgresql</artifactId>
+            <scope>test</scope>
+        </dependency>
         <!-- Cobertura dos @QuarkusTest: o agente comum do JaCoCo vê as classes já transformadas
              pelo Quarkus (Panache, ArC), que não batem com target/classes, e a cobertura saía
              quase toda descartada ("Execution data ... does not match") -->

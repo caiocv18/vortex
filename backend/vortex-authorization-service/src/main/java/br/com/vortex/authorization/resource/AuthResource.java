@@ -99,14 +99,21 @@ public class AuthResource {
 
     @POST
     @Path("/refresh")
-    @Operation(summary = "Refresh access token", description = "Generate new access token using refresh token")
+    @Operation(summary = "Refresh access token", description = "Exchange the refresh token for a new access token and a new refresh token")
     public Response refreshToken(@Valid @NotNull RefreshTokenRequest request) {
         try {
-            LoginResponse response = authService.refreshToken(request);
+            LoginResponse response = authService.refreshToken(request, getClientIpAddress(), getUserAgent());
             return Response.ok(ApiResponse.ok("Token refreshed successfully", response)).build();
-        } catch (Exception e) {
+        } catch (NotAuthorizedException e) {
+            // Sessão recusada: é este 401 que faz o cliente encerrar a sessão dele
             return Response.status(Response.Status.UNAUTHORIZED)
                 .entity(ApiResponse.error(e.getMessage()))
+                .build();
+        } catch (RuntimeException e) {
+            // Como no login: com o banco fora, um 401 daqui deslogava todo mundo e levava o texto da exceção
+            LOGGER.error("Unexpected error during token refresh", e);
+            return Response.status(Response.Status.INTERNAL_SERVER_ERROR)
+                .entity(ApiResponse.error("Session refresh is temporarily unavailable. Please try again later."))
                 .build();
         }
     }

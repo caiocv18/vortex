@@ -24,15 +24,15 @@ The authentication service consists of two main components:
 ### Authentication Features
 - ✅ User registration. The account is marked as verified at sign-up: there is no verification e-mail yet
 - ✅ Login with email/username and password
-- ✅ JWT access tokens (15 minutes) and refresh tokens (7 days)
+- ✅ JWT access tokens (15 minutes) and refresh tokens (7 days), rotated on every use
 - ✅ Password recovery through an e-mailed link, valid for 1 hour. In the `dev` and `leve` profiles the mailer is a mock, and the e-mail only goes to the service log; `prod` needs `QUARKUS_MAILER_HOST` and `AUTH_FRONTEND_URL`, the base of the link (`http://localhost:3001` by default)
 - ✅ Rate limiting of failed logins (5 per 15 minutes)
 - ✅ Password policy enforcement
 
 ### Security Features
 - ✅ BCrypt password hashing
-- ✅ Refresh token revocation on logout and on password reset
-- ✅ Audit log of successful logins, sign-ups, logouts and password resets
+- ✅ Refresh token revocation on logout, on password reset and on the reuse of a rotated token
+- ✅ Audit log of successful logins, sign-ups, logouts, password resets and reused refresh tokens
 - ✅ IP-based rate limiting
 - ✅ CORS configuration
 - ✅ Security headers on the sign-in app, when its nginx container or CloudFront serves it. The API and the launcher's static server send none
@@ -49,7 +49,7 @@ The service uses a dedicated `auth` schema in PostgreSQL with the following tabl
 - `auth.credentials` - Password hashes
 - `auth.roles` - User roles
 - `auth.user_roles` - User-role associations
-- `auth.refresh_tokens` - Refresh tokens, including the revoked and the expired ones: no code deletes a row
+- `auth.refresh_tokens` - The SHA-256 of each refresh token, never the token, with its family (the session) and the date it was rotated. Rotated, revoked and expired rows stay: no code deletes one
 - `auth.password_reset_tokens` - Password reset tokens
 - `auth.audit_logs` - Authentication events
 - `auth.login_attempts` - Login attempts, successful and failed (`success`); the rate limit counts only the failed ones
@@ -60,7 +60,7 @@ The service uses a dedicated `auth` schema in PostgreSQL with the following tabl
 - `POST /api/auth/login` - User login
 - `POST /api/auth/register` - User registration
 - `POST /api/auth/logout` - User logout
-- `POST /api/auth/refresh` - Refresh access token
+- `POST /api/auth/refresh` - Exchange the refresh token for a new access token and a new refresh token
 - `POST /api/auth/forgot-password` - Request password reset
 - `POST /api/auth/reset-password` - Reset password with token
 - `POST /api/auth/validate-token` - Validate an access token and return the user and the roles. The application and alerting services call it on every request
@@ -128,7 +128,7 @@ PostgreSQL 18 keeps its data in the `vortex-auth-db-data-pg18` volume. The old `
 The main Vue.js application (port 5173) integrates with the auth service through:
 
 1. **Router Guards**: Require stored tokens before opening a protected route. An expired one is caught by the first API call, whose `401` triggers the refresh or the login page
-2. **Auth Store**: Manages authentication state and token refresh
+2. **Auth Store**: Manages authentication state and token refresh. Only a `401` from the refresh ends the session: on a `5xx`, a lost connection or a timeout the tokens stay, and the next call tries again
 3. **Auto-redirect**: Unauthenticated users are redirected to login (port 3001)
 4. **Token Management**: Automatic token refresh. Both tokens stay in the main application's `localStorage`, an [accepted risk](../security/alert-triage.md#accepted-risks). The sign-in app stores none: it only passes them on, in memory
 
@@ -158,6 +158,7 @@ SMALLRYE_JWT_SIGN_KEY_LOCATION=file:/path/to/privateKey.pem
 MP_JWT_VERIFY_PUBLICKEY_LOCATION=file:/path/to/publicKey.pem
 JWT_ACCESS_TOKEN_EXPIRATION=15m
 JWT_REFRESH_TOKEN_EXPIRATION=7d
+JWT_REFRESH_TOKEN_REUSE_TOLERANCE=10s
 
 # Rate Limiting
 AUTH_RATE_LIMIT_LOGIN_ATTEMPTS=5
@@ -180,9 +181,11 @@ VITE_API_URL=http://localhost:8081
 
 ### Token Security
 - Access tokens expire in 15 minutes
-- Refresh tokens expire in 7 days
+- Refresh tokens expire 7 days after the sign-in, and renewing the session does not extend that
+- Every refresh rotates the token ([ADR 0022](../adr/0022-refresh-token-rotation-and-reuse-detection.md)). A token already rotated still works for 10 seconds, for two tabs that renew together; after that, using it revokes the whole session, because someone holds a copy
+- The database stores only the SHA-256 of the refresh token
 - The refresh endpoint checks the token's signature, issuer, expiration and type before it looks for the token in the database. With a new key pair, therefore, no open session can be renewed: the old refresh tokens get the same `401` as an unknown one
-- Logout revokes the refresh token; an access token already issued keeps working until it expires
+- Logout revokes every refresh token of the session; an access token already issued keeps working until it expires
 - Access tokens carry the user's roles, and no permissions; refresh tokens carry no roles
 
 ### Rate Limiting
@@ -197,7 +200,7 @@ VITE_API_URL=http://localhost:8081
 - Database connectivity check
 
 ### Audit Logging
-Successful logins, sign-ups, logouts and password resets are rows of `auth.audit_logs`, with:
+Successful logins, sign-ups, logouts, password resets and reused refresh tokens (`REFRESH_TOKEN_REUSED`) are rows of `auth.audit_logs`, with:
 - User ID
 - Action performed
 - IP address and user agent

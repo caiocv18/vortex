@@ -85,6 +85,16 @@ grava `playwright/.auth/user.json` (fora do git) com as chaves de localStorage q
 visita é redirecionada para o app de login. URLs: `PLAYWRIGHT_AUTH_API_URL` (padrão
 `http://localhost:8081`) e `PLAYWRIGHT_AUTH_APP_URL` (padrão `http://localhost:3001`).
 
+A sessão gravada serve por uns 15 minutos, a validade do access token. Depois disso, o primeiro teste
+que chama a API troca o refresh token do arquivo por outro, que só ele conhece. Mais de 10 segundos
+depois, o teste seguinte apresenta o token já trocado: o serviço o trata como cópia e revoga a
+sessão, e dali em diante quem chama a API cai no login ([ADR 0022](../../../docs/adr/0022-refresh-token-rotation-and-reuse-detection.md)).
+
+- O `npx playwright test` roda o `setup` a cada execução e grava uma sessão nova. Para uma execução
+  de mais de 15 minutos, suba o serviço de autorização com `JWT_ACCESS_TOKEN_EXPIRATION` maior.
+- O `--ui` não roda o `setup` por padrão. Antes de abrir, e de novo a cada 15 minutos, grave a
+  sessão com `npx playwright test --project=setup`.
+
 O `login-flow.spec.ts` também roda sem sessão, mas passa pelos formulários do app de login. Condições
 dele:
 

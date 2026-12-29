@@ -99,16 +99,17 @@ Why not now: the real fix spans the authorization service and both front ends (a
 
 What limits the risk today:
 
-- the access token lives 15 minutes, and logout revokes the refresh token on the server;
+- the access token lives 15 minutes, and logout revokes the session on the server;
+- the refresh token is rotated on every use, a rotated one that comes back ends the session, and the database holds only its SHA-256 ([ADR 0022](../adr/0022-refresh-token-rotation-and-reuse-detection.md));
 - neither app loads third-party scripts;
 - planned with the cloud hosting: a Content-Security-Policy with `script-src 'self'`, report-only first and enforced once the API is live.
 
 Known gaps, tracked as work items:
 
-- the refresh token lives 7 days, is not rotated on refresh and is stored in clear in the database;
+- a session lives 7 days from the sign-in. A copied refresh token is only found out when both the user and the copy have renewed the session, and not when the second use comes within 10 seconds of the first;
 - the authorization service's CORS answers its allowed origins with `Access-Control-Allow-Credentials: true`, the Quarkus default when `quarkus.http.cors.origins` is set. It has no effect while that service sets no cookie, and the cookie work below sets it on purpose.
 
-Planned fix: refresh token in an `HttpOnly`, `Secure`, `SameSite` cookie scoped to the authorization API, access token in memory only, refresh token rotation with reuse detection and hashed storage. The refresh endpoint is in the authorization service (Quarkus), so it then needs its own CSRF protection there (`SameSite` plus an `Origin` check), which no CodeQL rule covers. Alerts #13 and #18 stay false positives as long as the application service reads credentials only from headers that no browser attaches on its own (`Authorization: Bearer` and `X-API-Key`).
+Planned fix: refresh token in an `HttpOnly`, `Secure`, `SameSite` cookie scoped to the authorization API, access token in memory only. The refresh endpoint is in the authorization service (Quarkus), so it then needs its own CSRF protection there (`SameSite` plus an `Origin` check), which no CodeQL rule covers. Alerts #13 and #18 stay false positives as long as the application service reads credentials only from headers that no browser attaches on its own (`Authorization: Bearer` and `X-API-Key`).
 
 ## How alerts are handled
 

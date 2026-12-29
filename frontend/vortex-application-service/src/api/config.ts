@@ -100,15 +100,19 @@ apiClient.interceptors.response.use(
         if (original && !original._sessionRetried) {
           original._sessionRetried = true
           // attemptTokenRefresh é single-flight: 401 simultâneos esperam a mesma renovação
-          const refreshed = await useAuthStore().attemptTokenRefresh()
-          if (refreshed) {
+          const refresh = await useAuthStore().attemptTokenRefresh()
+          if (refresh === 'renewed') {
             console.log('🔄 [API Error] Session refreshed, retrying request:', original.url)
             // O interceptor de requisição coloca o access token novo no header
             return apiClient.request(original)
           }
+          if (refresh === 'unavailable') {
+            // A sessão pode estar boa: fica guardada, e quem chamou recebe o erro desta requisição
+            throw error
+          }
         }
 
-        // Refresh falhou, ou a requisição repetida voltou 401: nunca tenta de novo
+        // Refresh recusado, ou a requisição repetida voltou 401: nunca tenta de novo
         endSessionAndRedirect()
       }
     } else if (error.request) {
