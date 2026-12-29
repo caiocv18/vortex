@@ -205,7 +205,7 @@ bash scripts/test-start-vortex.sh   # sai com 1 se algum teste falhar
 #### O que confere
 - **pid files**: o arquivo guarda `PID início boot_id`; PID reaproveitado (outro instante de início), outro boot do kernel ou pid file no formato antigo (só o PID) nunca recebem sinal
 - **Cache AOT**: só a recusa explícita da JVM (`Unable to use AOT cache.` no log) apaga o cache; qualquer outra morte na validação mantém o cache e mostra o erro real
-- **Chaves JWT do auth**: gera o par quando falta (RSA 2048, PKCS#8 e X.509), nunca sobrescreve, deriva a pública da privada, move o par de `META-INF/resources` e recusa par trocado ou incompleto
+- **Chaves JWT do auth**: gera o par quando falta (RSA 2048, PKCS#8 e X.509), nunca sobrescreve, deriva a pública da privada, move o par de `META-INF/resources` e recusa par trocado, incompleto ou o que esteve no git (`docs/security/exposed-keys.md`)
 - **prd**: as regras do `JWT_SECRET` (as mesmas do `SecurityConfigurationValidator`) e o valor neutro que os `down` recebem
 - **Backend principal**: `AUTH_JWT_PUBLIC_KEY_LOCATION` e `AUTH_JWT_ISSUER` passados nos modos leve e dev
 - **PostgreSQL do auth**: o aviso do volume antigo do PostgreSQL 17 na primeira subida

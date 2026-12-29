@@ -40,9 +40,20 @@ Facts that shaped this decision, as of 2026-12-21:
 - The asynchronous mode still writes a movement without publishing its event. It stays off and outside this decision.
 - The application service's AWS auto-configurations turn on with `sns.enabled` as well as `sqs.enabled`.
 
+## Amendment (2026-12-28): the asynchronous mode publishes its events
+
+The consumer of `vortex-movimento-estoque-queue` now publishes what the synchronous path publishes: the movement with the stock before it and the user of the message, the stock alert and the audit event. Both paths call `MovimentoEstoqueService.publicarMovimentoCriado`, so the limits of the stock alerts (0, 5 and 10) are in one place. The mode is still off by default. The low stock notification and the audit message that go to the application's own queues did not change.
+
+- **Delivery is at least once.** One message may publish its events more than once, for the reason below. A message that comes back after its commit is a repeated one ([ADR 0016](0016-idempotent-replenishment-and-an-api-key-for-the-mcp-server.md)) and publishes nothing.
+- **The event leaves before the commit**, as in the synchronous path. A slow broker therefore holds the product's row lock in the consumer too.
+- **If the commit fails after the publication, an event goes out for a movement that does not exist.** The message comes back, and the new attempt publishes another event with another movement id. The alerting service recognizes a repeated movement by that id, so it does not match the second event to the first: both count in its alerts and in its withdrawal history.
+- **Publishing after the commit would be worse.** If the process died between the two, the `operationId` would already be recorded. The message would come back, be discarded as a repeated one, and the event would be lost for good. An extra event is the smaller problem.
+- **The exception is a publication that the broker refuses.** It is only logged, in both paths: the movement stays, and its event is lost. An outbox table, like the one the alerting service has for its notifications ([ADR 0017](0017-unusual-withdrawals-and-alert-delivery-from-the-database.md)), would close this gap and the one of the failed commit. It is not decided.
+
 ## References
 
 - `backend/vortex-application-service/.../service/SnsProducerService.java`, `factory/MessageBrokerFactory.java`
+- `backend/vortex-application-service/.../service/SqsConsumerService.java`, `service/MovimentoEstoqueService.java`
 - `backend/vortex-alerting-service/.../evento/MovimentoSqsListener.kt`
 - `infra/terraform/demo/messaging.tf`, `infra/docs/README-SQS.md`
 - Spring Cloud AWS 4.2.1 reference, "SNS integration" and "SQS integration"

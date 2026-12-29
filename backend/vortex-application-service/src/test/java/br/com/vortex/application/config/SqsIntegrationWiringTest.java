@@ -4,6 +4,7 @@ import br.com.vortex.application.dto.MovimentoEstoqueDTO;
 import br.com.vortex.application.dto.MovimentoEstoqueMessageDTO;
 import br.com.vortex.application.model.enums.TipoMovimentacao;
 import br.com.vortex.application.repository.ProdutoRepository;
+import br.com.vortex.application.service.MessageBrokerService;
 import br.com.vortex.application.service.MovimentoEstoqueService;
 import br.com.vortex.application.service.ReposicaoService;
 import br.com.vortex.application.service.SqsConsumerService;
@@ -34,6 +35,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 /**
  * Com {@code sqs.enabled=true} o Spring Cloud AWS 4 monta cliente, template e os três
@@ -68,6 +70,9 @@ class SqsIntegrationWiringTest {
 
     @MockitoBean
     private SqsOperations sqsOperations;
+
+    @MockitoBean
+    private MessageBrokerService broker;
 
     @Test
     void wiresClientProducerConsumerAndTheThreeListeners() {
@@ -110,6 +115,7 @@ class SqsIntegrationWiringTest {
     /** O consumidor como o Spring o monta, com a transação, a trava de linha e o banco de verdade. */
     @Test
     void theConsumerRecordsTheMovementOrThrowsAndRecordsNothing() {
+        when(broker.isAvailable()).thenReturn(true);
         int antes = saldoDoProduto2();
         MovimentoEstoqueMessageDTO saida = mensagem(TipoMovimentacao.SAIDA, antes + 1);
         assertThrows(IllegalStateException.class, () -> sqsConsumerService.processarMovimentoEstoque(saida));
@@ -127,6 +133,8 @@ class SqsIntegrationWiringTest {
 
         sqsConsumerService.processarMovimentoEstoque(mensagem(TipoMovimentacao.ENTRADA, antes - 2));
         assertEquals(antes, saldoDoProduto2());
+        // Um evento por movimento gravado: nem a que falhou nem a repetida publicam
+        verify(broker, times(3)).publicarMovimentoEstoque(any(), any(), any(), any());
     }
 
     private int saldoDoProduto2() {

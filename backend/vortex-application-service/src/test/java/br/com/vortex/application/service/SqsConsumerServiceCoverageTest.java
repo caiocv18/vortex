@@ -15,7 +15,9 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.dao.DataIntegrityViolationException;
 
 import java.math.BigDecimal;
@@ -34,6 +36,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -42,8 +46,8 @@ import static org.mockito.Mockito.when;
 
 /**
  * O consumidor do SQS aplica a entrada e a saída ao estoque e deixa subir toda falha, sem gravar nada: é a exceção que
- * faz a mensagem voltar para a fila e, depois da terceira recepção sem sucesso, ir para a DLQ. Os listeners de
- * notificação e de auditoria nunca deixam uma falha escapar.
+ * faz a mensagem voltar para a fila e, depois da terceira recepção sem sucesso, ir para a DLQ. O movimento gravado sai
+ * no broker como o do caminho síncrono. Os listeners de notificação e de auditoria nunca deixam uma falha escapar.
  */
 class SqsConsumerServiceCoverageTest {
 
@@ -54,6 +58,7 @@ class SqsConsumerServiceCoverageTest {
     private MovimentoEstoqueRepository movimentoRepository;
     private ProdutoRepository produtoRepository;
     private SqsProducerService producer;
+    private MessageBrokerService broker;
     private SqsConsumerService service;
 
     @BeforeEach
@@ -66,7 +71,11 @@ class SqsConsumerServiceCoverageTest {
         movimentoRepository = mock(MovimentoEstoqueRepository.class);
         produtoRepository = mock(ProdutoRepository.class);
         producer = mock(SqsProducerService.class);
-        service = new SqsConsumerService(movimentoRepository, produtoRepository, producer);
+        broker = mock(MessageBrokerService.class);
+        when(broker.isAvailable()).thenReturn(true);
+        service = new SqsConsumerService(movimentoRepository, produtoRepository, producer,
+                new MovimentoEstoqueService(movimentoRepository, produtoRepository,
+                        new StaticListableBeanFactory().getBeanProvider(SqsProducerService.class), broker, false));
         when(movimentoRepository.marcarOperacao(eq("op-1"), any())).thenReturn(1);
     }
 
@@ -121,6 +130,23 @@ class SqsConsumerServiceCoverageTest {
         assertEquals(9, produto.getQuantidadeEmEstoque());
         verify(producer).enviarNotificacaoEstoqueBaixo(1L, 9, 10);
         verify(movimentoRepository).saveAndFlush(any(MovimentoEstoque.class));
+    }
+
+    /** O alerting vive deste evento: sem ele, a saída pela fila nunca vira alerta. */
+    @Test
+    void theSavedMovementIsPublishedWithTheStockBeforeItAndTheUserOfTheMessage() {
+        Produto produto = produto(20);
+        when(produtoRepository.buscarParaAtualizar(1L)).thenReturn(Optional.of(produto));
+
+        service.processarMovimentoEstoque(message(TipoMovimentacao.SAIDA, 11));
+
+        MovimentoEstoque movimento = savedMovement();
+        InOrder ordem = inOrder(movimentoRepository, broker);
+        ordem.verify(movimentoRepository).saveAndFlush(movimento);
+        ordem.verify(broker).publicarMovimentoEstoque(movimento, produto, 20, "user-1");
+        ordem.verify(broker).publicarAlertaEstoqueBaixo(produto, 10, "user-1");
+        ordem.verify(broker).publicarAuditoria(eq("MOVIMENTO_CRIADO"), eq("MovimentoEstoque"), any(),
+                eq("Movimento SAIDA criado. Produto: 1, Quantidade: 11"), eq("user-1"), eq("SUCCESS"), isNull());
     }
 
     @Test
@@ -221,7 +247,7 @@ class SqsConsumerServiceCoverageTest {
 
         assertSame(recusa, causeOfTheReturnToTheQueue(message(TipoMovimentacao.SAIDA, 11)));
 
-        verifyNoInteractions(producer);
+        verifyNoInteractions(producer, broker);
     }
 
     @Test
@@ -288,7 +314,7 @@ class SqsConsumerServiceCoverageTest {
 
     private void assertNoMovementAndNoMessage() {
         verify(movimentoRepository, never()).saveAndFlush(any());
-        verifyNoInteractions(producer);
+        verifyNoInteractions(producer, broker);
     }
 
     private MovimentoEstoque savedMovement() {

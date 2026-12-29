@@ -90,6 +90,9 @@ PRD_COMPOSE_FILES=(-f infra/docker/docker-compose.yml -f infra/docker/docker-com
 AUTH_JWT_DIR="$AUTH_BACKEND_DIR/src/main/resources/jwt"
 # Local antigo: tudo em META-INF/resources é servido como arquivo estático pelo Quarkus
 AUTH_JWT_LEGACY_DIR="$AUTH_BACKEND_DIR/src/main/resources/META-INF/resources"
+# SHA-256 do DER (SubjectPublicKeyInfo) da pública do par que esteve no git em julho de 2025: a privada
+# dele é pública (docs/security/exposed-keys.md)
+EXPOSED_JWT_KEY_SHA="fc40826a697a7b5cb79afb6531da127d5aea60858932a621c166b0d6ddbed364"
 
 # PostgreSQL 18 do serviço de autorização: volume próprio (docker-compose.auth.yml). O antigo,
 # do PostgreSQL 17, nunca é apagado; scripts/migrar-auth-db-pg18.sh copia os dados dele.
@@ -525,6 +528,20 @@ private_key_public_der_sha() {
     openssl pkey -in "$key_file" -pubout -outform DER 2>/dev/null | sha256sum | cut -d' ' -f1
 }
 
+# Falha se a pasta $1 tem a privada ou a pública do par exposto. Chave ausente ou ilegível passa, e sem o
+# openssl passa qualquer uma: o hash da entrada vazia não é o do par, e quem trata esses casos é o
+# ensure_auth_jwt_keys.
+refuse_exposed_jwt_keys() {
+    local dir="$1"
+    if [[ "$(private_key_public_der_sha "$dir/privateKey.pem")" != "$EXPOSED_JWT_KEY_SHA" \
+        && "$(public_key_der_sha "$dir/publicKey.pem")" != "$EXPOSED_JWT_KEY_SHA" ]]; then
+        return 0
+    fi
+    print_color $RED "❌ $dir tem chave do par JWT que esteve no git (docs/security/exposed-keys.md): qualquer um pode assinar um token com ele."
+    print_color $YELLOW "💡 Nada foi movido nem sobrescrito. Apague privateKey.pem e publicKey.pem de $dir e rode de novo (o launcher gera um par novo). Se esse par já esteve em uso, siga antes a \"Troca do par\" em $AUTH_BACKEND_DIR/README.md."
+    return 1
+}
+
 # Par de chaves RSA do JWT do serviço de autorização (privateKey.pem e publicKey.pem). Ficam fora
 # do git (*.pem), então um clone novo não tem nenhuma, e um clone antigo pode tê-las ainda em
 # META-INF/resources. Nunca sobrescreve uma chave que existe:
@@ -533,19 +550,29 @@ private_key_public_der_sha() {
 #   - só a privada: deriva a pública dela;
 #   - só a pública: para com erro (gerar uma privada nova trocaria a pública);
 #   - nenhuma: gera RSA 2048 (PKCS#8 e X.509 SubjectPublicKeyInfo, os formatos do SmallRye JWT
-#     e do AuthTokenVerifier do backend principal).
+#     e do AuthTokenVerifier do backend principal);
+#   - o par que esteve no git: para com erro, sem mover do local antigo nem derivar nada;
+#   - sem o openssl não dá para saber se é esse par: o que já está em jwt/ segue com um aviso (o auth o
+#     recusa ao subir), e o do local antigo não é movido.
 # $1 pasta das chaves, $2 pasta antiga (os padrões são as do módulo)
 ensure_auth_jwt_keys() {
     local dir=${1:-$AUTH_JWT_DIR} legacy=${2:-$AUTH_JWT_LEGACY_DIR}
     local priv="$dir/privateKey.pem" pub="$dir/publicKey.pem"
 
     if [[ ! -e "$priv" && ! -e "$pub" && -s "$legacy/privateKey.pem" && -s "$legacy/publicKey.pem" ]]; then
+        if ! command -v openssl > /dev/null 2>&1; then
+            print_color $RED "❌ O openssl não está instalado: sem ele não dá para saber se as chaves JWT de $legacy são o par que esteve no git (docs/security/exposed-keys.md). Nada foi movido."
+            print_color $YELLOW "💡 sudo apt-get install -y openssl e rode de novo."
+            return 1
+        fi
+        refuse_exposed_jwt_keys "$legacy" || return 1
         mkdir -p "$dir"
         if move_no_clobber "$legacy/privateKey.pem" "$priv" && move_no_clobber "$legacy/publicKey.pem" "$pub"; then
             chmod 600 "$priv"
             print_color $GREEN "🔑 Chaves JWT do auth movidas de $legacy para $dir (lá elas eram servidas como arquivo estático)"
         fi
     fi
+    refuse_exposed_jwt_keys "$dir" || return 1
 
     if [[ -e "$priv" && -e "$pub" ]]; then
         if [[ ! -s "$priv" || ! -s "$pub" ]]; then
@@ -563,6 +590,8 @@ ensure_auth_jwt_keys() {
                 print_color $YELLOW "💡 Nada foi sobrescrito. Mova os dois para fora de $dir e rode de novo (o launcher gera um par novo)."
                 return 1
             fi
+        else
+            print_color $YELLOW "⚠️  O openssl não está instalado: as chaves de $dir não foram conferidas nem comparadas com o par que esteve no git (docs/security/exposed-keys.md)."
         fi
         if [[ -e "$legacy/privateKey.pem" ]]; then
             print_color $YELLOW "⚠️  Ainda existe $legacy/privateKey.pem: tudo em META-INF/resources é servido como arquivo estático (GET /privateKey.pem). O auth usa $priv; apague a cópia antiga."

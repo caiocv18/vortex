@@ -1,0 +1,50 @@
+# Findings of gitleaks 8.30.1 in the history that are not live secrets, each one opened and checked (ADR 0020).
+# One fingerprint per line, <commit>:<file>:<rule>:<line>, taken from the tool's own report: it frees that line of that
+# commit and nothing else. A new line needs its reason in a comment above it.
+
+# A real key, burned: the RSA pair made to sign the JWTs in July 2025. docs/security/exposed-keys.md has the whole story
+052e788f760502022b7a479428065e00b2de16d2:backend/vortex-authorization-service/src/main/resources/META-INF/resources/privatekey.pem:private-key:1
+
+# The SHA-256 of that pair's public half, which the services and the launcher compare with to refuse the pair
+0d5699cd79ad12df76c085417a752adf981dc3b1:backend/vortex-application-service/src/main/java/br/com/vortex/application/service/AuthTokenVerifier.java:generic-api-key:56
+0d5699cd79ad12df76c085417a752adf981dc3b1:backend/vortex-authorization-service/src/main/java/br/com/vortex/authorization/config/ExposedSigningKeyValidator.java:generic-api-key:48
+37ec7893a98f9d1b439d6de67b62acddc4b80424:start-vortex.sh:generic-api-key:95
+
+# No key: the PEM header that a launcher test looks for with grep in a file it has just generated
+100edb59857f6779abc2d0e10934252910b10518:scripts/test-start-vortex.sh:private-key:174
+
+# Sample values in base64, in a guide that nobody deploys. Lines 168 and 181 are the two public default passwords that the
+# local Oracle stack had until 2026-11-17 (623297c) and that the launcher now refuses; line 170 is a JWT secret that no
+# code ever used. The last three are the same lines again: 1639adb moved the guide, unchanged, to docs/archive
+afda08e47d9c97941779d23919f2b49edf93c2c3:KUBERNETES_GUIDE.md:generic-api-key:168
+afda08e47d9c97941779d23919f2b49edf93c2c3:KUBERNETES_GUIDE.md:generic-api-key:170
+6092dbbd98e36778ac534c481684267e8e365a47:KUBERNETES_GUIDE.md:generic-api-key:181
+1639adbd47f17c50267c087677b8841384a8d504:docs/archive/KUBERNETES_GUIDE.md:generic-api-key:168
+1639adbd47f17c50267c087677b8841384a8d504:docs/archive/KUBERNETES_GUIDE.md:generic-api-key:170
+1639adbd47f17c50267c087677b8841384a8d504:docs/archive/KUBERNETES_GUIDE.md:generic-api-key:181
+
+# A literal in a Java example of the coursework text, which never existed in the code
+e68403d71e0160f4b64574b11dfbcb24a118605f:docs/tcc/ARQUITETURA_SOFTWARE_VORTEX.md:generic-api-key:602
+
+# Example requests and responses cut after the JWT header, {"alg":"RS256"}, and closed with "..."
+b869488a4174f02d522befe2e1c9b4aaa6da8e4e:backend/vortex-authorization-service/README.md:generic-api-key:80
+b869488a4174f02d522befe2e1c9b4aaa6da8e4e:backend/vortex-authorization-service/README.md:generic-api-key:109
+b869488a4174f02d522befe2e1c9b4aaa6da8e4e:backend/vortex-authorization-service/README.md:generic-api-key:172
+0cf1ee6c3560eabe4fff0176886a756ba9021399:backend/vortex-authorization-service/README.md:generic-api-key:82
+0cf1ee6c3560eabe4fff0176886a756ba9021399:backend/vortex-authorization-service/README.md:generic-api-key:83
+0cf1ee6c3560eabe4fff0176886a756ba9021399:backend/vortex-authorization-service/README.md:generic-api-key:118
+0cf1ee6c3560eabe4fff0176886a756ba9021399:backend/vortex-authorization-service/README.md:generic-api-key:128
+
+# JWTs typed by hand for the front-end tests: where the signature goes, they carry the word "signature" or "sig"
+7035f673961931f157d53bfcb9728a416af244d1:frontend/vortex-authorization-service/src/utils/__tests__/authRedirect.test.ts:generic-api-key:15
+7035f673961931f157d53bfcb9728a416af244d1:frontend/vortex-authorization-service/src/utils/__tests__/authRedirect.test.ts:generic-api-key:35
+e0e0a275b9768e1fb95ad046f52e70342475b8d7:frontend/vortex-application-service/src/utils/__tests__/authCallback.spec.ts:generic-api-key:12
+ce0349e79264894e1e7e799178e16b16e07161c4:frontend/vortex-application-service/src/utils/__tests__/authCallback.spec.ts:generic-api-key:30
+
+# Invented token ids of the pipeline's synthetic events (example.com users), there to prove that the parser drops them
+799606807362e7105e29497d8794129b87dabe64:data/pipeline/tests/fixtures/user_events.ndjson:generic-api-key:5
+799606807362e7105e29497d8794129b87dabe64:data/pipeline/tests/fixtures/user_events.ndjson:generic-api-key:7
+799606807362e7105e29497d8794129b87dabe64:data/pipeline/tests/test_parse.py:generic-api-key:62
+
+# The project's public name on SonarCloud: the rule reacts to "projectKey"
+250c84936c956fcce88d0a3e437c649aec711312:sonar-project.properties:generic-api-key:5

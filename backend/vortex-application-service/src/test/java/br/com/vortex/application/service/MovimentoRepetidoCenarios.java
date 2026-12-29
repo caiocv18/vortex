@@ -14,6 +14,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -30,14 +31,18 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 /**
  * O SQS entrega pelo menos uma vez: a mesma mensagem pode chegar de novo, até ao mesmo tempo. Quem barra a repetição é a
- * chave primária, então os cenários rodam no H2 e no PostgreSQL: um banco não prova o outro.
+ * chave primária, então os cenários rodam no H2 e no PostgreSQL: um banco não prova o outro. O broker é simulado e
+ * disponível, para contar o que foi publicado: um evento por movimento gravado.
  */
 abstract class MovimentoRepetidoCenarios {
 
+    private static final String USUARIO = "fila-test";
     private static final int SALDO_INICIAL = 100;
 
     @Autowired
@@ -50,7 +55,7 @@ abstract class MovimentoRepetidoCenarios {
     private TipoProdutoRepository tipoProdutoRepository;
     @Autowired
     private PlatformTransactionManager transactionManager;
-    /** Sem uso aqui: é o mesmo mock do {@link ReposicaoCenarios}, para os dois dividirem o contexto do Spring. */
+    /** O mesmo mock do {@link ReposicaoCenarios}, para os dois dividirem o contexto do Spring. */
     @MockitoBean
     private MessageBrokerService broker;
 
@@ -59,6 +64,7 @@ abstract class MovimentoRepetidoCenarios {
 
     @BeforeEach
     void produtoNovo() {
+        when(broker.isAvailable()).thenReturn(true);
         Produto produto = new Produto();
         produto.setDescricao("Produto da fila");
         produto.setValorFornecedor(BigDecimal.TEN);
@@ -77,6 +83,8 @@ abstract class MovimentoRepetidoCenarios {
         assertThat(movimentos()).hasSize(1);
         assertThat(saldo()).isEqualTo(SALDO_INICIAL + 7);
         verify(avisos).enviarAuditoria(eq("MOVIMENTO_PROCESSADO"), any(), any(), any(), any());
+        verify(broker).publicarMovimentoEstoque(any(), any(), eq(SALDO_INICIAL), eq(USUARIO));
+        assertPublicacoes(1);
     }
 
     @RepeatedTest(5)
@@ -91,6 +99,7 @@ abstract class MovimentoRepetidoCenarios {
         assertThat(resultados).containsOnly("sem erro");
         assertThat(movimentos()).hasSize(1);
         assertThat(saldo()).isEqualTo(SALDO_INICIAL - 7);
+        assertPublicacoes(1);
     }
 
     /** Duas iguais de propósito são duas operações: quem as distingue é o id, não o conteúdo. */
@@ -101,6 +110,7 @@ abstract class MovimentoRepetidoCenarios {
 
         assertThat(movimentos()).hasSize(2);
         assertThat(saldo()).isEqualTo(SALDO_INICIAL + 14);
+        assertPublicacoes(2);
     }
 
     @Test
@@ -139,6 +149,30 @@ abstract class MovimentoRepetidoCenarios {
 
         assertThat(movimentos()).hasSize(2);
         assertThat(saldo()).isEqualTo(5);
+        assertPublicacoes(2);
+    }
+
+    /**
+     * O preço de publicar antes do commit (emenda do ADR 0018): sobra um evento de um movimento que não existe. Depois do
+     * commit seria pior: a tentativa seguinte seria descartada como repetida, e o evento se perderia de vez.
+     */
+    @Test
+    void oCommitQueFalhaDepoisDaPublicacaoDeixaUmEventoSobrandoENenhumPerdido() {
+        MovimentoEstoqueMessageDTO entrada = mensagem(TipoMovimentacao.ENTRADA, 7);
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            consumidor().processarMovimentoEstoque(entrada);
+            status.setRollbackOnly();
+        });
+        assertThat(movimentos()).isEmpty();
+
+        entregar(entrada);
+
+        ArgumentCaptor<MovimentoEstoque> publicados = ArgumentCaptor.forClass(MovimentoEstoque.class);
+        verify(broker, times(2)).publicarMovimentoEstoque(publicados.capture(), any(), eq(SALDO_INICIAL), eq(USUARIO));
+        assertThat(publicados.getAllValues()).extracting(MovimentoEstoque::getId).doesNotHaveDuplicates()
+                .last().isEqualTo(movimentos().getFirst().getId());
+        assertThat(movimentos()).hasSize(1);
+        assertThat(saldo()).isEqualTo(SALDO_INICIAL + 7);
     }
 
     /** A primeira desfaz a marca com as outras esperando: nenhuma pode sair da fila como se o movimento existisse. */
@@ -155,6 +189,7 @@ abstract class MovimentoRepetidoCenarios {
         entregar(mensagem(TipoMovimentacao.ENTRADA, 10));
         entregar(saida);
         assertThat(saldo()).isEqualTo(5);
+        assertPublicacoes(2);
     }
 
     /** Sem o id não há como reconhecer a repetição. O vazio valeria como id: a segunda mensagem assim se perderia. */
@@ -173,9 +208,16 @@ abstract class MovimentoRepetidoCenarios {
 
     /** Na transação que o {@code @Transactional} do consumidor abre: criado à mão, ele não passa pelo proxy do Spring. */
     private void entregar(MovimentoEstoqueMessageDTO mensagem) {
-        SqsConsumerService consumidor = new SqsConsumerService(movimentoEstoqueRepository, produtoRepository, avisos);
         new TransactionTemplate(transactionManager)
-                .executeWithoutResult(status -> consumidor.processarMovimentoEstoque(mensagem));
+                .executeWithoutResult(status -> consumidor().processarMovimentoEstoque(mensagem));
+    }
+
+    private SqsConsumerService consumidor() {
+        return new SqsConsumerService(movimentoEstoqueRepository, produtoRepository, avisos, movimentoEstoqueService);
+    }
+
+    private void assertPublicacoes(int esperadas) {
+        verify(broker, times(esperadas)).publicarMovimentoEstoque(any(), any(), any(), any());
     }
 
     private List<MovimentoEstoque> movimentos() {
@@ -192,6 +234,7 @@ abstract class MovimentoRepetidoCenarios {
         mensagem.setProdutoId(produtoId);
         mensagem.setTipoMovimentacao(tipo);
         mensagem.setQuantidadeMovimentada(quantidade);
+        mensagem.setUsuarioId(USUARIO);
         return mensagem;
     }
 }

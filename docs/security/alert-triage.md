@@ -1,6 +1,6 @@
 # Security alert triage
 
-Every code scanning alert (CodeQL and Trivy) and every Dependabot alert ends up here, either fixed or dismissed, with the reason and what would reopen it. A dismissal is never the answer to an alert that still has an open instance on `master` for a reason other than the one written below.
+Every code scanning alert (CodeQL and Trivy) and every Dependabot alert ends up here, with the reason and what would reopen it: fixed, dismissed or, while the fix waits for a new base image, left open with the risk accepted and a review date. A dismissal is never the answer to an alert that still has an open instance on `master` for a reason other than the one written below.
 
 ## v0.1.1 (2026-11-14)
 
@@ -56,6 +56,37 @@ The changes also close advisories that never showed up as alerts, either because
 
 Both packages are transitive, so the monthly version updates never move them: every Beam bump runs `uv lock --upgrade-package pillow --upgrade-package orjson`.
 
+## 2026-12-28
+
+### Code scanning
+
+| Alert | Tool | Rule or advisory | Where | Decision | Reason | Reopen when |
+|---|---|---|---|---|---|---|
+| #64 | Trivy | CVE-2026-118028 | `org.apache.tomcat.embed:tomcat-embed-core` 11.0.27 in the app and alerting images | Fixed | Spring Boot 4.2.1, which manages Tomcat 11.0.30 (the fix is in 11.0.29). The flaw is in `RewriteValve`, where a rule with the `F`, `G` or `R` flag does not stop the processing. No service here uses that valve, but the jar ships in both images | |
+| #18 | CodeQL | `java/spring-disabled-csrf-protection` | `backend/vortex-application-service/.../SecurityConfig.java:36` | False positive | The finding of #13 under a new number: the scan of 2026-11-20 closed one and opened the other, after a refactoring of the same method. The reason in the row of #13 still holds. The only credential added since then, the API key of the MCP server, also comes in a header (`X-API-Key`) that no browser attaches on its own | Same as #13 |
+| #17 | Trivy | CVE-2026-102554 | `com.google.guava:guava` 33.6.0-jre in the auth image | Fixed | On 2026-12-22, by Quarkus 3.40.2, whose BOM manages 33.7.2-jre | |
+| #19, #21, #23, #25, #27, #29, #39, #41, #43 | Trivy | CVE-2026-107494 | `openssl`, `libcrypto3` and `libssl3` 3.5.9-r1 in the three images | Open, risk accepted | A malicious QUIC peer makes OpenSSL's QUIC stack queue frames without a limit, until memory runs out. Nothing in the images speaks QUIC through OpenSSL: the JVM does TLS in its own code, and no service ships a native library that loads the system OpenSSL. OpenSSL rates it Low | A process in an image speaks QUIC through the system OpenSSL |
+| #20, #22, #24, #26, #28, #30, #40, #42, #44 | Trivy | CVE-2026-124709 | Same packages and images | Open, risk accepted | Same component, server side: a client that opens and resets streams grows the memory of an OpenSSL QUIC server. No image runs one. OpenSSL rates it Low | Same as above |
+| #46, #48, #50, #52, #54, #56, #58, #60, #62 | Trivy | CVE-2026-124747 | `busybox`, `busybox-binsh` and `ssl_client` 1.37.0-r31 in the three images | Open, risk accepted | A heap overflow in busybox's `wget` when it resumes an FTP download from a malicious server. The only `wget` calls are the health checks of the Compose files, plain HTTP to `127.0.0.1` with nothing to resume | Something in an image downloads over FTP |
+| #31 to #38, #45 | Trivy | CVE-2026-140044 | Same packages and images | Open, risk accepted | The flaw is in the service script of `busybox-extras-openrc`, which starts busybox's `httpd` as root on `/`. The images have neither that package nor OpenRC. Trivy flags the three packages because Alpine builds them from the same source, `busybox` | An image installs `busybox-extras-openrc` |
+| #47, #49, #51, #53, #55, #57, #59, #61, #63 | Trivy | CVE-2026-38754 | Same packages and images | Open, risk accepted | A heap overflow in `ifsbreakup()`, the word splitting of busybox's `ash`, by crafted input. The shell does split words here, once: the entry point is `sh -c "exec java $JAVA_OPTS ..."`. That text comes from whoever starts the container, `exec` then replaces the shell, and the health checks run a fixed command. No request data reaches a shell | A script in an image handles input that comes from outside |
+
+The 45 Alpine alerts, #19 to #63, stay open on purpose until the base image moves. They are five CVEs, counted once per package and per image. The three images inherit the packages from `eclipse-temurin:27-jre-alpine`, published on 2026-11-20, before Alpine 3.24 had the fixes (`openssl` 3.5.10-r0 on 2026-12-01, `busybox` 1.37.0-r35 on 2026-12-17). Their runtime stages have no `RUN` step, which is what lets the arm64 build do without QEMU ([ADR 0004](../adr/0004-multi-arch-images-on-ghcr.md)), so there is no `apk upgrade` to add.
+
+- **What closes them:** `eclipse-temurin:27-jre-alpine` republished with `busybox` 1.37.0-r35 and `openssl` 3.5.10-r0, or later. The Monday run of `images.yml` then rebuilds the images, and the scan closes the alerts.
+- **Review on 2027-01-31:** if the base has not moved by then, switch to `eclipse-temurin:27-jre-ubi10-minimal`. The one published on 2026-12-18 has `openssl` 3.5.10-1.el10_3, the version Red Hat lists as the fix for both CVEs, and no busybox. It is about 55 MB larger to download, and its other packages have not been scanned here. The health check of the authorization service in `docker-compose.auth.yml` calls busybox's `wget`, as do those of the app in the Oracle Compose files. That base brings GNU `wget` instead, so prove these health checks in the same change.
+
+### Dependabot
+
+| Alert | Package | Advisory | Manifest | Decision | Reason |
+|---|---|---|---|---|---|
+| 58, 59 | `vite` 8.3.6 | GHSA-p4f5-76q4-ffq7, fixed in 8.3.7 | both front ends | Fixed | 8.4.4 in the lockfiles on 2026-12-21 ([#125](https://github.com/caiocv18/vortex/pull/125) and [#126](https://github.com/caiocv18/vortex/pull/126)). The flaw is in the development server, which no deployment runs |
+| 60, 61 | `parse5` 8.1.0 | GHSA-wp8c-jm64-5g84, fixed in 8.1.1 | both front ends | Fixed | 8.1.1 in the lockfiles on 2026-12-22 ([#137](https://github.com/caiocv18/vortex/pull/137)). Development dependency |
+| 67 | `postcss-selector-parser` 7.1.7 | GHSA-67xj-gfww-g738, fixed in 7.1.8 | `frontend/vortex-application-service` | Fixed | 7.2.1 in the lockfile ([#170](https://github.com/caiocv18/vortex/pull/170)). Development dependency, brought by `eslint-plugin-vue` |
+| 68 | `io.jsonwebtoken:jjwt-impl` 0.13.0 | GHSA-j78m-9g88-c867 (CVE-2026-142242) | `backend/vortex-application-service` | Not used | The flaw is the decompression of an encrypted token (JWE) without a limit. The app only checks signatures: its one jjwt parser, in `AuthTokenVerifier`, has no decryption key, so it refuses a JWE while looking for one, before it decrypts or decompresses anything. `AuthTokenVerifierJweTest` proves that order with a valid compressed JWE. No fixed release yet. Reopen when someone gives a jjwt parser a `decryptWith` or a `keyLocator` |
+| 69, 70, 71, 72 | `orjson` 3.13.0 | GHSA-xx49-6mph-j9xm, GHSA-gxwc-9pfr-x84p, GHSA-8w9h-qcf8-jg86, GHSA-x24x-6cph-g679 | `data/airflow` | Dismissed: not used | On 2026-12-24. The advisories of alerts 62 to 65 in the Airflow image, where orjson comes only with `apache-beam`. No DAG imports Beam. No fixed release yet. Reopen when a DAG imports Beam or orjson |
+| 73 | `pillow` 13.0.0 | GHSA-rr9w-vmjp-9cg9 | `data/airflow` | Dismissed: not used | On 2026-12-24. The advisory of alert 66 in the Airflow image, where Pillow also comes only with `apache-beam`. No DAG opens an image. No fixed release yet. Reopen when a DAG imports Beam or opens an image |
+
 ## Accepted risks
 
 ### Tokens in browser storage (alerts #8, #9, #10, #14, #15 and #16)
@@ -78,10 +109,11 @@ Known gaps, tracked as work items:
 - a session lives 7 days from the sign-in. A copied refresh token is only found out when both the user and the copy have renewed the session, and not when the second use comes within 10 seconds of the first;
 - the authorization service's CORS answers its allowed origins with `Access-Control-Allow-Credentials: true`, the Quarkus default when `quarkus.http.cors.origins` is set. It has no effect while that service sets no cookie, and the cookie work below sets it on purpose.
 
-Planned fix: refresh token in an `HttpOnly`, `Secure`, `SameSite` cookie scoped to the authorization API, access token in memory only. The refresh endpoint is in the authorization service (Quarkus), so it then needs its own CSRF protection there (`SameSite` plus an `Origin` check), which no CodeQL rule covers. Alert #13 stays a false positive as long as the application service reads credentials only from the `Authorization: Bearer` header.
+Planned fix: refresh token in an `HttpOnly`, `Secure`, `SameSite` cookie scoped to the authorization API, access token in memory only. The refresh endpoint is in the authorization service (Quarkus), so it then needs its own CSRF protection there (`SameSite` plus an `Origin` check), which no CodeQL rule covers. Alerts #13 and #18 stay false positives as long as the application service reads credentials only from headers that no browser attaches on its own (`Authorization: Bearer` and `X-API-Key`).
 
 ## How alerts are handled
 
 - **Fix** when an upgrade, a pin or a code change removes the finding without changing behaviour. Pins that exist only to close an alert carry a comment saying when to drop them (see the Governance section of `CLAUDE.md`).
 - **Dismiss** only with a row in this file and a short comment on the alert pointing here. Reasons follow GitHub's lists: `false positive`, `won't fix` or `used in tests` for code scanning; `tolerable_risk`, `inaccurate`, `not_used` or `no_bandwidth` for Dependabot.
+- **Leave open** only while the fix waits for a new base image and nothing here reaches the flaw. The row says `Open, risk accepted` and why, and its section must name what closes the alert and the date of the next review. Do not dismiss these: the scan closes them once the images are rebuilt on the fixed base.
 - **New alerts** go through the same rules in the pull request that raises them, or right after the scheduled scan that finds them.

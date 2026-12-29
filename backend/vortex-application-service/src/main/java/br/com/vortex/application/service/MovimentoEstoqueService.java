@@ -188,31 +188,43 @@ public class MovimentoEstoqueService {
         // Salva o movimento de estoque
         MovimentoEstoque savedMovimento = movimentoEstoqueRepository.save(movimentoEstoque);
         
-        // INTEGRAÇÃO KAFKA: Publica evento de movimentação
-        if (messageBrokerService.isAvailable()) {
-            messageBrokerService.publicarMovimentoEstoque(savedMovimento, produto, estoqueAnterior, usuarioId);
-            
-            // Verificar se precisa gerar alertas de estoque
-            verificarAlertas(produto, usuarioId);
-            
-            // Auditoria via Message Broker
-            messageBrokerService.publicarAuditoria(
-                "MOVIMENTO_CRIADO",
-                MOVIMENTO_ESTOQUE,
-                savedMovimento.getId(), 
-                String.format("Movimento %s criado. Produto: %d, Quantidade: %d", 
-                    savedMovimento.getTipoMovimentacao(), 
-                    produto.getId(), 
-                    savedMovimento.getQuantidadeMovimentada()),
-                usuarioId, 
-                "SUCCESS", 
-                null
-            );
-        }
-        
+        publicarMovimentoCriado(savedMovimento, estoqueAnterior, usuarioId);
+
         return mapToDTO(savedMovimento);
     }
-    
+
+    /**
+     * Publica no broker o movimento recém-gravado, o alerta de estoque e a auditoria. É o mesmo para os dois caminhos: o
+     * síncrono e o {@link SqsConsumerService}.
+     *
+     * <p>Chamar na transação do movimento, depois de gravá-lo: o evento leva o id. Os eventos saem antes do commit, então,
+     * se ele falhar, sobra um evento de um movimento que não existe (emenda do ADR 0018).
+     *
+     * @param movimento Movimento gravado, com o produto já no saldo novo
+     * @param estoqueAnterior Saldo do produto antes do movimento
+     * @param usuarioId ID do usuário que pediu o movimento
+     */
+    public void publicarMovimentoCriado(MovimentoEstoque movimento, Integer estoqueAnterior, String usuarioId) {
+        if (!messageBrokerService.isAvailable()) {
+            return;
+        }
+        Produto produto = movimento.getProduto();
+        messageBrokerService.publicarMovimentoEstoque(movimento, produto, estoqueAnterior, usuarioId);
+        verificarAlertas(produto, usuarioId);
+        messageBrokerService.publicarAuditoria(
+                "MOVIMENTO_CRIADO",
+                MOVIMENTO_ESTOQUE,
+                movimento.getId(),
+                String.format("Movimento %s criado. Produto: %d, Quantidade: %d",
+                        movimento.getTipoMovimentacao(),
+                        produto.getId(),
+                        movimento.getQuantidadeMovimentada()),
+                usuarioId,
+                "SUCCESS",
+                null
+        );
+    }
+
     /**
      * Verifica se é necessário gerar alertas de estoque após movimentação.
      */

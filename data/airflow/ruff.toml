@@ -1,0 +1,11 @@
+# Ruff settings of the DAGs and their tests. This folder is not a uv project: the binary comes from the lock of
+# data/common, in the job data-airflow of data.yml
+line-length = 110
+target-version = "py312"
+
+[lint]
+# The rules of data/pipeline plus AIR, which refuses what Airflow 3 removed or deprecated
+select = ["E", "W", "F", "I", "B", "UP", "S", "SIM", "PT", "RUF", "AIR"]
+
+[lint.per-file-ignores]
+"tests/**" = ["S101"]
