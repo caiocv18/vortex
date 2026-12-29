@@ -169,13 +169,14 @@ export interface TipoProdutoDTO {
 export const MovimentosDeEstoqueApiAxiosParamCreator = function (configuration?: Configuration) {
     return {
         /**
-         * Cria um novo movimento de estoque com os dados fornecidos
+         * Cria um novo movimento de estoque com os dados fornecidos. Com o cabeçalho Idempotency-Key, repetir o mesmo pedido devolve o movimento já criado, sem criar outro.
          * @summary Cria um novo movimento de estoque
          * @param {MovimentoEstoque} movimentoEstoque 
+         * @param {string} [idempotencyKey] UUID escolhido por quem chama, um por movimento. Repetido pelo mesmo usuário com os mesmos dados, devolve o movimento já criado; é o que torna segura uma nova tentativa depois de uma chamada sem resposta
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        createMovimento: async (movimentoEstoque: MovimentoEstoque, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+        createMovimento: async (movimentoEstoque: MovimentoEstoque, idempotencyKey?: string, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             // verify required parameter 'movimentoEstoque' is not null or undefined
             assertParamExists('createMovimento', 'movimentoEstoque', movimentoEstoque)
             const localVarPath = `/movimentos`;
@@ -193,6 +194,9 @@ export const MovimentosDeEstoqueApiAxiosParamCreator = function (configuration?:
             localVarHeaderParameter['Content-Type'] = 'application/json';
             localVarHeaderParameter['Accept'] = 'application/json';
 
+            if (idempotencyKey != null) {
+                localVarHeaderParameter['Idempotency-Key'] = String(idempotencyKey);
+            }
             setSearchParams(localVarUrlObj, localVarQueryParameter);
             let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
             localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
@@ -374,14 +378,15 @@ export const MovimentosDeEstoqueApiFp = function(configuration?: Configuration) 
     const localVarAxiosParamCreator = MovimentosDeEstoqueApiAxiosParamCreator(configuration)
     return {
         /**
-         * Cria um novo movimento de estoque com os dados fornecidos
+         * Cria um novo movimento de estoque com os dados fornecidos. Com o cabeçalho Idempotency-Key, repetir o mesmo pedido devolve o movimento já criado, sem criar outro.
          * @summary Cria um novo movimento de estoque
          * @param {MovimentoEstoque} movimentoEstoque 
+         * @param {string} [idempotencyKey] UUID escolhido por quem chama, um por movimento. Repetido pelo mesmo usuário com os mesmos dados, devolve o movimento já criado; é o que torna segura uma nova tentativa depois de uma chamada sem resposta
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async createMovimento(movimentoEstoque: MovimentoEstoque, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<MovimentoEstoque>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.createMovimento(movimentoEstoque, options);
+        async createMovimento(movimentoEstoque: MovimentoEstoque, idempotencyKey?: string, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<MovimentoEstoque>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.createMovimento(movimentoEstoque, idempotencyKey, options);
             const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
             const localVarOperationServerBasePath = operationServerMap['MovimentosDeEstoqueApi.createMovimento']?.[localVarOperationServerIndex]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
@@ -453,14 +458,15 @@ export const MovimentosDeEstoqueApiFactory = function (configuration?: Configura
     const localVarFp = MovimentosDeEstoqueApiFp(configuration)
     return {
         /**
-         * Cria um novo movimento de estoque com os dados fornecidos
+         * Cria um novo movimento de estoque com os dados fornecidos. Com o cabeçalho Idempotency-Key, repetir o mesmo pedido devolve o movimento já criado, sem criar outro.
          * @summary Cria um novo movimento de estoque
          * @param {MovimentoEstoque} movimentoEstoque 
+         * @param {string} [idempotencyKey] UUID escolhido por quem chama, um por movimento. Repetido pelo mesmo usuário com os mesmos dados, devolve o movimento já criado; é o que torna segura uma nova tentativa depois de uma chamada sem resposta
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        createMovimento(movimentoEstoque: MovimentoEstoque, options?: RawAxiosRequestConfig): AxiosPromise<MovimentoEstoque> {
-            return localVarFp.createMovimento(movimentoEstoque, options).then((request) => request(axios, basePath));
+        createMovimento(movimentoEstoque: MovimentoEstoque, idempotencyKey?: string, options?: RawAxiosRequestConfig): AxiosPromise<MovimentoEstoque> {
+            return localVarFp.createMovimento(movimentoEstoque, idempotencyKey, options).then((request) => request(axios, basePath));
         },
         /**
          * Exclui um movimento de estoque existente pelo seu ID
@@ -515,14 +521,15 @@ export const MovimentosDeEstoqueApiFactory = function (configuration?: Configura
  */
 export class MovimentosDeEstoqueApi extends BaseAPI {
     /**
-     * Cria um novo movimento de estoque com os dados fornecidos
+     * Cria um novo movimento de estoque com os dados fornecidos. Com o cabeçalho Idempotency-Key, repetir o mesmo pedido devolve o movimento já criado, sem criar outro.
      * @summary Cria um novo movimento de estoque
      * @param {MovimentoEstoque} movimentoEstoque 
+     * @param {string} [idempotencyKey] UUID escolhido por quem chama, um por movimento. Repetido pelo mesmo usuário com os mesmos dados, devolve o movimento já criado; é o que torna segura uma nova tentativa depois de uma chamada sem resposta
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    public createMovimento(movimentoEstoque: MovimentoEstoque, options?: RawAxiosRequestConfig) {
-        return MovimentosDeEstoqueApiFp(this.configuration).createMovimento(movimentoEstoque, options).then((request) => request(this.axios, this.basePath));
+    public createMovimento(movimentoEstoque: MovimentoEstoque, idempotencyKey?: string, options?: RawAxiosRequestConfig) {
+        return MovimentosDeEstoqueApiFp(this.configuration).createMovimento(movimentoEstoque, idempotencyKey, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**

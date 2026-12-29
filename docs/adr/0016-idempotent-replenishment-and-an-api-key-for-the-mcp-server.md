@@ -54,6 +54,22 @@ The product screen stopped sending it. It only showed the balance, and sending i
 
 The asynchronous mode (`SQS_PROCESSAMENTO_ASSINCRONO_ENABLED`) has the same problem: SQS delivers at least once. Its consumer records each `operationId` in its own table, `operacao_processada`, in the transaction of the movement and with no link to it, so the mark also survives the deletion of the movement. It differs from the replenishment in two ways. It keeps only the id, because the application creates a new one for each movement. And a repeated message ends without an error, which is what takes it out of the queue; the log keeps its content.
 
+## Amendment (2026-12-28): a movement can carry an idempotency key
+
+`POST /api/movimentos` still had the problem that `propor_reposicao` was built to avoid: a caller that got no answer could not repeat the request without risking a second movement. It now takes an optional `Idempotency-Key` header with a UUID. Without the header, nothing changes.
+
+- **Its own table, `movimento_idempotente`.** `reposicao` requires a reason and only records entries. The rules are the same: the request is stored next to the key, there is no foreign key, the unique row is flushed before the movement exists, and a violation gets one more attempt in a new transaction.
+- **The key is unique per user**, while the keys of `propor_reposicao` are global. The same key from someone else is another request, so nobody receives another person's movement.
+- **A repeated key with the same product, type and quantity** answers `201` with the movement it recorded and publishes nothing. The body is the movement as it is now, so an edit made in between shows. With other data, or after someone deleted the movement, the answer is `409` with `IDEMPOTENCY_KEY_CONFLICT`. A refused request (not enough stock, a missing product) rolls back and does not spend the key.
+- **A key that is not a full UUID is refused** with `400` and `INVALID_PARAMETER`. The application reads the header as text and checks it: Spring would take an empty header for a missing one, and `UUID.fromString` accepts short and long groups, so two different keys could become the same.
+- **In the asynchronous mode** the row has no movement id, because the queue consumer writes the movement later. A repeated request gets the same answer and sends no second message. The `operationId` of the message is a name-based UUID of the user, the key, the product, the type and the quantity: 36 characters, the size of its column. The user is there because `operacao_processada` is shared by all of them. This id is what stops the second message when the first one left and the commit failed. A deleted movement is not noticed there: the repeated request answers `201`, and nothing is written.
+- **A failed commit in that mode also loses the row of the key**, so the same key with other data gets `201` instead of `409`. The data is part of the `operationId` for this case: both messages are recorded. With one id for both, the consumer would drop the second to arrive as a repeat, and a request answered with `201` could vanish. An extra movement shows in the list, and a person can delete it.
+- **The movement screen** creates a key each time its dialog opens and keeps it while the person tries again. Outside HTTPS and localhost the browser has no `crypto.randomUUID`, and the screen sends no key.
+- The date of a new movement now stops at the microsecond, which is what the column holds, in the queue consumer too. Before, the answer to the creation and the event had nanoseconds that no later read returned.
+- The table grows by one row per movement that carries a key, and the rows never expire.
+- **Personal data:** each row holds the user name in clear and outlives the movement. `movimento_estoque` has no user, so until now the application only stored who asked for a replenishment. A retention period is still to be decided.
+- **The user name stays out of the log on PostgreSQL.** Two simultaneous requests with one key violate the unique constraint, and Hibernate logs the database error at `WARN`. The detail of that error holds the values of the row, so the `postgres` profile turns it off for every error (`logServerErrorDetail=false`). The message still names the constraint. H2, the database of `dev`, has no such switch and writes the values.
+
 ## References
 
 - [ADR 0015](0015-read-only-mcp-server-in-the-application-service.md)

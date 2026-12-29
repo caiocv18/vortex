@@ -77,11 +77,12 @@ export const useMovementStore = defineStore('movement', {
       }
     },
 
-    // Depois de criar, a página corrente é recarregada do servidor: um push local quebraria a contagem
-    async createMovement(movement: MovimentoEstoque) {
+    // Depois de criar, a página corrente é recarregada do servidor: um push local quebraria a contagem.
+    // Com a mesma idempotencyKey, uma nova tentativa recebe o movimento que a primeira gravou
+    async createMovement(movement: MovimentoEstoque, idempotencyKey?: string) {
       this.loading = true
       try {
-        const response = await movimentosApi.createMovimento(movement)
+        const response = await movimentosApi.createMovimento(movement, idempotencyKey)
         await this.fetchMovements()
         return response.data
       } finally {

@@ -85,6 +85,14 @@ public class GlobalExceptionHandler {
         return conflict(exception, webRequest, "RESOURCE_ALREADY_EXISTS");
     }
 
+    /** A chave de idempotência já é de outro pedido, ou de um movimento excluído: responde 409 e diz o que ela gravou. */
+    @ExceptionHandler(ChaveIdempotenciaRecusadaException.class)
+    public ResponseEntity<ErrorDetails> handleChaveIdempotenciaRecusada(
+            ChaveIdempotenciaRecusadaException exception, WebRequest webRequest) {
+
+        return conflict(exception, webRequest, "IDEMPOTENCY_KEY_CONFLICT");
+    }
+
     private static ResponseEntity<ErrorDetails> conflict(
             RuntimeException exception, WebRequest webRequest, String errorCode) {
 
@@ -121,7 +129,7 @@ public class GlobalExceptionHandler {
         return badRequest(exception.getMessage(), "SALDO_ACIMA_DO_MAXIMO", webRequest);
     }
 
-    /** Parâmetro de consulta que o serviço recusou, com o motivo que ele escreveu. */
+    /** Parâmetro de consulta ou cabeçalho recusado, com o motivo que veio na exceção. */
     @ExceptionHandler(ParametroInvalidoException.class)
     public ResponseEntity<ErrorDetails> handleParametroInvalido(
             ParametroInvalidoException exception, WebRequest webRequest) {

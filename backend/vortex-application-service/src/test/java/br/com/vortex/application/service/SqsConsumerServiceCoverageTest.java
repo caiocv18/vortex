@@ -21,13 +21,13 @@ import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.dao.DataIntegrityViolationException;
 
 import java.math.BigDecimal;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -99,7 +99,7 @@ class SqsConsumerServiceCoverageTest {
         assertEquals(TipoMovimentacao.ENTRADA, movimento.getTipoMovimentacao());
         assertEquals(5, movimento.getQuantidadeMovimentada());
         assertSame(produto, movimento.getProduto());
-        assertNotNull(movimento.getDataMovimento());
+        assertEquals(movimento.getDataMovimento().truncatedTo(ChronoUnit.MICROS), movimento.getDataMovimento());
         assertNull(movimento.getValorVenda());
         verify(producer).enviarAuditoria(eq("MOVIMENTO_PROCESSADO"), eq("MovimentoEstoque"), any(), eq("user-1"),
                 eq("Movimento ENTRADA processado com sucesso. Produto: 1, Quantidade: 5"));
