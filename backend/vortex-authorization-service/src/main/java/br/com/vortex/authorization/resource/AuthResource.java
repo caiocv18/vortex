@@ -110,7 +110,7 @@ public class AuthResource {
                 .entity(ApiResponse.error(e.getMessage()))
                 .build();
         } catch (RuntimeException e) {
-            // Como no login: com o banco fora, um 401 daqui deslogava todo mundo e levava o texto da exceção
+            // Como no login: com o banco fora, um 401 daqui encerrava todas as sessões e levava o texto da exceção
             LOGGER.error("Unexpected error during token refresh", e);
             return Response.status(Response.Status.INTERNAL_SERVER_ERROR)
                 .entity(ApiResponse.error("Session refresh is temporarily unavailable. Please try again later."))

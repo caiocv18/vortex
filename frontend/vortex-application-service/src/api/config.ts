@@ -1,4 +1,4 @@
-import axios, { AxiosHeaders, type AxiosError, type InternalAxiosRequestConfig } from 'axios'
+import axios, { AxiosHeaders, type AxiosError, type AxiosResponse, type InternalAxiosRequestConfig } from 'axios'
 import { Configuration } from './generated'
 import { redirectToLoginPage } from './authService'
 import { useAuthStore } from '@/stores/auth'
@@ -73,6 +73,30 @@ function endSessionAndRedirect(): void {
   redirectToLoginPage()
 }
 
+// 401: o access token expirou (15 min). Renova a sessão UMA vez e repete a requisição
+async function renewSessionAndRetry(error: AxiosError): Promise<AxiosResponse> {
+  const original = error.config as SessionRetryConfig | undefined
+
+  if (original && !original._sessionRetried) {
+    original._sessionRetried = true
+    // attemptTokenRefresh é single-flight: 401 simultâneos esperam a mesma renovação
+    const refresh = await useAuthStore().attemptTokenRefresh()
+    if (refresh === 'renewed') {
+      console.log('🔄 [API Error] Session refreshed, retrying request:', original.url)
+      // O interceptor de requisição coloca o access token novo no header
+      return apiClient.request(original)
+    }
+    if (refresh === 'unavailable') {
+      // A sessão pode estar boa: fica guardada, e quem chamou recebe o erro desta requisição
+      throw error
+    }
+  }
+
+  // Refresh recusado, ou a requisição repetida voltou 401: nunca tenta de novo
+  endSessionAndRedirect()
+  throw error
+}
+
 // Interceptor para tratamento de erros
 apiClient.interceptors.response.use(
   (response) => {
@@ -93,27 +117,8 @@ apiClient.interceptors.response.use(
         data: error.response.data
       })
 
-      // 401: o access token expirou (15 min). Renova a sessão UMA vez e repete a requisição.
       if (error.response.status === 401) {
-        const original = error.config as SessionRetryConfig | undefined
-
-        if (original && !original._sessionRetried) {
-          original._sessionRetried = true
-          // attemptTokenRefresh é single-flight: 401 simultâneos esperam a mesma renovação
-          const refresh = await useAuthStore().attemptTokenRefresh()
-          if (refresh === 'renewed') {
-            console.log('🔄 [API Error] Session refreshed, retrying request:', original.url)
-            // O interceptor de requisição coloca o access token novo no header
-            return apiClient.request(original)
-          }
-          if (refresh === 'unavailable') {
-            // A sessão pode estar boa: fica guardada, e quem chamou recebe o erro desta requisição
-            throw error
-          }
-        }
-
-        // Refresh recusado, ou a requisição repetida voltou 401: nunca tenta de novo
-        endSessionAndRedirect()
+        return renewSessionAndRetry(error)
       }
     } else if (error.request) {
       // Sem resposta do servidor
