@@ -28,8 +28,9 @@
         <compiler-plugin.version>3.16.0</compiler-plugin.version>
         <surefire-plugin.version>3.7.0</surefire-plugin.version>
         <!-- Teto de memória do fork de teste; @{argLine} mantém o agente do JaCoCo. O Quarkus prepara todos os
-             QuarkusTestProfile antes do primeiro teste e não os solta: cada um custa uns 120 MB vivos (460 MB com três,
-             578 MB com quatro). Com 512 MB, o fork passava 73% do tempo no coletor de lixo e o CI estourava o prazo -->
+             QuarkusTestProfile antes do primeiro teste e não os solta: cada um custa uns 100 MB vivos (460 MB com três,
+             578 MB com quatro, 754 MB com seis). O próximo já pede um teto maior: com 512 MB, o fork passava 73% do tempo
+             no coletor de lixo e o CI estourava o prazo -->
         <test.jvm.args>-Xmx1g -XX:+UseSerialGC</test.jvm.args>
     </properties>
 

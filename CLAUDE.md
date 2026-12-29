@@ -200,7 +200,7 @@ npm run test:coverage         # Coverage report
 - **Refresh tokens** ([ADR 0022](docs/adr/0022-refresh-token-rotation-and-reuse-detection.md)): every `POST /api/auth/refresh` rotates the token inside its family, which is the session (`family_id`, also the events' `sessionId`). A rotated token used more than 10 s later (`auth.jwt.refresh-token-reuse-tolerance`) revokes the family. Never test `revoked` on a single row: one revoked row ends the family, because a renewal that commits during the revocation adds a row the `UPDATE` did not see (`RefreshToken.findValidToken`). The refusal must commit (`dontRollbackOn`), and only a refusal is a 401: the front ends the session on it and keeps it on anything else. Only the SHA-256 is stored; the token itself goes to the response and nowhere else. The race and `V7` are proven in `RefreshTokenPostgresTest`, on a Testcontainers PostgreSQL (`PostgresTestProfile`), which fails without Docker
 - **Row lock of `auth.users`**: `User` is `@DynamicUpdate` for its lock, not for speed. PostgreSQL picks the lock of an `UPDATE` with a `BEFORE` trigger from the columns in the `SET`, changed or not. With all of them there, `email` and `username` (unique) ask for the strongest lock, which conflicts with the one that the foreign key of the login's refresh token has just taken: simultaneous logins of one account deadlocked, and one got a 500. `ConcurrentLoginPostgresTest` guards it; H2 has neither the trigger nor those locks
 - **Testing**: 42 focused tests for registration flow with JaCoCo coverage
-- **Test heap**: Quarkus prepares every `QuarkusTestProfile` before the first test and never lets go of them, so each one costs about 120 MB of live heap (460 MB with three, 578 MB with four). `test.jvm.args` in the pom gives the test JVM 1 GB; at 512 MB it spent 73% of its time in the collector and CI hit its time limit, with no failed test in the log
+- **Test heap**: Quarkus prepares every `QuarkusTestProfile` before the first test and never lets go of them, so each one costs about 100 MB of live heap (460 MB with three, 578 MB with four, 754 MB with six, which is what there is now). `test.jvm.args` in the pom gives the test JVM 1 GB, and a seventh profile needs more; at 512 MB it spent 73% of its time in the collector and CI hit its time limit, with no failed test in the log
 - **Quality Assurance**: Maven plugin with automated coverage reporting
 
 ### Frontend Architecture
@@ -233,6 +233,7 @@ npm run test:coverage         # Coverage report
   - `vortex.movimento.estoque` - Inventory movements
   - `vortex.produto.events` - Product events
   - `vortex.alertas.estoque` - Stock alerts
+- **Authentication events** (channel `user-events` of the authorization service): on by default in the `kafka` profile (topic `vortex-user-events`) and in `rabbitmq` (exchange `vortex.user.events`, routing key `user.auth.auth`: bind by `user.auth.*`); `AUTH_EVENT_ENABLED=false` turns them off, and without the broker a sign-in still works. A connector ignores an attribute that it does not know without a warning, and the in-memory one of the tests accepts any name, so `routing-key` instead of `default-routing-key` left the key empty unnoticed. `RabbitProfileUserEventsTest` therefore runs on a real RabbitMQ
 
 ### Configuration Management
 - **Profile-Based**: Environment-specific configuration files

@@ -374,8 +374,15 @@ MP_JWT_VERIFY_PUBLICKEY_LOCATION=file:/path/to/publicKey.pem
 # Sem a variável, nenhum proxy é confiável e o cabeçalho é ignorado.
 TRUSTED_PROXIES=10.0.0.5
 
-# Eventos de autenticação (precisa do perfil kafka ou rabbitmq; no kafka o padrão é true)
+# Eventos de autenticação (precisa do perfil kafka ou rabbitmq, e nos dois o padrão é true)
 AUTH_EVENT_ENABLED=false
+
+# RabbitMQ (perfil rabbitmq). O launcher já passa as cinco; à mão, usuário e senha são os do docker-compose.rabbitmq.yml
+RABBITMQ_HOST=localhost
+RABBITMQ_PORT=5672
+RABBITMQ_USERNAME=...
+RABBITMQ_PASSWORD=...
+RABBITMQ_VHOST=vortex-vhost
 
 # Password Policy
 AUTH_PASSWORD_MIN_LENGTH=8
@@ -400,10 +407,13 @@ AUTH_DEFAULT_ROLE=USER
 - `leve` - PostgreSQL local, pool pequeno e e-mail só no log; é o do `java -jar` do launcher
 - `test` - H2 in-memory, só nos testes
 - `prod` - PostgreSQL, configurações de produção
-- `kafka` e `rabbitmq` - somados a um dos outros (`leve,kafka`), ligam o conector dos eventos. O `kafka` já publica; o `rabbitmq`, só com `AUTH_EVENT_ENABLED=true`
+- `kafka` e `rabbitmq` - somados a um dos outros (`leve,kafka`), ligam o conector e a publicação dos eventos
 
 ### Messaging Configuration
-Os eventos saem pelo canal `user-events`. No perfil `kafka` (tópico `vortex-user-events`) eles ficam ligados por padrão, por exemplo com `-Dquarkus.profile=leve,kafka`: o pipeline de `data/` junta o `username` desses eventos com o `userId` dos movimentos do app. `AUTH_EVENT_ENABLED=false` desliga. Sem perfil de mensageria eles ficam desligados; no `rabbitmq` (exchange `vortex.user.events`) também, e ligam com `AUTH_EVENT_ENABLED=true`.
+Os eventos saem pelo canal `user-events` e ficam ligados por padrão nos perfis `kafka` e `rabbitmq`, por exemplo com `-Dquarkus.profile=leve,kafka`. `AUTH_EVENT_ENABLED=false` desliga, e sem perfil de mensageria eles ficam desligados.
+
+- **Kafka**, tópico `vortex-user-events`: o pipeline de `data/` junta o `username` desses eventos com o `userId` dos movimentos do app.
+- **RabbitMQ**, exchange `vortex.user.events` (topic, durável), com a chave de roteamento `user.auth.auth`: ligue a fila por `user.auth.*` e separe os eventos pelo campo `eventType`. `AUTH_EVENT_ROUTING_KEY` troca a última parte. A exchange só é declarada no primeiro evento; quem subir antes a declara igual.
 
 ```properties
 # application.properties (perfil kafka)

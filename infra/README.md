@@ -222,6 +222,7 @@ Com o `docker-compose.kafka.yml` (rede `vortex-kafka-network`), as CLIs ficam no
 - `vortex.produto.exchange` - Eventos de produtos
 - `vortex.alerta.exchange` - Alertas de estoque
 - `vortex.auditoria.exchange` - Eventos de auditoria
+- `vortex.user.events` - Eventos do serviço de login (chave `user.auth.auth`), sem fila ligada
 
 ### Comandos Úteis
 ```bash
