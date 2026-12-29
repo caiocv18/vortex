@@ -2,9 +2,9 @@
 # The cooldown keeps a new release out of version updates for 7 days, so a hijacked release has a
 # week to be caught before it reaches a pull request. Security updates, enabled in the repository
 # settings, skip the schedule and the cooldown, but only for what the dependency graph sees: the npm
-# lockfiles in full, and for Maven only the dependencies declared in the poms. The jars that the
-# Spring Boot parent and the Quarkus BOM bring in move with the monthly update of the parent or the
-# BOM, and Trivy reports their vulnerabilities (ADR 0005).
+# lockfiles and, in Maven, the resolved tree that dependency-submission.yml sends after each merge. A
+# jar that the Spring Boot parent or the Quarkus BOM brings in raises an alert too, but its fix is
+# still the monthly update of the parent or the BOM, or a pin in the pom (ADR 0005, amendment).
 # An open group pull request holds back everything else of its ecosystem, majors included, so a major
 # that cannot merge yet goes into `ignore` with a review date instead of staying red (ADR 0005, amendment)
 version: 2
@@ -150,6 +150,7 @@ updates:
   # label (ADR 0011). `labels` replaces the default ones, hence the first two
   - package-ecosystem: docker
     directories:
+      - /backend/vortex-alerting-service
       - /backend/vortex-application-service
       - /backend/vortex-authorization-service/src/main/docker
       - /data/airflow
