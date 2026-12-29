@@ -12,7 +12,8 @@ DAGS_DIR = Path(__file__).resolve().parent.parent / "dags"
 sys.path.insert(0, str(DAGS_DIR))
 
 # Airflow reads its settings on the first import, so they are in place before any test runs. With a throwaway
-# home and SQLite, a run inside the image never writes to the Postgres or to the logs of the local stack
+# home and SQLite, a run inside the image never writes to the Postgres, the logs or the artifacts of the local
+# stack
 _home = tempfile.TemporaryDirectory(prefix="airflow-tests-", ignore_cleanup_errors=True)
 os.environ.update(
     AIRFLOW_HOME=_home.name,
@@ -21,6 +22,7 @@ os.environ.update(
     AIRFLOW__DATABASE__SQL_ALCHEMY_POOL_ENABLED="false",
     AIRFLOW__CORE__DAGS_FOLDER=str(DAGS_DIR),
     AIRFLOW__CORE__LOAD_EXAMPLES="false",
+    VORTEX_EVENTS_DIR=f"{_home.name}/vortex-events",
 )
 # Airflow records who runs each command and each task, and fails without a name. The command of the README
 # runs with the UID of the host, which has no name in the image

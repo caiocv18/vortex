@@ -1,7 +1,7 @@
 """Integrity of every DAG in dags/: imports cleanly, declares its owner and its retries, and retail_ingest and
 retail_carga keep their shape.
 
-Reads DagBag.dags directly: get_dag goes to the metadata database, which only test_hello_run.py needs.
+Reads DagBag.dags directly: get_dag goes to the metadata database, which only the tests that run a DAG need.
 
 Runs in the job data-airflow of data.yml and inside the Airflow image (README.md, "Tests").
 """
