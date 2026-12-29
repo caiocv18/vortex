@@ -2,7 +2,7 @@
 
 Puts the demo's data volume back to the state of one of its snapshots, on a new volume, and keeps the old one until the end.
 
-> **Never rehearsed.** When this was written (2026-12-28) no snapshot existed and the application did not run on the instance yet, so the [table of times](#times) is empty and the target of one hour (RTO) is not measured. The AWS and Terraform commands of steps 1 to 6, of dropping the new volume and of going back ran only against a local emulator, and the SQL only against a local PostgreSQL. The rest of steps 7 to 9 has not run anywhere.
+> **Never rehearsed.** When this was written (2026-12-28) no snapshot existed and the application did not run on the instance yet, so the [table of times](#times) is empty and the target of one hour (RTO) is not measured. The AWS and Terraform commands of steps 1 to 6, of dropping the new volume and of going back ran only against a local emulator, and the SQL only against a local PostgreSQL. Steps 7 to 9 have not run on the instance either. The commands of the cloud stack in steps 1, 7 and 8 ran on 2026-12-29 against a local copy of it, without the alerting service: a volume with accounts and movements in it, new files with the secrets, and two passwords changed since.
 
 - **What comes back:** everything under `/var/lib/docker/volumes`, which is every database of the demo, all at the same instant.
 - **What is lost:** whatever was written after that snapshot. The policy in `infra/terraform/demo/backup.tf` starts one at 07:00 and one at 19:00 UTC, up to an hour late, and keeps the last 14, which is seven days ([ADR 0006](../adr/0006-on-demand-demo-instance-behind-session-manager.md)).
@@ -35,10 +35,11 @@ volume_in_state() {
 
 ## 1. Turn the demo off
 
-If the database still answers, note first who reset a password in the last seven days, because the new volume will not know. On the instance (step 7 has the command to get there):
+If the database still answers, note first who reset a password in the last seven days, because the new volume will not know. On the instance, as root (step 7 has the commands to get there):
 
 ```sh
-sudo docker exec <postgres-container> psql -U <db-user> -d vortex_auth \
+cd /opt/vortex/infra/cloud
+docker compose exec db psql -U postgres -d vortex_auth \
   -c "SELECT u.email, max(a.created_at) AS last_reset FROM auth.audit_logs a JOIN auth.users u ON u.id = a.user_id WHERE a.action = 'PASSWORD_RESET' AND a.created_at > now() - interval '7 days' GROUP BY u.email"
 ```
 
@@ -165,18 +166,31 @@ On the instance, wait for the first boot to end and read its log. It must say `x
 sudo tail -f /var/log/vortex-user-data.log
 ```
 
-Start PostgreSQL alone. **Missing today:** `infra/cloud` holds only the first boot script, and nothing starts the application on the instance yet. This step gets its commands together with that work.
+Start PostgreSQL alone, as root (`sudo -i`), from the folder of the [cloud stack](../../infra/cloud/README.md). The instance is new, so the files with the secrets have to be written first:
+
+```sh
+cd /opt/vortex/infra/cloud
+./render-env.sh
+docker compose up -d --wait db
+```
+
+The restored database has the passwords of the day of the snapshot. If one of them changed in Parameter Store since then, the services cannot sign in to it, so set them all again. It does no harm when none changed:
+
+```sh
+docker compose exec db /docker-entrypoint-initdb.d/10-databases.sh
+```
 
 Sign everyone out before the authorization service starts. A refresh token lasts seven days, as long as the snapshots are kept, and one that was revoked after the snapshot is valid again in the restored database:
 
 ```sh
-sudo docker exec <postgres-container> psql -U <db-user> -d vortex_auth \
+docker compose exec db psql -U postgres -d vortex_auth \
   -c 'UPDATE auth.refresh_tokens SET revoked = true WHERE revoked = false'
 ```
 
-Start the rest of the application. Then, still on the instance:
+Start the rest of the application, still on the instance:
 
 ```sh
+docker compose up -d --wait
 until [ "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/health)" = 200 ]; do sleep 5; done
 date -u +%FT%TZ
 ```
@@ -188,7 +202,7 @@ That time stops the clock of the RTO.
 A 200 proves that the application started, not that the data is there. Look for something you know was recorded before the snapshot:
 
 ```sh
-sudo docker exec <postgres-container> psql -U <db-user> -d vortex \
+docker compose exec db psql -U postgres -d vortex \
   -c 'SELECT id, data_movimento, produto_id, quantidade_movimentada FROM movimento_estoque ORDER BY id DESC LIMIT 5'
 ```
 

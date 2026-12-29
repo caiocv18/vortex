@@ -2,9 +2,9 @@
 
 What the public demo runs on one `t4g.small` (2 vCPU, 2 GiB, arm64): three JVMs, PostgreSQL, the OpenTelemetry Collector and the gateway, with Docker Compose. The instance itself is Terraform ([infra/terraform/demo](../terraform/demo), [ADR 0006](../../docs/adr/0006-on-demand-demo-instance-behind-session-manager.md)), and its first boot leaves a clone of this folder in `/opt/vortex/infra/cloud`.
 
-**State:** the stack runs and is tested on a development machine (`scripts/test-cloud-stack.sh`). It has not run on the instance yet, and CloudFront has no route to it. Before that route opens, two things have to be true:
+**State:** the stack runs and is tested on a development machine (`scripts/test-cloud-stack.sh`). It has not run on the instance yet, and the CloudFront route to it is written but off. [API route](../terraform/README.md#api-route) lists what has to be true before it opens. Two of those points are still missing here:
 
-- the origin has a certificate. The gateway listens on port 443 but speaks plain HTTP for now, so a password would cross the internet in clear between CloudFront and the instance;
+- the origin has a certificate. The gateway listens on port 443 but speaks plain HTTP for now, and CloudFront connects to it with TLS or not at all;
 - the authorization service no longer writes the e-mail address of a visitor to its log, which goes to Grafana Cloud ([known limits](#known-limits)).
 
 | File | What it is |
