@@ -12,6 +12,21 @@ data "aws_cloudfront_cache_policy" "caching_optimized" {
   name = "Managed-CachingOptimized"
 }
 
+# Caches nothing, not even an error, which CloudFront keeps for 10 seconds by default.
+data "aws_cloudfront_cache_policy" "caching_disabled" {
+  count = var.api_enabled ? 1 : 0
+
+  name = "Managed-CachingDisabled"
+}
+
+# Every header, cookie and query string but Host: CloudFront sends the origin's own name
+# there, the one its certificate has.
+data "aws_cloudfront_origin_request_policy" "all_viewer_except_host_header" {
+  count = var.api_enabled ? 1 : 0
+
+  name = "Managed-AllViewerExceptHostHeader"
+}
+
 locals {
   login_domain = "${var.login_subdomain}.${var.domain_name}"
 
@@ -21,6 +36,13 @@ locals {
     app   = var.domain_name
     login = local.login_domain
   }
+
+  api = var.api_enabled ? {
+    # Published by the demo stack (demo/dns.tf) while the instance exists
+    domain_name           = "origin.${var.domain_name}"
+    cache_policy          = data.aws_cloudfront_cache_policy.caching_disabled[0]
+    origin_request_policy = data.aws_cloudfront_origin_request_policy.all_viewer_except_host_header[0]
+  } : null
 }
 
 module "spa" {
@@ -39,4 +61,7 @@ module "spa" {
   cache_policy_id            = data.aws_cloudfront_cache_policy.caching_optimized.id
   response_headers_policy_id = aws_cloudfront_response_headers_policy.site.id
   function_arn               = aws_cloudfront_function.spa_rewrite.arn
+
+  api                  = local.api
+  origin_verify_secret = var.origin_verify_secret
 }

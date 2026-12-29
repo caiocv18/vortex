@@ -19,3 +19,22 @@ variable "login_subdomain" {
     error_message = "Give a single lowercase DNS label such as login, without dots."
   }
 }
+
+variable "api_enabled" {
+  description = "Whether /api/* on both hosts goes to the demo instance. Off until the list in ../README.md, section \"API route\", is done, and first of all until the origin has a certificate. It also turns the content security policy from Report-Only into an enforced one."
+  type        = bool
+  default     = false
+}
+
+variable "origin_verify_secret" {
+  description = "Value of the X-Origin-Verify header, by which the origin tells these distributions from any other: the same as /vortex/prd/ORIGIN_VERIFY_SECRET. Needed only with api_enabled. It stays in the state (ADR 0007)."
+  type        = string
+  default     = null
+  sensitive   = true
+
+  # The rule that render-env.sh applies on the instance: the gateway writes the value inside a string of nginx.
+  validation {
+    condition     = !var.api_enabled || can(regex("^[A-Za-z0-9_-]{32,}$", var.origin_verify_secret))
+    error_message = "With api_enabled, give at least 32 letters, digits, - or _ (openssl rand -hex 32)."
+  }
+}

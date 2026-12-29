@@ -7,12 +7,13 @@ resource "aws_cloudfront_origin_access_control" "site" {
 }
 
 locals {
-  origin_id = "s3-${var.name}"
+  origin_id     = "s3-${var.name}"
+  api_origin_id = "api-${var.name}"
 }
 
 resource "aws_cloudfront_distribution" "site" { # NOSONAR(terraform:S6258) standard logs need a log bucket and nobody would read them; accepted risk
-  #checkov:skip=CKV_AWS_68:AWS WAF costs at least US$ 5/month per web ACL, half the budget, for a static site with no backend yet
-  #checkov:skip=CKV2_AWS_47:The Log4j rule needs AWS WAF, and nothing behind this distribution runs Java
+  #checkov:skip=CKV_AWS_68:AWS WAF costs at least US$ 5/month per web ACL, half the budget; the API behind /api/* checks every token and limits failed logins itself
+  #checkov:skip=CKV2_AWS_47:The Log4j rule needs AWS WAF; the images behind /api/* are scanned for vulnerable jars (ADR 0004)
   #checkov:skip=CKV_AWS_86:Standard logs need a log bucket and nobody would read them
   #checkov:skip=CKV_AWS_310:One S3 origin in one region; a failover origin would need a second bucket kept in sync
   #checkov:skip=CKV_AWS_374:The portfolio is public on purpose; no country is blocked
@@ -34,6 +35,38 @@ resource "aws_cloudfront_distribution" "site" { # NOSONAR(terraform:S6258) stand
     origin_access_control_id = aws_cloudfront_origin_access_control.site.id
   }
 
+  # The demo instance, over IPv6 only: its public IPv4 address changes on every start.
+  # https-only is the lock of this route, and no variable changes it. While the origin has no
+  # certificate CloudFront answers 502, and neither a password nor the secret below leaves the
+  # edge in clear.
+  dynamic "origin" {
+    for_each = var.api[*]
+
+    content {
+      origin_id   = local.api_origin_id
+      domain_name = origin.value.domain_name
+
+      # A stopped instance does not answer at all, and the default is 3 attempts of 10 seconds
+      connection_attempts = 2
+      connection_timeout  = 5
+
+      custom_origin_config {
+        http_port              = 80 # required by the provider and never used
+        https_port             = 443
+        origin_protocol_policy = "https-only"
+        origin_ssl_protocols   = ["TLSv1.2"]
+        ip_address_type        = "ipv6"
+      }
+
+      # The security group lets every CloudFront distribution in, of any account. CloudFront
+      # writes over whatever the viewer sent in this header.
+      custom_header {
+        name  = "X-Origin-Verify"
+        value = var.origin_verify_secret
+      }
+    }
+  }
+
   default_cache_behavior {
     target_origin_id           = local.origin_id
     viewer_protocol_policy     = "redirect-to-https"
@@ -46,6 +79,24 @@ resource "aws_cloudfront_distribution" "site" { # NOSONAR(terraform:S6258) stand
     function_association {
       event_type   = "viewer-request"
       function_arn = var.function_arn
+    }
+  }
+
+  # No function and no error page: a 403 or a 404 of the API reaches the app as it came.
+  dynamic "ordered_cache_behavior" {
+    for_each = var.api[*]
+
+    content {
+      path_pattern     = "/api/*"
+      target_origin_id = local.api_origin_id
+      # Not redirect-to-https: a POST to http:// would have sent its password in clear before
+      # the redirect came back
+      viewer_protocol_policy     = "https-only"
+      allowed_methods            = ["DELETE", "GET", "HEAD", "OPTIONS", "PATCH", "POST", "PUT"]
+      cached_methods             = ["GET", "HEAD"] # required; the cache policy keeps nothing
+      cache_policy_id            = ordered_cache_behavior.value.cache_policy.id
+      origin_request_policy_id   = ordered_cache_behavior.value.origin_request_policy.id
+      response_headers_policy_id = var.response_headers_policy_id
     }
   }
 

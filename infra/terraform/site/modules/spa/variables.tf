@@ -47,3 +47,20 @@ variable "function_arn" {
   description = "ARN of the CloudFront Function run on the viewer-request event."
   type        = string
 }
+
+variable "api" {
+  description = "Origin that answers /api/* on this host, with the cache and origin request policies of that path. Null leaves every path to the bucket."
+  type = object({
+    domain_name           = string
+    cache_policy          = object({ id = string })
+    origin_request_policy = object({ id = string })
+  })
+  default = null
+}
+
+variable "origin_verify_secret" {
+  description = "Value of the X-Origin-Verify header sent to the API's origin. Used only with api."
+  type        = string
+  default     = null
+  sensitive   = true
+}
