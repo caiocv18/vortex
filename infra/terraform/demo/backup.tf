@@ -57,9 +57,9 @@ resource "aws_dlm_lifecycle_policy" "data" {
     schedule {
       name = "every 12 hours"
 
-      # UTC: 04:00 and 16:00 in São Paulo, the first one after the nightly stop planned for
-      # 03:00. DLM starts up to an hour late, so daily snapshots could be 25 hours apart and
-      # miss an RPO of 24.
+      # UTC: 04:00 and 16:00 in São Paulo, the first one an hour after the nightly stop
+      # (scheduler.tf). DLM starts up to an hour late, so daily snapshots could be 25 hours
+      # apart and miss an RPO of 24.
       create_rule {
         interval      = 12
         interval_unit = "HOURS"

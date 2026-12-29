@@ -66,7 +66,9 @@ resource "aws_instance" "demo" {
   lifecycle {
     # A new AMI or a change to the user data must not replace a running demo.
     # Both take effect on the next launch (demo_enabled false, then true).
-    ignore_changes = [ami, user_data]
+    # A stopped instance has no public IPv4 address, which the provider reads as
+    # associate_public_ip_address = false: after a nightly stop, any plan would replace it.
+    ignore_changes = [ami, user_data, associate_public_ip_address]
   }
 }
 

@@ -5,9 +5,20 @@ variable "region" {
 }
 
 variable "demo_enabled" {
-  description = "Whether the demo instance exists. The network, the role and the data volume stay either way, so turning it off and on keeps the data."
+  description = "Whether the demo instance exists, with its DNS name and its nightly stop. The network, the role and the data volume stay either way, so turning it off and on keeps the data."
   type        = bool
   default     = false
+}
+
+variable "domain_name" {
+  description = "Apex domain of the public hosted zone created by the foundation stack. While the instance exists, origin.<domain_name> points to it: the site stack must have the same value."
+  type        = string
+  default     = "caiocv.dev"
+
+  validation {
+    condition     = can(regex("^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,}$", var.domain_name))
+    error_message = "Use a lowercase apex domain such as example.dev, without a trailing dot."
+  }
 }
 
 variable "instance_type" {
