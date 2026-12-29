@@ -115,7 +115,8 @@ public class TestDataBuilder {
         RefreshToken refreshToken = new RefreshToken();
         // Don't set ID - let Hibernate assign it
         refreshToken.user = user;
-        refreshToken.token = token;
+        refreshToken.tokenHash = RefreshToken.hash(token);
+        refreshToken.familyId = UUID.randomUUID();
         refreshToken.expiresAt = OffsetDateTime.now().plusDays(7);
         refreshToken.createdAt = OffsetDateTime.now();
         return refreshToken;

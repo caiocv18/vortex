@@ -97,7 +97,7 @@ class SimpleAuthServiceTest {
         RefreshToken refreshToken = TestDataBuilder.createRefreshToken(user, tokenValue);
         assertNotNull(refreshToken);
         assertEquals(user, refreshToken.user);
-        assertEquals(tokenValue, refreshToken.token);
+        assertEquals(RefreshToken.hash(tokenValue), refreshToken.tokenHash);
         
         RefreshToken expiredToken = TestDataBuilder.createExpiredRefreshToken(user, tokenValue);
         assertNotNull(expiredToken);
@@ -195,7 +195,7 @@ class SimpleAuthServiceTest {
         // Test RefreshToken entity structure (ID is null before persistence)
         assertNull(refreshToken.id); // ID is only assigned when persisted by Hibernate
         assertEquals(user, refreshToken.user);
-        assertEquals("token", refreshToken.token);
+        assertEquals(RefreshToken.hash("token"), refreshToken.tokenHash);
         assertNotNull(refreshToken.expiresAt);
         assertNotNull(refreshToken.createdAt);
         assertEquals(false, refreshToken.revoked);

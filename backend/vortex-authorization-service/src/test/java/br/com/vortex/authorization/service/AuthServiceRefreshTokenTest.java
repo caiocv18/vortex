@@ -69,7 +69,7 @@ class AuthServiceRefreshTokenTest {
         RefreshTokenRequest request = TestDataBuilder.createRefreshTokenRequest(TOKEN);
 
         NotAuthorizedException exception = assertThrows(NotAuthorizedException.class,
-            () -> authService.refreshToken(request));
+            () -> authService.refreshToken(request, "127.0.0.1", "JUnit"));
 
         // The client gets the answer of an unknown token, without the reason
         assertEquals("Invalid or expired refresh token", exception.getMessage());

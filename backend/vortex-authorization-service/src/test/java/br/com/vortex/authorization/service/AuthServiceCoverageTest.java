@@ -19,6 +19,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 
+import java.time.OffsetDateTime;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -65,7 +66,7 @@ class AuthServiceCoverageTest {
         when(rateLimitService.isAllowed(anyString(), anyString())).thenReturn(true);
         when(emailService.sendPasswordResetEmail(anyString(), anyString())).thenReturn(Uni.createFrom().voidItem());
         doReturn(ACCESS_TOKEN).when(jwtService).generateAccessToken(any(User.class));
-        doReturn(REFRESH_TOKEN).when(jwtService).generateRefreshToken(any(User.class));
+        doReturn(REFRESH_TOKEN).when(jwtService).generateRefreshToken(any(User.class), any());
         doReturn(3600L).when(jwtService).getAccessTokenExpirationSeconds();
     }
 
@@ -166,7 +167,7 @@ class AuthServiceCoverageTest {
         var request = TestDataBuilder.createRefreshTokenRequest(issuedToken);
 
         NotAuthorizedException exception = assertThrows(NotAuthorizedException.class,
-            () -> authService.refreshToken(request));
+            () -> authService.refreshToken(request, TEST_IP, TEST_USER_AGENT));
 
         assertEquals("User account is not active", exception.getMessage());
         verify(jwtService, never()).generateAccessToken(any(User.class));
@@ -251,7 +252,8 @@ class AuthServiceCoverageTest {
 
     /** A signed refresh token instead of the fixed text that setUp stubs for login and registration. */
     private String issueRefreshToken(User user) {
-        doCallRealMethod().when(jwtService).generateRefreshToken(user);
-        return jwtService.generateRefreshToken(user);
+        OffsetDateTime expiresAt = OffsetDateTime.now().plusDays(7);
+        doCallRealMethod().when(jwtService).generateRefreshToken(user, expiresAt);
+        return jwtService.generateRefreshToken(user, expiresAt);
     }
 }

@@ -91,7 +91,7 @@ class AuthServiceTest {
         when(passwordService.isValidPassword(request.password)).thenReturn(true);
         when(passwordService.hashPassword(request.password)).thenReturn("hashedPassword");
         doReturn(TEST_ACCESS_TOKEN).when(jwtService).generateAccessToken(any(User.class));
-        doReturn(TEST_REFRESH_TOKEN).when(jwtService).generateRefreshToken(any(User.class));
+        doReturn(TEST_REFRESH_TOKEN).when(jwtService).generateRefreshToken(any(User.class), any());
         doReturn(3600L).when(jwtService).getAccessTokenExpirationSeconds();
         
         // Act
@@ -124,7 +124,7 @@ class AuthServiceTest {
         
         // Verify JWT tokens were generated
         verify(jwtService).generateAccessToken(any(User.class));
-        verify(jwtService).generateRefreshToken(any(User.class));
+        verify(jwtService).generateRefreshToken(any(User.class), any());
     }
     
     @Test
@@ -245,7 +245,7 @@ class AuthServiceTest {
         when(rateLimitService.isAllowed(request.identifier, TEST_IP)).thenReturn(true);
         when(passwordService.verifyPassword(password, hashedPassword)).thenReturn(true);
         doReturn(TEST_ACCESS_TOKEN).when(jwtService).generateAccessToken(any(User.class));
-        doReturn(TEST_REFRESH_TOKEN).when(jwtService).generateRefreshToken(any(User.class));
+        doReturn(TEST_REFRESH_TOKEN).when(jwtService).generateRefreshToken(any(User.class), any());
         doReturn(3600L).when(jwtService).getAccessTokenExpirationSeconds();
         
         // Act
@@ -268,9 +268,9 @@ class AuthServiceTest {
         assertEquals("password", event.loginMethod);
         assertEquals(TEST_IP, event.ipAddress);
 
-        // O sessionId é o id da linha do refresh token, nunca o token (credencial de 7 dias)
+        // O sessionId é o id da família do refresh token, nunca o token (credencial de 7 dias)
         RefreshToken stored = RefreshToken.findByToken(TEST_REFRESH_TOKEN);
-        assertEquals(stored.id.toString(), event.sessionId);
+        assertEquals(stored.familyId.toString(), event.sessionId);
         assertNotEquals(TEST_REFRESH_TOKEN, event.sessionId);
         assertFalse(event.details.containsValue(TEST_REFRESH_TOKEN), "details também não pode levar o token");
 
@@ -386,7 +386,7 @@ class AuthServiceTest {
         User user = TestDataBuilder.createTestUser();
         user.persist();
         
-        String issuedToken = jwtService.generateRefreshToken(user);
+        String issuedToken = jwtService.generateRefreshToken(user, inSevenDays());
         TestDataBuilder.createRefreshToken(user, issuedToken).persist();
         
         RefreshTokenRequest request = TestDataBuilder.createRefreshTokenRequest(issuedToken);
@@ -395,12 +395,13 @@ class AuthServiceTest {
         doReturn(3600L).when(jwtService).getAccessTokenExpirationSeconds();
         
         // Act
-        LoginResponse response = authService.refreshToken(request);
+        LoginResponse response = authService.refreshToken(request, TEST_IP, TEST_USER_AGENT);
         
         // Assert
         assertNotNull(response);
         assertEquals(TEST_ACCESS_TOKEN, response.accessToken);
-        assertEquals(issuedToken, response.refreshToken);
+        assertNotEquals(issuedToken, response.refreshToken);
+        assertNotNull(RefreshToken.findByToken(response.refreshToken), "o token devolvido precisa estar no banco");
         assertEquals(3600L, response.expiresIn);
         assertNotNull(response.user);
         assertEquals(user.email, response.user.email);
@@ -413,12 +414,12 @@ class AuthServiceTest {
     void testRefreshTokenNotStored() {
         // Arrange: assinatura, emissor, validade e tipo corretos; só falta a linha no banco
         User user = persistActiveUserWithUserRole();
-        RefreshTokenRequest request = TestDataBuilder.createRefreshTokenRequest(jwtService.generateRefreshToken(user));
+        RefreshTokenRequest request = TestDataBuilder.createRefreshTokenRequest(jwtService.generateRefreshToken(user, inSevenDays()));
         
         // Act & Assert
         NotAuthorizedException exception = assertThrows(
             NotAuthorizedException.class,
-            () -> authService.refreshToken(request)
+            () -> authService.refreshToken(request, TEST_IP, TEST_USER_AGENT)
         );
         
         assertEquals("Invalid or expired refresh token", exception.getMessage());
@@ -433,7 +434,7 @@ class AuthServiceTest {
         User user = TestDataBuilder.createTestUser();
         user.persist();
         
-        String issuedToken = jwtService.generateRefreshToken(user);
+        String issuedToken = jwtService.generateRefreshToken(user, inSevenDays());
         RefreshToken refreshToken = TestDataBuilder.createRefreshToken(user, issuedToken);
         refreshToken.persist();
         
@@ -447,7 +448,7 @@ class AuthServiceTest {
         assertEquals(user.email, event.userEmail);
         assertEquals("user_initiated", event.logoutReason);
         assertEquals(TEST_IP, event.ipAddress);
-        assertEquals(refreshToken.id.toString(), event.sessionId);
+        assertEquals(refreshToken.familyId.toString(), event.sessionId);
         assertNotEquals(issuedToken, event.sessionId);
 
         // Verify token was revoked
@@ -692,7 +693,7 @@ class AuthServiceTest {
     void testValidateTokenRejectsRefreshToken() {
         User user = persistActiveUserWithUserRole();
 
-        assertInvalid(jwtService.generateRefreshToken(user));
+        assertInvalid(jwtService.generateRefreshToken(user, inSevenDays()));
     }
 
     @Test
@@ -726,10 +727,14 @@ class AuthServiceTest {
 
         NotAuthorizedException exception = assertThrows(
             NotAuthorizedException.class,
-            () -> authService.refreshToken(request)
+            () -> authService.refreshToken(request, TEST_IP, TEST_USER_AGENT)
         );
 
         assertEquals("Invalid or expired refresh token", exception.getMessage());
+    }
+
+    private static OffsetDateTime inSevenDays() {
+        return OffsetDateTime.now().plusDays(7);
     }
 
     private User persistActiveUserWithUserRole() {
