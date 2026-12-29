@@ -27,7 +27,10 @@ refute() {
   if "$@"; then nok "$desc"; else ok "$desc"; fi
 }
 # For a run that has to stop: the message must be the script's own, or a script that is not there would pass
-stops() { ! render "$@" && grep -q '^render-env: ' "$1/output"; }
+stops() {
+  local dir=$1
+  ! render "$@" && grep -q '^render-env: ' "$dir/output"
+}
 
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
@@ -58,7 +61,10 @@ echo "$*" >>"$FAKE_AWS/chown"
 EOF
 chmod +x "$WORK/bin/aws" "$WORK/bin/chown"
 
-hex() { od -An -N"$1" -tx1 /dev/urandom | tr -d ' \n'; }
+hex() {
+  local bytes=$1
+  od -An -N"$bytes" -tx1 /dev/urandom | tr -d ' \n'
+}
 
 # A new folder with a copy of the script and a value for every parameter. The PEM bodies are random text: the script
 # checks only their markers.
@@ -88,7 +94,10 @@ render() {
   FAKE_AWS="$dir" PATH="$WORK/bin:$PATH" bash "$@" "$dir/cloud/render-env.sh" >"$dir/output" 2>&1
 }
 
-value() { cat "$1/parameters/$2"; }
+value() {
+  local dir=$1 name=$2
+  cat "$dir/parameters/$name"
+}
 
 # No line of any parameter shows up in what the script printed
 output_has_no_value() {
@@ -103,10 +112,19 @@ output_has_no_value() {
   done
 }
 
-mode_is() { [[ "$(stat -c %a "$1" 2>/dev/null)" == "$2" ]]; }
+mode_is() {
+  local file=$1 mode=$2
+  [[ "$(stat -c %a "$file" 2>/dev/null)" == "$mode" ]]
+}
 # folder_has <case folder> <names>: these entries under cloud/ and no other, not even a temporary one
-folder_has() { [[ "$(cd "$1/cloud" && find . -mindepth 1 | LC_ALL=C sort | tr '\n' ' ')" == "$2 " ]]; }
-nothing_written() { folder_has "$1" ./render-env.sh; }
+folder_has() {
+  local dir=$1 names=$2
+  [[ "$(cd "$dir/cloud" && find . -mindepth 1 | LC_ALL=C sort | tr '\n' ' ')" == "$names " ]]
+}
+nothing_written() {
+  local dir=$1
+  folder_has "$dir" ./render-env.sh
+}
 
 echo "== every parameter present"
 dir=$(new_case complete)
@@ -174,7 +192,7 @@ refused() {
 refused "an empty value" GRAFANA_CLOUD_INSTANCE_ID ''
 refused "a value with two lines" GRAFANA_CLOUD_API_TOKEN 'one\ntwo'
 refused "text that is not a topic" VORTEX_SNS_TOPICO_EVENTOS "vortex-events'"
-refused "an endpoint without TLS" GRAFANA_CLOUD_OTLP_ENDPOINT 'http://otlp.invalid/otlp'
+refused "an endpoint without TLS" GRAFANA_CLOUD_OTLP_ENDPOINT 'http://localhost:4318'
 refused "a short secret" ORIGIN_VERIFY_SECRET 'short'
 refused "a secret that would break out of the nginx string" ORIGIN_VERIFY_SECRET \
   '0123456789012345678901234567890123456789\\"; }'

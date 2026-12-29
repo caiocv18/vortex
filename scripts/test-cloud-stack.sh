@@ -74,7 +74,10 @@ echo "== files from a stand-in Parameter Store"
 cp -r "$ROOT/infra/cloud" "$WORK/cloud"
 rm -rf "$WORK/cloud/.env" "$WORK/cloud/keys"
 mkdir -p "$WORK/parameters" "$WORK/bin"
-parameter() { printf '%s' "$2" >"$WORK/parameters/$1"; }
+parameter() {
+  local name=$1 text=$2
+  printf '%s' "$text" >"$WORK/parameters/$name"
+}
 for name in POSTGRES_PASSWORD VORTEX_AUTH_DB_PASSWORD VORTEX_DB_PASSWORD ALERTING_DB_PASSWORD TURNWARD_DB_PASSWORD \
   VORTEX_CHAT_DB_PASSWORD JWT_SECRET ORIGIN_VERIFY_SECRET; do
   parameter "$name" "$(openssl rand -hex 32)"
@@ -109,7 +112,10 @@ check "the public key has mode 400 and belongs to UID 185" \
 
 # A value of the caller's shell would win over .env
 while IFS= read -r name; do unset "$name"; done < <(ls "$WORK/parameters")
-value() { cat "$WORK/parameters/$1"; }
+value() {
+  local name=$1
+  cat "$WORK/parameters/$name"
+}
 
 # free_port <preferred>: that port, or the first free one from 20000 on
 free_port() {
@@ -277,7 +283,10 @@ expect "the application service itself, /swagger-ui/index.html" '401|403|404' \
   "$(request "http://127.0.0.1:$APP_PORT/swagger-ui/index.html")"
 # only_loopback <port>: something listens on it, and on 127.0.0.1 only
 only_loopback() {
-  [[ "$(ss -ltnH "sport = :$1" | awk '{sub(/:[0-9]+$/, "", $4); gsub(/^\[::ffff:|\]$/, "", $4); print $4}' | sort -u)" == 127.0.0.1 ]]
+  local port=$1 addresses
+  addresses=$(ss -ltnH "sport = :$port" |
+    awk '{sub(/:[0-9]+$/, "", $4); gsub(/^\[::ffff:|\]$/, "", $4); print $4}' | sort -u)
+  [[ "$addresses" == 127.0.0.1 ]]
 }
 for port in "$APP_PORT" "$AUTH_PORT" "$ALERTING_PORT" "$DB_PORT" "$OTLP_PORT"; do
   check "port $port listens on 127.0.0.1 only" only_loopback "$port"
@@ -286,7 +295,8 @@ done
 # ----------------------------------------------------------------------------
 echo "== the limit of failed logins is per visitor"
 attempt() {
-  through "$1" /api/auth/login -H "$(json)" -d "$(jq -nc --arg id "nobody-$RANDOM$RANDOM@example.com" \
+  local visitor=$1
+  through "$visitor" /api/auth/login -H "$(json)" -d "$(jq -nc --arg id "nobody-$RANDOM$RANDOM@example.com" \
     '{identifier: $id, password: "Wrong-Password-1"}')" >/dev/null
 }
 for _ in 1 2 3 4 5; do attempt 198.51.100.7; done
@@ -308,24 +318,29 @@ expect "with the token of the authorization service" 200 "$(request -H "$bearer"
 echo "== a movement goes through SNS and SQS to the alerting service"
 # sql <user> <parameter with its password> <database> <statement>, over TCP, where the server asks for the password
 sql() {
-  compose exec -T -e PGPASSWORD="$(value "$2")" db psql -h db -U "$1" -d "$3" -v ON_ERROR_STOP=1 -tAc "$4" \
-    >"$WORK/sql.out" 2>&1
+  local role=$1 secret=$2 database=$3 statement=$4
+  compose exec -T -e PGPASSWORD="$(value "$secret")" db \
+    psql -h db -U "$role" -d "$database" -v ON_ERROR_STOP=1 -tAc "$statement" >"$WORK/sql.out" 2>&1
 }
+# Enough to know whether a role gets in
+ANY_STATEMENT='SELECT 1'
 # No account of the demo writes, so this one becomes USER in the database
 check "the account becomes USER" sql vortex_auth VORTEX_AUTH_DB_PASSWORD vortex_auth \
   "INSERT INTO auth.user_roles (user_id, role_id) SELECT u.id, r.id FROM auth.users u, auth.roles r
    WHERE u.username = '$user' AND r.name = 'USER' ON CONFLICT DO NOTHING"
 # move <ENTRADA|SAIDA>: one unit of product 1, whose balance in the seed is 10, the minimum
 move() {
+  local kind=$1
   through 203.0.113.30 /api/movimentos -H "$bearer" -H "$(json)" -H 'Origin: https://caiocv.dev' \
-    -d "$(jq -nc --arg t "$1" '{tipoMovimentacao: $t, quantidadeMovimentada: 1, valorVenda: 2000, produtoId: 1}')"
+    -d "$(jq -nc --arg t "$kind" '{tipoMovimentacao: $t, quantidadeMovimentada: 1, valorVenda: 2000, produtoId: 1}')"
 }
 expect "POST /api/movimentos, from caiocv.dev" 201 "$(move SAIDA)"
 # processed <n>: within 30 s the alerting service has n movements
 processed() {
+  local expected=$1
   for _ in {1..30}; do
     sql vortex_alertas ALERTING_DB_PASSWORD vortex_alertas 'SELECT count(*) FROM movimento_processado'
-    [[ "$(<"$WORK/sql.out")" == "$1" ]] && return
+    [[ "$(<"$WORK/sql.out")" == "$expected" ]] && return
     sleep 1
   done
   return 1
@@ -398,18 +413,19 @@ sql_fails() {
 check "turnward uses pgvector in its own database" \
   sql turnward TURNWARD_DB_PASSWORD turnward "SELECT '[1,2,3]'::vector <-> '[1,2,4]'"
 check "and cannot connect to the accounts" \
-  sql_fails 'permission denied for database' turnward TURNWARD_DB_PASSWORD vortex_auth 'SELECT 1'
+  sql_fails 'permission denied for database' turnward TURNWARD_DB_PASSWORD vortex_auth "$ANY_STATEMENT"
 check "the owner of the stock cannot connect to the accounts" \
-  sql_fails 'permission denied for database' vortex VORTEX_DB_PASSWORD vortex_auth 'SELECT 1'
-check "vortex_chat_ro connects to the stock" sql vortex_chat_ro VORTEX_CHAT_DB_PASSWORD vortex 'SELECT 1'
+  sql_fails 'permission denied for database' vortex VORTEX_DB_PASSWORD vortex_auth "$ANY_STATEMENT"
+check "vortex_chat_ro connects to the stock" sql vortex_chat_ro VORTEX_CHAT_DB_PASSWORD vortex "$ANY_STATEMENT"
 check "but reads no table by itself" \
   sql_fails 'permission denied for table' vortex_chat_ro VORTEX_CHAT_DB_PASSWORD vortex 'SELECT * FROM produto'
 check "its transactions are read-only" \
   sql_fails 'read-only transaction' vortex_chat_ro VORTEX_CHAT_DB_PASSWORD vortex 'CREATE TABLE public.x (id int)'
 # chat_refused <what> <message> <statement>: with the read-only setting off, which any session may do
 chat_refused() {
-  check "even with that setting off: no $1" \
-    sql_fails "$2" vortex_chat_ro VORTEX_CHAT_DB_PASSWORD vortex "BEGIN READ WRITE; $3; COMMIT"
+  local what=$1 message=$2 statement=$3
+  check "even with that setting off: no $what" \
+    sql_fails "$message" vortex_chat_ro VORTEX_CHAT_DB_PASSWORD vortex "BEGIN READ WRITE; $statement; COMMIT"
 }
 chat_refused "table" 'permission denied for schema' 'CREATE TABLE public.x (id int)'
 chat_refused "temporary table" 'permission denied to create temporary' 'CREATE TEMP TABLE x (id int)'
@@ -420,19 +436,20 @@ chat_refused "message in the write-ahead log" 'permission denied for function' \
 chat_refused "notification" 'permission denied for function' "SELECT pg_notify('x', 'x')"
 for database in postgres template1; do
   check "and it cannot connect to $database" \
-    sql_fails 'permission denied for database' vortex_chat_ro VORTEX_CHAT_DB_PASSWORD "$database" 'SELECT 1'
+    sql_fails 'permission denied for database' vortex_chat_ro VORTEX_CHAT_DB_PASSWORD "$database" "$ANY_STATEMENT"
 done
 check "a slow query of its own stops at 2 s" \
   sql_fails 'statement timeout' vortex_chat_ro VORTEX_CHAT_DB_PASSWORD vortex 'SELECT pg_sleep(5)'
 check "without that limit, a large one stops at 64 MB of temporary files" \
   sql_fails 'temp_file_limit' vortex_chat_ro VORTEX_CHAT_DB_PASSWORD vortex \
   'SET statement_timeout = 0; SELECT count(*) FROM generate_series(1, 10000000)'
-check "a wrong password is refused" sql_fails 'password authentication failed' vortex JWT_SECRET vortex 'SELECT 1'
+check "a wrong password is refused" sql_fails 'password authentication failed' vortex JWT_SECRET vortex "$ANY_STATEMENT"
 # chat_has <settings> <database or connection string>: what a new session of vortex_chat_ro starts with
 chat_has() {
-  sql vortex_chat_ro VORTEX_CHAT_DB_PASSWORD "$2" "SELECT concat_ws(' ', current_setting('statement_timeout'),
+  local settings=$1 target=$2
+  sql vortex_chat_ro VORTEX_CHAT_DB_PASSWORD "$target" "SELECT concat_ws(' ', current_setting('statement_timeout'),
     current_setting('default_transaction_read_only'), current_setting('temp_file_limit'))" &&
-    [[ "$(<"$WORK/sql.out")" == "$1" ]]
+    [[ "$(<"$WORK/sql.out")" == "$settings" ]]
 }
 # PostgreSQL has no privilege against this: every role may change its own settings and password, for good
 undo_settings() {
@@ -446,7 +463,7 @@ check "a client that sends both when it connects has them all the same" \
 change_password() {
   sql vortex_chat_ro VORTEX_CHAT_DB_PASSWORD vortex \
     "BEGIN READ WRITE; ALTER ROLE vortex_chat_ro PASSWORD 'another'; COMMIT" &&
-    sql_fails 'password authentication failed' vortex_chat_ro VORTEX_CHAT_DB_PASSWORD vortex 'SELECT 1'
+    sql_fails 'password authentication failed' vortex_chat_ro VORTEX_CHAT_DB_PASSWORD vortex "$ANY_STATEMENT"
 }
 check "it can also change its password, which locks the chat out" change_password
 check "the init script runs again on the database in use" \
@@ -463,7 +480,10 @@ check "no container restarted or ran out of memory" survived
 # ----------------------------------------------------------------------------
 echo "== telemetry and logs"
 collector=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$(compose ps -q otelcol)")
-accepted() { curl -s -m 5 "http://$collector:8888/metrics" | grep -E "^otelcol_receiver_accepted_$1" | grep -qv ' 0$'; }
+accepted() {
+  local signal=$1
+  curl -s -m 5 "$collector:8888/metrics" | grep -E "^otelcol_receiver_accepted_$signal" | grep -qv ' 0$'
+}
 for signal in spans metric_points log_records; do
   check "the collector received $signal" accepted "$signal"
 done

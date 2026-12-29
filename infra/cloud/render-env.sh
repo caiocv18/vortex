@@ -88,7 +88,9 @@ check_value() {
 # check_pem <name> <PRIVATE|PUBLIC>: the markers of PKCS#8 and X.509, which are the formats the services read. Written
 # out in full, the private one would look like a key to the secret scan of the pull requests
 check_pem() {
-  check_value "$1" "^-----BEGIN $2 KEY-----.*-----END $2 KEY-----\$" "a key in PEM between the BEGIN and END $2 KEY lines"
+  local name=$1 kind=$2
+  check_value "$name" "^-----BEGIN $kind KEY-----.*-----END $kind KEY-----\$" \
+    "a key in PEM between the BEGIN and END $kind KEY lines"
 }
 
 read_and_check() {
