@@ -3,11 +3,20 @@ package br.com.vortex.authorization.entity;
 import br.com.vortex.authorization.config.BusinessTime;
 import io.quarkus.hibernate.orm.panache.PanacheEntityBase;
 import jakarta.persistence.*;
+import org.hibernate.annotations.DynamicUpdate;
+
 import java.time.OffsetDateTime;
 import java.util.Set;
 import java.util.UUID;
 
+/**
+ * O UPDATE leva só as colunas que mudaram ({@link DynamicUpdate}), e não por economia. O padrão do Hibernate é citar todas,
+ * inclusive email e username, que têm índice único. Com elas no SET, o gatilho BEFORE UPDATE da V1 faz o PostgreSQL pedir a
+ * trava mais forte da linha, que briga com a trava leve que a chave estrangeira do refresh token acabou de pegar: dois logins
+ * simultâneos da mesma conta esperavam um pelo outro (deadlock), e um recebia 500.
+ */
 @Entity
+@DynamicUpdate
 @Table(name = "users", schema = "auth")
 public class User extends PanacheEntityBase {
 
