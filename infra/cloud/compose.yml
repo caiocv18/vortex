@@ -13,14 +13,12 @@
 name: vortex-cloud
 
 # The images built from this repository, in one place: a new release of the demo changes these three lines together. The
-# tag is the commit they were built from (ADR 0004).
-#
-# sha-e127e95 is older than AUTH_DEFAULT_ROLE: that authorization image ignores the variable and gives every new account
-# the USER role, which writes. The demo must not open to the public before this tag moves to a build that reads it.
+# tag is the commit they were built from (ADR 0004). An authorization image older than sha-52f39fc ignores
+# AUTH_DEFAULT_ROLE and gives every new account the USER role, which writes.
 x-images:
-  application: &application-image ghcr.io/caiocv18/vortex-application-service:sha-e127e95
-  authorization: &authorization-image ghcr.io/caiocv18/vortex-authorization-service:sha-e127e95
-  alerting: &alerting-image ghcr.io/caiocv18/vortex-alerting-service:sha-e127e95
+  application: &application-image ghcr.io/caiocv18/vortex-application-service:sha-920268f
+  authorization: &authorization-image ghcr.io/caiocv18/vortex-authorization-service:sha-920268f
+  alerting: &alerting-image ghcr.io/caiocv18/vortex-alerting-service:sha-920268f
 
 x-service: &service
   # The instance stops and starts; Docker brings the stack back with it

@@ -387,7 +387,7 @@ check "every read and sign-in answered 200, and every movement 201" \
   test "$answers" = " $REQUESTS 200 " -a "$(sort -u "$WORK/logins.out" "$WORK/moves.out" | xargs)" = '200 201'
 
 # ----------------------------------------------------------------------------
-# After the memory tables, not before: the query below that fills 64 MB of temporary files leaves some 26 MiB of db in swap
+# After the memory tables, not before: the query below that fills 64 MB of temporary files leaves some 30 MiB of db in swap
 # for the rest of the run. The table at the end of this section shows it
 echo "== databases"
 sql_fails() {
@@ -467,6 +467,12 @@ accepted() { curl -s -m 5 "http://$collector:8888/metrics" | grep -E "^otelcol_r
 for signal in spans metric_points log_records; do
   check "the collector received $signal" accepted "$signal"
 done
+# The refresh token of the start was exchanged minutes ago. Used again, it ends the session and leaves a line in the log
+# of the authorization service, which carries the id of the trace
+trace_id=$(openssl rand -hex 16)
+expect "a refresh token used twice" 401 "$(through 203.0.113.10 /api/auth/refresh -H "$(json)" \
+  -H 'Origin: https://caiocv.dev' -H "traceparent: 00-$trace_id-$(openssl rand -hex 8)-01" \
+  -d "$(jq -nc --arg t "$refresh" '{refreshToken: $t}')")"
 marker="marker$(openssl rand -hex 8)"
 through 203.0.113.10 "/api/produtos?q=$marker" -H "$bearer" >/dev/null
 compose stop --timeout 5 app >/dev/null 2>&1
@@ -476,6 +482,9 @@ check "the gateway logs the path, the visitor and the status" \
   grep -q '"remote_addr":"203.0.113.10","method":"GET","path":"/api/produtos","status":502' "$WORK/gateway.log"
 refute "and never the query string" grep -q "$marker" "$WORK/gateway.log"
 compose logs --no-color >"$WORK/all.log" 2>&1
+reuse_is_traced() { grep 'Rotated refresh token used again' "$WORK/all.log" | grep -qE '"traceId":"[0-9a-f]{32}"'; }
+check "the authorization service logs it, with the id of a trace" reuse_is_traced
+refute "which is not the one the visitor sent" grep -q "$trace_id" "$WORK/all.log"
 # "<name> <line>" for each secret, as Parameter Store has it and as .env hands it to the containers: the collector gets
 # the Grafana Cloud token only inside GRAFANA_CLOUD_BASIC_AUTH, in base64
 secrets() {

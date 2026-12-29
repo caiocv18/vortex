@@ -2,10 +2,9 @@
 
 What the public demo runs on one `t4g.small` (2 vCPU, 2 GiB, arm64): three JVMs, PostgreSQL, the OpenTelemetry Collector and the gateway, with Docker Compose. The instance itself is Terraform ([infra/terraform/demo](../terraform/demo), [ADR 0006](../../docs/adr/0006-on-demand-demo-instance-behind-session-manager.md)), and its first boot leaves a clone of this folder in `/opt/vortex/infra/cloud`.
 
-**State:** the stack runs and is tested on a development machine (`scripts/test-cloud-stack.sh`). It has not run on the instance yet, and CloudFront has no route to it. Before that route opens, three things have to be true:
+**State:** the stack runs and is tested on a development machine (`scripts/test-cloud-stack.sh`). It has not run on the instance yet, and CloudFront has no route to it. Before that route opens, two things have to be true:
 
 - the origin has a certificate. The gateway listens on port 443 but speaks plain HTTP for now, so a password would cross the internet in clear between CloudFront and the instance;
-- the authorization image in `compose.yml` reads `AUTH_DEFAULT_ROLE`. The one it names today does not, and gives a new account the `USER` role, which writes ([roles](../../docs/security/roles.md));
 - the authorization service no longer writes the e-mail address of a visitor to its log, which goes to Grafana Cloud ([known limits](#known-limits)).
 
 | File | What it is |
@@ -86,7 +85,7 @@ The instance metadata answers with a hop limit of 1, so a container on a bridge 
 | `db` | bridge | `127.0.0.1:5432` |
 | `otelcol` | bridge | `127.0.0.1:4318` |
 
-The gateway answers 403 to a request without `X-Origin-Verify`. Then `/api/auth/` goes to `auth`, `/api/health` to the `/health` of `app`, and the rest of `/api/` to `app`. Everything else is a 404. The access log has the path without the query string.
+The gateway answers 403 to a request without `X-Origin-Verify`. Then `/api/auth/` goes to `auth`, `/api/health` to the `/health` of `app`, and the rest of `/api/` to `app`. Everything else is a 404. The access log has the path without the query string. The trace headers of a visitor (`traceparent`, `tracestate` and `baggage`) stop here, so each request starts a trace of its own.
 
 CloudFront puts the visitor's address at the end of `X-Forwarded-For`. The gateway takes that one, ignores what came before it, and passes it on alone. `auth` believes it because `TRUSTED_PROXIES` names the gateway's address on the bridge, and counts failed logins per visitor.
 
@@ -98,22 +97,22 @@ Measured on 2026-12-29 with `scripts/test-cloud-stack.sh`, on an amd64 machine w
 
 | Service | Limit | At rest | After use | In swap |
 |---|---:|---:|---:|---:|
-| `app` | 456 | 359 | 386 | 0 |
-| `alerting` | 392 | 326 | 334 | 0 |
-| `auth` | 280 | 211 | 222 | 0 |
+| `app` | 456 | 362 | 392 | 0 |
+| `alerting` | 392 | 325 | 332 | 0 |
+| `auth` | 280 | 216 | 232 | 0 |
 | `db` | 144 | 21 | 34 | 0 |
-| `otelcol` | 128 | 24 | 26 | 13 |
+| `otelcol` | 128 | 24 | 26 | 14 |
 | `gateway` | 24 | 2 | 2 | 0 |
-| Total | 1424 | 943 | 1004 | 13 |
+| Total | 1424 | 950 | 1018 | 14 |
 
-The use was 400 reads, 8 at a time, then 20 sign-ins and 40 stock movements, one at a time. No container restarted or ran out of memory. The column does not count the shared buffers of `db`, 32 MiB at most. `docker stats`, which also counts the files in recent use, gives a total of 1081 MiB at rest and 1094 MiB after use.
+The use was 400 reads, 8 at a time, then 20 sign-ins and 40 stock movements, one at a time. No container restarted or ran out of memory. The column does not count the shared buffers of `db`, 32 MiB at most. `docker stats`, which also counts the files in recent use, gives a total of 1221 MiB at rest and 1217 MiB after use; how much of that is files changes from run to run.
 
 Not measured: the instance itself, with its arm64 images, 2 vCPUs and the credentials of its role, and a run of several hours.
 
 - `alerting` is the tightest. Its classes take 134 MiB, because it carries the Kafka and the AWS clients, and its heap grows to the 96 MiB it may have. In two separate runs that called the stand-in over TLS, as AWS is called, it took 337 and 361 MiB, swap included. With a limit of 352 MiB it kept 19 to 30 MiB in swap.
 - `app` had 145 MiB of classes in the second of those runs, so its metaspace may grow to 176 MiB.
 - The collector runs on the core distribution. The contrib one never finished starting with 100 MiB: its binary is so large that the kernel kept dropping its pages and reading them back. The core one did the same for 24 seconds with 100 MiB, against 2 with 128, both with the binary out of the page cache, as after a boot. What it has in swap dates from that start. With this configuration it took 998 of 1000 requests, refused none (the other two came before its port opened) and queued 65 KB of the 4 MiB it may, with Grafana Cloud out of reach.
-- `db` keeps nothing in swap in the table, which was taken before any large query. A query that fills the 64 MB of temporary files `vortex_chat_ro` may use left it with 26 MiB in swap, against 3 in a run with a limit of 176 MiB.
+- `db` keeps nothing in swap in the table, which was taken before any large query. A query that fills the 64 MB of temporary files `vortex_chat_ro` may use left it with 26 to 35 MiB in swap, against 3 in a run with a limit of 176 MiB.
 - Turnward does not fit in what is left. Its database is created here so that the data volume is ready for it.
 
 ## Test

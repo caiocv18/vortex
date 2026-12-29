@@ -240,7 +240,7 @@ AUTH_IMAGE=<imagem> scripts/test-cloud-stack.sh   # com outra imagem do serviço
 - Uma saída de estoque vai da API ao alerta, pelo tópico e pela fila
 - Memória de cada container em repouso e depois de uso, contra o limite, e nenhum segredo nos logs
 - Usa as portas de sempre; uma que esteja ocupada muda para uma livre
-- A imagem do serviço de autorização que o `compose.yml` cita hoje ainda não lê o `AUTH_DEFAULT_ROLE`, então com ela a checagem do papel falha
+- Refresh token usado duas vezes recusado, e o rastreio que o visitante manda descartado no gateway
 
 ---
 
