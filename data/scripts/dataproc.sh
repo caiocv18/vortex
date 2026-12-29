@@ -241,7 +241,8 @@ verify() {
         DATE(event_ts, 'America/Sao_Paulo') AS movement_date, product_id,
         MAX(product_description) AS product_description, movement_type,
         COUNT(*) AS movements, SUM(quantity) AS units, SUM(sale_value * quantity) AS revenue,
-        SUM(supplier_value * quantity) AS supplier_cost, SUM(profit) AS profit
+        SUM(supplier_value * quantity) AS supplier_cost,
+        SUM((sale_value - supplier_value) * quantity) AS profit
       FROM events
       GROUP BY movement_date, product_id, movement_type
     )
