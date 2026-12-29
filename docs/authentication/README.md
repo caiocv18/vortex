@@ -130,7 +130,7 @@ The main Vue.js application (port 5173) integrates with the auth service through
 1. **Router Guards**: Require stored tokens before opening a protected route. An expired one is caught by the first API call, whose `401` triggers the refresh or the login page
 2. **Auth Store**: Manages authentication state and token refresh
 3. **Auto-redirect**: Unauthenticated users are redirected to login (port 3001)
-4. **Token Management**: Automatic token refresh. Both tokens stay in `localStorage`, an [accepted risk](../security/alert-triage.md#accepted-risks)
+4. **Token Management**: Automatic token refresh. Both tokens stay in the main application's `localStorage`, an [accepted risk](../security/alert-triage.md#accepted-risks). The sign-in app stores none: it only passes them on, in memory
 
 ### Authentication Flow
 
@@ -138,7 +138,7 @@ The main Vue.js application (port 5173) integrates with the auth service through
 2. Router guard looks for stored tokens
 3. If there are none, redirects to auth service (http://localhost:3001)
 4. User logs in via React auth frontend
-5. Auth service redirects back to main app with tokens
+5. Auth service redirects back to main app with the tokens in the URL fragment (`#authData=`), the only form the main app accepts. It removes the older ones (`?authData=` and `#access_token=`) from the URL without using their tokens
 6. Main app exchanges the refresh token at `POST /api/auth/refresh`, stores that answer and continues normal operation
 
 ## Configuration

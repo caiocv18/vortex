@@ -3,10 +3,13 @@ package br.com.vortex.application.controller;
 import br.com.vortex.application.config.security.CanRead;
 import br.com.vortex.application.config.security.CanWrite;
 import br.com.vortex.application.dto.MovimentoEstoqueDTO;
+import br.com.vortex.application.exception.ParametroInvalidoException;
 import br.com.vortex.application.model.enums.TipoMovimentacao;
 import br.com.vortex.application.service.MovimentoEstoqueService;
+import br.com.vortex.application.service.MovimentoIdempotenteService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.enums.ParameterIn;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -23,6 +26,9 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.UUID;
+import java.util.regex.Pattern;
+
 /**
  * Controller para operações relacionadas a MovimentoEstoque.
  */
@@ -32,35 +38,63 @@ import org.springframework.web.bind.annotation.*;
 @CanWrite
 public class MovimentoController {
 
-    private final MovimentoEstoqueService movimentoEstoqueService;
+    private static final String IDEMPOTENCY_KEY = "Idempotency-Key";
+    private static final Pattern UUID_COMPLETO = Pattern.compile("\\p{XDigit}{8}(-\\p{XDigit}{4}){3}-\\p{XDigit}{12}");
 
-    public MovimentoController(MovimentoEstoqueService movimentoEstoqueService) {
+    private final MovimentoEstoqueService movimentoEstoqueService;
+    private final MovimentoIdempotenteService movimentoIdempotenteService;
+
+    public MovimentoController(MovimentoEstoqueService movimentoEstoqueService,
+                               MovimentoIdempotenteService movimentoIdempotenteService) {
         this.movimentoEstoqueService = movimentoEstoqueService;
+        this.movimentoIdempotenteService = movimentoIdempotenteService;
     }
 
     /**
      * Cria um novo movimento de estoque.
      *
      * @param movimentoEstoqueDTO DTO com os dados do movimento de estoque
-     * @return DTO do movimento de estoque criado
+     * @param idempotencyKey UUID que identifica o pedido do usuário; ausente, cada chamada cria um movimento
+     * @return DTO do movimento de estoque criado, ou do que a chave já tinha gravado
      */
     @PostMapping
-    @Operation(operationId = "createMovimento", summary = "Cria um novo movimento de estoque", description = "Cria um novo movimento de estoque com os dados fornecidos")
+    @Operation(operationId = "createMovimento", summary = "Cria um novo movimento de estoque", description = "Cria um novo movimento de estoque com os dados fornecidos. "
+            + "Com o cabeçalho Idempotency-Key, repetir o mesmo pedido devolve o movimento já criado, sem criar outro.")
     @ApiResponses(value = {
-            @ApiResponse(responseCode = "201", description = "Movimento de estoque criado com sucesso",
+            @ApiResponse(responseCode = "201", description = "Movimento de estoque criado com sucesso, ou o que a Idempotency-Key já tinha criado",
                     content = @Content(mediaType = "application/json", schema = @Schema(implementation = MovimentoEstoqueDTO.class))),
-            @ApiResponse(responseCode = "400", description = "Dados inválidos, estoque insuficiente ou saldo acima do máximo",
+            @ApiResponse(responseCode = "400", description = "Dados ou Idempotency-Key inválidos, estoque insuficiente ou saldo acima do máximo",
                     content = @Content),
             @ApiResponse(responseCode = "404", description = "Produto não encontrado",
+                    content = @Content),
+            @ApiResponse(responseCode = "409", description = "A Idempotency-Key já foi usada com outros dados, ou o movimento dela foi excluído",
                     content = @Content)
     })
     public ResponseEntity<MovimentoEstoqueDTO> criar(
             @Parameter(description = "Dados do movimento de estoque a ser criado", required = true)
             @Valid @RequestBody MovimentoEstoqueDTO movimentoEstoqueDTO,
+            @Parameter(in = ParameterIn.HEADER, description = "UUID escolhido por quem chama, um por movimento. Repetido pelo "
+                    + "mesmo usuário com os mesmos dados, devolve o movimento já criado; é o que torna segura uma nova "
+                    + "tentativa depois de uma chamada sem resposta", schema = @Schema(type = "string", format = "uuid"))
+            @RequestHeader(name = IDEMPOTENCY_KEY, required = false) String idempotencyKey,
             @Parameter(hidden = true) Authentication authentication) {
 
-        MovimentoEstoqueDTO createdMovimento = movimentoEstoqueService.criar(movimentoEstoqueDTO, usuarioDe(authentication));
+        String usuario = usuarioDe(authentication);
+        MovimentoEstoqueDTO createdMovimento = idempotencyKey == null
+                ? movimentoEstoqueService.criar(movimentoEstoqueDTO, usuario)
+                : movimentoIdempotenteService.criar(movimentoEstoqueDTO, usuario, chaveDe(idempotencyKey));
         return new ResponseEntity<>(createdMovimento, HttpStatus.CREATED);
+    }
+
+    /**
+     * Lida como texto porque a conversão do Spring trata o cabeçalho vazio como ausente, e o {@code UUID.fromString}
+     * aceita grupos curtos ou compridos demais: quem mandou ficaria sem a proteção, ou com a chave de outro pedido.
+     */
+    private static UUID chaveDe(String idempotencyKey) {
+        if (!UUID_COMPLETO.matcher(idempotencyKey).matches()) {
+            throw new ParametroInvalidoException("O cabeçalho '" + IDEMPOTENCY_KEY + "' deve ser um UUID");
+        }
+        return UUID.fromString(idempotencyKey);
     }
 
     /**

@@ -9,11 +9,13 @@ import br.com.vortex.application.model.Produto;
 import br.com.vortex.application.model.TipoProduto;
 import br.com.vortex.application.model.enums.TipoMovimentacao;
 import br.com.vortex.application.repository.MovimentoEstoqueRepository;
+import br.com.vortex.application.repository.MovimentoIdempotenteRepository;
 import br.com.vortex.application.repository.ProdutoRepository;
 import br.com.vortex.application.repository.ReposicaoRepository;
 import br.com.vortex.application.repository.TipoProdutoRepository;
 import br.com.vortex.application.service.MessageBrokerService;
 import br.com.vortex.application.service.MovimentoEstoqueService;
+import br.com.vortex.application.service.MovimentoIdempotenteService;
 import br.com.vortex.application.service.ProdutoService;
 import br.com.vortex.application.service.ReposicaoService;
 import br.com.vortex.application.service.SqsConsumerService;
@@ -45,6 +47,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 
 import java.math.BigDecimal;
 import java.util.Optional;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -63,7 +66,7 @@ class CacheInvalidationTest {
     @EnableCaching(order = 0)
     @EnableTransactionManagement
     @Import({TipoProdutoService.class, ProdutoService.class, MovimentoEstoqueService.class, SqsConsumerService.class,
-            ReposicaoService.class})
+            ReposicaoService.class, MovimentoIdempotenteService.class})
     static class Config {
 
         @Bean
@@ -151,6 +154,8 @@ class CacheInvalidationTest {
     private SqsConsumerService sqsConsumerService;
     @Autowired
     private ReposicaoService reposicaoService;
+    @Autowired
+    private MovimentoIdempotenteService movimentoIdempotenteService;
 
     @MockitoBean
     private TipoProdutoRepository tipoProdutoRepository;
@@ -160,6 +165,8 @@ class CacheInvalidationTest {
     private MovimentoEstoqueRepository movimentoEstoqueRepository;
     @MockitoBean
     private ReposicaoRepository reposicaoRepository;
+    @MockitoBean
+    private MovimentoIdempotenteRepository movimentoIdempotenteRepository;
     @MockitoBean
     private MessageBrokerService messageBrokerService;
     @MockitoBean
@@ -173,10 +180,12 @@ class CacheInvalidationTest {
         when(movimentoEstoqueRepository.findById(9L)).thenReturn(Optional.of(entradaDoProduto1()));
         when(movimentoEstoqueRepository.travarEBuscarProdutoId(9L)).thenReturn(Optional.of(1L));
         when(reposicaoRepository.findByChaveIdempotencia(any())).thenReturn(Optional.empty());
+        when(movimentoIdempotenteRepository.findByUsuarioAndChaveIdempotencia(any(), any())).thenReturn(Optional.empty());
         aoGravar(tipoProdutoRepository, i -> i.getArgument(0));
         aoGravar(produtoRepository, i -> i.getArgument(0));
         aoGravar(movimentoEstoqueRepository, i -> i.getArgument(0));
         aoGravar(reposicaoRepository, i -> i.getArgument(0));
+        aoGravar(movimentoIdempotenteRepository, i -> i.getArgument(0));
 
         for (long id = 1; id <= 2; id++) {
             produtos().put(id, "produto " + id);
@@ -231,6 +240,13 @@ class CacheInvalidationTest {
     @Test
     void criarUmMovimentoLimpaOProdutoDele() {
         movimentoEstoqueService.criar(entrada(1L), "teste");
+
+        assertProdutosGuardados(false, true);
+    }
+
+    @Test
+    void oMovimentoComChaveLimpaOProdutoDele() {
+        movimentoIdempotenteService.criar(entrada(1L), "teste", UUID.randomUUID());
 
         assertProdutosGuardados(false, true);
     }

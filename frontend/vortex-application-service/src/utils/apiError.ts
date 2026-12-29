@@ -6,8 +6,9 @@ const BALANCE_REFUSALS = new Set(['ESTOQUE_INSUFICIENTE', 'SALDO_ACIMA_DO_MAXIMO
 
 /**
  * What to tell the user when a write fails. Only two kinds of refusal carry a reason written for them: a 409 (the record
- * is in use, or its name is taken) and the ones about the balance. Any other body may hold internal detail, like the
- * exception text a 500 returns outside production, so those get the generic message of the screen.
+ * is in use, its name is taken, or the same request already went with other data) and the ones about the balance. Any
+ * other body may hold internal detail, like the exception text a 500 returns outside production, so those get the
+ * generic message of the screen.
  */
 export function refusalMessage(error: unknown, generic: string): string {
   if (isAxiosError<{ message?: string; errorCode?: string } | undefined>(error) && error.response) {
