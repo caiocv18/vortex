@@ -1,0 +1,80 @@
+name: terraform
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+
+permissions: {}
+
+concurrency:
+  # One group per PR (newer pushes cancel older runs); one group per commit on master (no push is ever cancelled)
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  changes:
+    name: changes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      terraform: ${{ steps.filter.outputs.terraform }}
+    steps:
+      # On pull_request the filter uses the API; on push it diffs against the previous commit with git
+      - if: github.event_name == 'push'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: filter
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        with:
+          # The stacks, and every file they read from outside their own folder: the user data of the demo instance
+          # (demo/ec2.tf), the table schemas and the tagged columns (gcp/data/bigquery.tf) and the source of the
+          # kill-switch function (gcp/data/kill_switch.tf)
+          filters: |
+            terraform:
+              - 'infra/terraform/**'
+              - 'infra/cloud/user-data.sh'
+              - 'data/schemas/**'
+              - 'data/policy_tags.json'
+              - 'data/kill-switch/**'
+              - 'scripts/check-terraform.sh'
+              - '.github/workflows/terraform.yml'
+
+  terraform:
+    name: terraform
+    needs: changes
+    # Fail closed: a skipped job reports success, so if the filter itself breaks, check anyway
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.terraform == 'true') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    # No cloud credential and no id-token: nothing here can reach an account, and the script also hides whatever the
+    # environment has. A plan against the real state stays on the owner's machine
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the pinned tools
+        # Versions and SHA-256 are in the script. The tflint rulesets come from their release assets too: tflint --init
+        # would ask GitHub's API for them, which needs a token to stay clear of the limit that the runners share
+        run: |
+          ./scripts/check-terraform.sh install "$RUNNER_TEMP/terraform-tools"
+          echo "$RUNNER_TEMP/terraform-tools" >> "$GITHUB_PATH"
+      - name: Format
+        run: ./scripts/check-terraform.sh fmt
+      - name: Validate and test each stack
+        # In one step because they share the terraform init. It downloads the providers of the lock files from
+        # releases.hashicorp.com, with no cache: the Maven jobs need the 10 GB that GitHub gives the repository
+        run: ./scripts/check-terraform.sh validate test
+      - name: tflint
+        run: ./scripts/check-terraform.sh lint
+      - name: checkov
+        run: ./scripts/check-terraform.sh checkov

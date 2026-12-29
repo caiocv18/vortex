@@ -25,7 +25,7 @@ A later stack gets its own folder and state key. Google Cloud stacks live under 
 
 ## Prerequisites
 
-- Terraform 1.17+, AWS CLI 2.32+ (for `aws login`), tflint and checkov.
+- Terraform 1.17+ and AWS CLI 2.32+ (for `aws login`). The checks also need tflint and checkov: see [Checks](#checks).
 - A profile that can manage S3, Route 53 and Budgets (plus EC2, IAM, Systems Manager, Data Lifecycle Manager and EventBridge Scheduler for the demo, and CloudFront and ACM for the site): run `aws login --profile <profile>`, then `export AWS_PROFILE=<profile>`.
 
 ## First run (once per account)
@@ -301,28 +301,20 @@ Dataset grants use `google_bigquery_dataset_access` only: `google_bigquery_datas
 ## Checks
 
 ```sh
-cd infra/terraform
-terraform fmt -check -recursive
-terraform -chdir=bootstrap init -backend=false -input=false
-terraform -chdir=foundation init -backend=false -input=false
-terraform -chdir=demo init -backend=false -input=false
-terraform -chdir=site init -backend=false -input=false
-terraform -chdir=gcp/data init -backend=false -input=false
-terraform -chdir=bootstrap validate
-terraform -chdir=foundation validate
-terraform -chdir=demo validate
-terraform -chdir=site validate
-terraform -chdir=gcp/data validate
-terraform -chdir=demo test
-terraform -chdir=site test
-tflint --init --config "$PWD/.tflint.hcl"
-tflint --recursive --config "$PWD/.tflint.hcl"
-checkov -d . --framework terraform --quiet
+./scripts/check-terraform.sh                                 # from the root of the repository, everything the workflow runs
+./scripts/check-terraform.sh lint checkov                    # only the checks named
+./scripts/check-terraform.sh install "$HOME/terraform-tools" # the pinned tools, to put first in PATH (Linux x86_64)
 ```
 
-`terraform test` plans the demo and the site stacks against a mocked provider (`demo/tests/` and `site/tests/`), so it needs no credentials and creates nothing. No workflow runs these checks yet.
+The checks are `fmt`, `validate`, `test`, `lint` (tflint) and `checkov`. The `terraform` workflow runs them on every pull request that touches the stacks or a file they read. None of them needs an account, and the script hides the AWS and Google sessions of whoever runs it. Each stack is initialized in a folder of its own (`.terraform/check`), so one that already uses the real backend keeps its backend settings and its providers. Outside the repository, the script only fills the provider cache (`~/.terraform.d/plugin-cache`) and, on `install`, the tflint rulesets (`~/.tflint.d/plugins`).
+
+`terraform test` plans the demo, site and `gcp/data` stacks against mocked providers (the `tests/` folder of each), so it creates nothing in the cloud. `validate` does not replace it: it knows no variable, so a missing or broken file of `data/schemas` passes there. `bootstrap` and `foundation` have no tests.
+
+Both scanners read `scan.tfvars`, which turns on what is off by default. They skip a resource whose count is zero: with the defaults an instance with IMDSv1 or an unencrypted disk passed. A new variable that turns resources on needs a line there.
 
 Every `#checkov:skip` in the code states why the control does not pay for itself in this account.
+
+Planted on 2026-12-29 and not reported by checkov (nor by Trivy, which was tried beside it and caught nothing more): a queue or a bucket policy open to everyone, `allUsers` on a secret or on Cloud Run, `allAuthenticatedUsers` on a dataset, and port 443 open to the world. The tests refuse it on the instance, the alerting queue and the site buckets as they are today. Anywhere else, or in a new resource, only the review sees it.
 
 ## Cost
 

@@ -1,5 +1,5 @@
-# The name CloudFront reaches the instance by, and the nightly stop. Same mocks as in backup.tftest.hcl, plus an
-# instance whose address and ids are known while planning.
+# The name CloudFront reaches the instance by, who may come in, and the nightly stop. Same mocks as in
+# backup.tftest.hcl, plus an instance whose address and ids are known while planning.
 mock_provider "aws" {
   mock_data "aws_iam_policy_document" {
     defaults = {
@@ -101,6 +101,25 @@ run "the_origin_name_follows_the_instance" {
   assert {
     condition     = one(aws_route53_record.origin).ttl == 60
     error_message = "The address changes on every launch, so the record must expire within a minute."
+  }
+}
+
+# checkov lets both of these pass (tried on 2026-12-29): 443 open to the world, where it does catch 22, and a queue
+# policy open to everyone. A rule or a policy added in another resource needs its own assertion.
+run "nobody_else_comes_in" {
+  command = plan
+
+  assert {
+    condition = alltrue([
+      for rule in [aws_vpc_security_group_ingress_rule.https_from_cloudfront_ipv4, aws_vpc_security_group_ingress_rule.https_from_cloudfront_ipv6] :
+      rule.prefix_list_id != null && rule.cidr_ipv4 == null && rule.cidr_ipv6 == null
+    ])
+    error_message = "Only CloudFront's prefix lists may reach the instance, never a range of addresses."
+  }
+
+  assert {
+    condition     = one(one(data.aws_iam_policy_document.alerting_queue.statement).principals).identifiers == toset(["sns.amazonaws.com"])
+    error_message = "Only SNS may write to the alerting queue."
   }
 }
 

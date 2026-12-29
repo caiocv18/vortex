@@ -107,6 +107,7 @@ Cada serviço tem o próprio workflow no GitHub Actions, que só compila quando 
 | `e2e` | A suíte do Playwright contra a pilha real, construída a partir do commit: PostgreSQL, os dois backends e os dois frontends. Teste que só passa na segunda tentativa reprova a execução |
 | `launcher` | ShellCheck, `bash -n` e o bit de execução em todo script, mais os testes do próprio launcher |
 | `data` | uv com as dependências travadas, Ruff e pytest com cobertura de branches: testes unitários mais uma execução ponta a ponta do pipeline Beam no DirectRunner. Um segundo job testa os DAGs do Airflow com os pacotes da imagem deles |
+| `terraform` | `terraform fmt` e `validate` em cada stack e `test` nos que têm testes, contra provedores simulados e sem credencial de nuvem, depois tflint e checkov com todo recurso opcional ligado |
 | `security` | `gitleaks` no histórico inteiro e `dependency-review` no que o pull request acrescenta |
 | `architecture` | Reprova o pull request que muda um caminho-chave sem mexer na documentação de arquitetura nem num registro de decisão, salvo se levar o rótulo que diz que nada mudou ali |
 | `images` | Constrói as três imagens para amd64 e arm64; no `master` e em tag de versão, publica, analisa e assina |
@@ -121,6 +122,7 @@ cd backend/vortex-alerting-service && ./mvnw verify           # ktlint, Kafka em
 cd frontend/vortex-application-service && npx eslint . && npm run type-check && npx vitest run
 cd frontend/vortex-authorization-service && npm run lint && npm run type-check && npx vitest run
 cd data/pipeline && uv sync --locked && uv run ruff check . && uv run pytest
+./scripts/check-terraform.sh                                  # ferramentas: infra/terraform/README.md, seção Checks
 ```
 
 ## Observabilidade

@@ -31,6 +31,15 @@ run "only_the_bucket_by_default" {
     error_message = "Without an API the bucket must be the only origin."
   }
 
+  # checkov does not read who a bucket policy lets in. A statement without an effect allows
+  assert {
+    condition = toset(flatten([
+      for statement in data.aws_iam_policy_document.site.statement : [for who in statement.principals : who.identifiers]
+      if statement.effect != "Deny"
+    ])) == toset(["cloudfront.amazonaws.com"])
+    error_message = "Only CloudFront may read the bucket."
+  }
+
   assert {
     condition     = length(aws_cloudfront_distribution.site.ordered_cache_behavior) == 0
     error_message = "Without an API every path must take the default behavior."
