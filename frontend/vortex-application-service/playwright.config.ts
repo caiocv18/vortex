@@ -6,11 +6,12 @@ import { defineConfig, devices } from '@playwright/test'
  * Aplicação sob teste.
  * - Padrão: http://localhost:5173. Se a porta já responde (dev server aberto, ou o modo leve do
  *   start-vortex.sh servindo o build), o Playwright reaproveita; senão sobe o dev server do Vite
- *   (no CI, o `vite preview` do build).
+ *   (com CI definida, sempre o `vite preview` do build).
  * - PLAYWRIGHT_BASE_URL=<url>: testa uma aplicação que já está no ar e NÃO sobe servidor nenhum.
  *   Ex.: PLAYWRIGHT_BASE_URL=http://localhost:3000 testa o container do docker compose. Se ele não
  *   estiver de pé, o projeto setup falha no primeiro page.goto, em vez de a suíte cair calada num
- *   dev server aberto na mesma porta.
+ *   dev server aberto na mesma porta. O .github/workflows/e2e.yml usa este modo, com os dois
+ *   frontends compilados servidos pelo nginx do modo leve.
  */
 const externalBaseURL = process.env.PLAYWRIGHT_BASE_URL
 const LOCAL_PORT = 5173
@@ -37,10 +38,18 @@ export default defineConfig({
      */
     timeout: 5000,
   },
+  /**
+   * Maximum time the whole run can take on CI. The HTML report is only written when Playwright itself ends the run, so
+   * this stays below the timeout-minutes of the step in .github/workflows/e2e.yml. Without it, a button that breaks for
+   * many tests (30 s for each of the three attempts) reaches the step limit and leaves no report.
+   */
+  globalTimeout: process.env.CI ? 12 * 60 * 1000 : 0,
   /* Fail the build on CI if you accidentally left test.only in the source code. */
   forbidOnly: !!process.env.CI,
   /* Retry on CI only */
   retries: process.env.CI ? 2 : 0,
+  /* A test that only passes on a retry fails the run: without this it would leave the CI check green */
+  failOnFlakyTests: !!process.env.CI,
   /* Opt out of parallel tests on CI. */
   workers: process.env.CI ? 1 : undefined,
   /* Reporter to use. See https://playwright.dev/docs/test-reporters */

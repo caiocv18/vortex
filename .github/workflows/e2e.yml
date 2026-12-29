@@ -1,0 +1,214 @@
+name: e2e
+
+# The Playwright suite of the main front against the real stack: PostgreSQL, both backends and both fronts, built from
+# the commit under test. Chromium only: login-flow.spec.ts spends one wrong password per attempt and per browser, and the
+# auth service blocks an address after five in 15 minutes. One browser with two retries stops at three.
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+
+permissions: {}
+
+concurrency:
+  # One group per PR (newer pushes cancel older runs); one group per commit on master (no push is ever cancelled)
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  changes:
+    name: changes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      stack: ${{ steps.filter.outputs.stack }}
+    steps:
+      # On pull_request the filter uses the API; on push it diffs against the previous commit with git
+      - if: github.event_name == 'push'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: filter
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        with:
+          # Everything the job below builds or starts
+          filters: |
+            stack:
+              - 'frontend/vortex-application-service/**'
+              - 'frontend/vortex-authorization-service/**'
+              - 'backend/vortex-application-service/**'
+              - 'backend/vortex-authorization-service/**'
+              - 'infra/docker/docker-compose.leve.yml'
+              - 'infra/docker/nginx/**'
+              - '.github/workflows/e2e.yml'
+
+  e2e:
+    name: e2e
+    needs: changes
+    # Fail closed: a skipped job reports success, so if the filter itself breaks, run the suite anyway
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.stack == 'true') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    services:
+      # Port, database and user are the defaults of the auth service's `leve` profile
+      postgres:
+        image: postgres:18.6-alpine
+        env:
+          POSTGRES_DB: vortex_auth
+          POSTGRES_USER: vortex_auth
+          # No password to keep in this file or to leak into the log: the database lives and dies with this runner
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        # Over TCP: while it creates the database, the image runs a temporary server that answers on the socket only
+        options: >-
+          --health-cmd "pg_isready --host 127.0.0.1 --username vortex_auth"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '27'
+      # Maven cache with a prefix fallback (rationale in sonar.yml). Before the first cache of its own, the job starts
+      # from the application service's
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.m2/repository
+          key: maven-${{ runner.os }}-e2e-${{ hashFiles('backend/vortex-application-service/pom.xml', 'backend/vortex-authorization-service/pom.xml') }}
+          restore-keys: |
+            maven-${{ runner.os }}-e2e-
+            maven-${{ runner.os }}-app-
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '26'
+          cache: npm
+          cache-dependency-path: |
+            frontend/vortex-application-service/package-lock.json
+            frontend/vortex-authorization-service/package-lock.json
+      - name: Retry the Maven wrapper download
+        # Same reasoning as app-service.yml: mvnw fetches Maven with wget, which gives up on the first HTTP error
+        run: printf '%s\n' 'tries = 10' 'waitretry = 60' 'retry_connrefused = on' 'retry_on_http_error = 429,500,502,503,504' > ~/.wgetrc
+
+      # The jars run on the runner instead of inside the images, which images.yml already builds on both platforms. The
+      # app's Dockerfile runs Maven in BuildKit, out of reach of the cache above, so every run would download all the
+      # dependencies to test the same jar. The unit and integration tests belong to app-service and auth-service
+      - name: Package the application service
+        working-directory: backend/vortex-application-service
+        run: ./mvnw -B -ntp package -DskipTests
+      - name: Package the authorization service
+        working-directory: backend/vortex-authorization-service
+        run: ./mvnw -B -ntp package -DskipTests
+      # No VITE_* variable: without them both builds already point to localhost:8080, 8081, 3001 and 5173
+      - name: Build the main front
+        working-directory: frontend/vortex-application-service
+        run: |
+          npm ci --ignore-scripts
+          npm run build-only
+      - name: Build the login front
+        working-directory: frontend/vortex-authorization-service
+        run: |
+          npm ci --ignore-scripts
+          npx --no-install vite build
+      - name: Install Chromium
+        # The build that matches @playwright/test in package-lock.json, headless shell only, with its system libraries
+        working-directory: frontend/vortex-application-service
+        run: npx --no-install playwright install --only-shell --with-deps chromium
+
+      - name: Start the stack
+        id: stack
+        env:
+          LOGS: ${{ runner.temp }}/logs
+          KEYS: ${{ runner.temp }}/jwt
+        run: |
+          mkdir -p "$LOGS"
+          # A key pair of this run only, outside the checkout: neither jar carries one
+          (
+            umask 077
+            mkdir -p "$KEYS"
+            openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out "$KEYS/privateKey.pem" 2>/dev/null
+            openssl pkey -in "$KEYS/privateKey.pem" -pubout -out "$KEYS/publicKey.pem"
+          )
+
+          # `leve`, as in the light mode of start-vortex.sh: the `prod` profile refuses a weak database password
+          QUARKUS_PROFILE=leve \
+          SMALLRYE_JWT_SIGN_KEY_LOCATION="file:$KEYS/privateKey.pem" \
+          MP_JWT_VERIFY_PUBLICKEY_LOCATION="file:$KEYS/publicKey.pem" \
+            java -jar backend/vortex-authorization-service/target/quarkus-app/quarkus-run.jar > "$LOGS/auth.log" 2>&1 &
+          auth=$!
+          # At its default level Spring Boot logs the generated password of an in-memory user that nothing signs in with
+          SPRING_PROFILES_ACTIVE=dev,leve \
+          LOGGING_LEVEL_ORG_SPRINGFRAMEWORK_BOOT_SECURITY=error \
+          AUTH_JWT_PUBLIC_KEY_LOCATION="file:$KEYS/publicKey.pem" \
+            java -jar backend/vortex-application-service/target/backend-*.jar > "$LOGS/app.log" 2>&1 &
+          app=$!
+
+          wait_for() {
+            local name=$1 url=$2 pid=$3
+            for _ in $(seq 1 60); do
+              if curl -fsS --max-time 3 -o /dev/null "$url" 2>/dev/null; then
+                echo "$name answered $SECONDS s after the step started"
+                return 0
+              fi
+              kill -0 "$pid" 2>/dev/null || break
+              sleep 2
+            done
+            echo "::error::the $name service did not answer at $url"
+            tail -n 40 "$LOGS/$name.log"
+            return 1
+          }
+          wait_for auth http://localhost:8081/q/health "$auth"
+          wait_for app http://localhost:8080/health "$app"
+
+          # One nginx for the two builds, 5173 and 3001, the same as in the light mode
+          docker compose -f infra/docker/docker-compose.leve.yml up --detach --wait
+      - name: Run the suite
+        # A safety net, shorter than the job timeout so that the service logs are still uploaded. The report depends on
+        # globalTimeout in playwright.config.ts (12 minutes), which has to come first: this limit kills the shell without
+        # telling Playwright, which only writes the report when it ends the run itself
+        timeout-minutes: 15
+        working-directory: frontend/vortex-application-service
+        env:
+          # The fronts are already up: with a base URL Playwright starts no server of its own
+          PLAYWRIGHT_BASE_URL: http://localhost:5173
+        run: npm run test:e2e
+
+      - name: Upload the Playwright report
+        # The report and its traces carry the sessions of the accounts each run signs up. Nothing accepts them after the
+        # job: the key and the database are gone with the runner
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-report
+          # Action inputs do not inherit working-directory, so paths start at the repo root
+          path: frontend/vortex-application-service/playwright-report/
+          if-no-files-found: warn
+          retention-days: 14
+      # Nothing this suite does today makes the services log a token or a password, and the nginx log format drops the
+      # query string. A password reset would: in the `leve` profile the auth service logs the whole e-mail, link included,
+      # and nginx logs the path /reset-password/<token>. Silence both before adding a spec for it. The PostgreSQL log is
+      # printed by the runner itself, in "Stop containers"
+      - name: Collect the nginx log
+        if: ${{ failure() && steps.stack.outcome != 'skipped' }}
+        run: docker compose -f infra/docker/docker-compose.leve.yml logs --no-color > "$RUNNER_TEMP/logs/fronts.log"
+      - name: Upload the service logs
+        if: ${{ failure() && steps.stack.outcome != 'skipped' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-service-logs
+          path: ${{ runner.temp }}/logs/
+          if-no-files-found: warn
+          retention-days: 14

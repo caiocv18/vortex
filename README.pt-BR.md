@@ -85,7 +85,7 @@ O serviço de autorização assina os tokens com um par de chaves RSA que fica f
 - O `EndpointAuthorizationCoverageTest` falha quando um handler não tem regra ou discorda da matriz, e o `RoleAuthorizationIntegrationTest` prova cada célula por HTTP.
 - Agentes leem e repõem o estoque por um servidor MCP em `/mcp`: seis tools somente leitura e uma que registra a reposição uma vez por chave de idempotência, com o token e os papéis da API ou uma API key, ligado no `dev` e desligado nos demais perfis ([ADR 0015](docs/adr/0015-read-only-mcp-server-in-the-application-service.md), [ADR 0016](docs/adr/0016-idempotent-replenishment-and-an-api-key-for-the-mcp-server.md)).
 - O perfil `cloud` nem registra Swagger, console do H2 e endpoints de teste, nega qualquer caminho fora de `/api/**` e `/health`, e não sobe com o segredo JWT padrão.
-- O `master` só aceita mudança por pull request que passe nos cinco builds e no SonarCloud, com commits assinados e sem bypass, nem para o dono ([ADR 0005](docs/adr/0005-master-ruleset-dependabot-and-immutable-releases.md)).
+- O `master` só aceita mudança por pull request que passe em todos os checks obrigatórios, o do SonarCloud entre eles, com commits assinados e sem bypass, nem para o dono ([ADR 0005](docs/adr/0005-master-ruleset-dependabot-and-immutable-releases.md)).
 - Todo pull request passa por uma conferência do que ele traz: o `dependency-review` reprova dependência nova de runtime com aviso de severidade alta ou crítica (no Maven, só quando o próprio pom escreve a versão), e o `gitleaks` reprova segredo que as regras dele reconheçam numa linha adicionada por qualquer commit do histórico, mesmo apagada depois (o [ADR 0020](docs/adr/0020-secret-and-dependency-review-in-pull-requests.md) lista o que cada um deixa passar).
 - O CodeQL analisa os workflows, o Java e o TypeScript. O Dependabot abre correções de segurança assim que surge um alerta, além das atualizações mensais agrupadas, que esperam sete dias depois de cada versão nova. Os alertas dele cobrem os lockfiles do npm e a árvore Maven inteira dos três back-ends, que um workflow resolve e envia ao GitHub depois de cada merge; os jars que o parent do Spring Boot e o BOM do Quarkus trazem continuam mudando com a atualização do parent ou do BOM, ou ficam fixados no pom quando a correção não pode esperar.
 - Todo alerta tem uma decisão escrita em [docs/security/alert-triage.md](docs/security/alert-triage.md) (em inglês): corrigido, dispensado com motivo (inclusive o risco aceito de guardar tokens no armazenamento do navegador) ou, enquanto a correção espera uma imagem base nova, aberto com data de revisão.
@@ -98,17 +98,23 @@ Cada serviço tem o próprio workflow no GitHub Actions, que só compila quando 
 | Workflow | O que roda |
 |---|---|
 | `app-service` | `./mvnw -B -ntp verify`: testes unitários e de integração, PostgreSQL 18 pelo Testcontainers, gates do JaCoCo em 100% das linhas e dos branches |
-| `auth-service` | `./mvnw -B -ntp verify`: testes em H2, gates do JaCoCo em 100% das linhas e dos branches |
+| `auth-service` | `./mvnw -B -ntp verify`: testes em H2, corridas do refresh token e a migração V7 no PostgreSQL 18 pelo Testcontainers, gates do JaCoCo em 100% das linhas e dos branches |
+| `alerting-service` | `./mvnw -B -ntp verify`: ktlint, testes com um broker Kafka embutido e PostgreSQL 18 pelo Testcontainers, gates do JaCoCo em 100% das linhas e dos branches |
 | `front-app` | ESLint, checagem de tipos com `vue-tsc`, Vitest, build de produção |
 | `front-auth` | ESLint, checagem de tipos, Vitest, build de produção |
+| `e2e` | A suíte do Playwright contra a pilha real, construída a partir do commit: PostgreSQL, os dois backends e os dois frontends. Teste que só passa na segunda tentativa reprova a execução |
 | `launcher` | ShellCheck, `bash -n` e o bit de execução em todo script, mais os testes do próprio launcher |
-| `data` | uv com as dependências travadas, Ruff e pytest com cobertura de branches: testes unitários mais uma execução ponta a ponta do pipeline Beam no DirectRunner |
+| `data` | uv com as dependências travadas, Ruff e pytest com cobertura de branches: testes unitários mais uma execução ponta a ponta do pipeline Beam no DirectRunner. Um segundo job testa os DAGs do Airflow com os pacotes da imagem deles |
+| `security` | `gitleaks` no histórico inteiro e `dependency-review` no que o pull request acrescenta |
+| `architecture` | Reprova o pull request que muda um caminho-chave sem mexer na documentação de arquitetura nem num registro de decisão, salvo se levar o rótulo que diz que nada mudou ali |
+| `images` | Constrói as três imagens para amd64 e arm64; no `master` e em tag de versão, publica, analisa e assina |
+| `dependency-submission` | Depois de cada merge, envia a árvore resolvida do Maven ao grafo de dependências do GitHub |
 
 O badge de cobertura conta instruções (C0 do JaCoCo) do serviço de aplicação, então difere do gate por linhas. Para rodar as mesmas verificações localmente:
 
 ```bash
 cd backend/vortex-application-service && ./mvnw verify        # precisa de Docker para o Testcontainers
-cd backend/vortex-authorization-service && ./mvnw verify
+cd backend/vortex-authorization-service && ./mvnw verify      # precisa de Docker para o Testcontainers
 cd backend/vortex-alerting-service && ./mvnw verify           # ktlint, Kafka embutido, Testcontainers
 cd frontend/vortex-application-service && npx eslint . && npm run type-check && npx vitest run
 cd frontend/vortex-authorization-service && npm run lint && npm run type-check && npx vitest run
@@ -166,17 +172,13 @@ Ele roda no DirectRunner localmente e como job em lote do Dataflow no Google Clo
 
 ## Decisões
 
-Os [registros de decisão de arquitetura](docs/adr/README.md) (em inglês) explicam as escolhas que moldam o código:
+Os [registros de decisão de arquitetura](docs/adr/README.md) (em inglês) explicam as escolhas que moldam o código, cada uma com as alternativas que perderam e o que ela custa. O índice tem todos. Cinco para começar:
 
-1. [Um workflow de CI por serviço, filtrado por caminho](docs/adr/0001-ci-per-service-with-paths-filter.md)
-2. [Uma matriz de papéis explícita, sem hierarquia de papéis](docs/adr/0002-explicit-role-matrix-without-hierarchy.md)
-3. [PostgreSQL com Flyway para a demo na nuvem](docs/adr/0003-postgres-with-flyway-for-the-cloud.md)
-4. [Imagens multiarquitetura no GHCR, construídas sem emulação e analisadas pelo Trivy](docs/adr/0004-multi-arch-images-on-ghcr.md)
-5. [Ruleset do master sem bypass, Dependabot com cooldown e releases imutáveis](docs/adr/0005-master-ruleset-dependabot-and-immutable-releases.md)
-6. [Instância de demo sob demanda, acessada só pelo Session Manager](docs/adr/0006-on-demand-demo-instance-behind-session-manager.md)
-7. [Aplicações de página única estáticas no S3 e no CloudFront](docs/adr/0007-static-spas-on-cloudfront.md)
-8. [Um pipeline Beam até o BigQuery, em dois projetos do Google Cloud, com pseudonimização](docs/adr/0008-data-pipeline-on-google-cloud-with-pseudonymization.md)
-9. [OpenTelemetry nativo nos dois backends, sem agente, exportado só quando pedido](docs/adr/0009-native-opentelemetry-without-an-agent.md)
+- [Um serviço de autorização separado, em Quarkus, com tokens RS256](docs/adr/0024-separate-authorization-service-in-quarkus-with-rs256-tokens.md)
+- [O broker de mensagens é escolhido pelo perfil](docs/adr/0025-message-broker-chosen-by-profile.md)
+- [Alertas de estoque num serviço Kotlin separado](docs/adr/0013-stock-alerts-in-a-kotlin-service.md)
+- [Um pipeline Beam até o BigQuery, em dois projetos do Google Cloud, com pseudonimização](docs/adr/0008-data-pipeline-on-google-cloud-with-pseudonymization.md)
+- [Um servidor MCP só de leitura dentro do serviço de aplicação](docs/adr/0015-read-only-mcp-server-in-the-application-service.md), que depois ganhou [uma ferramenta que grava](docs/adr/0016-idempotent-replenishment-and-an-api-key-for-the-mcp-server.md)
 
 ## Estrutura do repositório
 

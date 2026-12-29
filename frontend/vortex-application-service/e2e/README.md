@@ -85,6 +85,16 @@ grava `playwright/.auth/user.json` (fora do git) com as chaves de localStorage q
 visita é redirecionada para o app de login. URLs: `PLAYWRIGHT_AUTH_API_URL` (padrão
 `http://localhost:8081`) e `PLAYWRIGHT_AUTH_APP_URL` (padrão `http://localhost:3001`).
 
+A sessão gravada serve por uns 15 minutos, a validade do access token. Depois disso, o primeiro teste
+que chama a API troca o refresh token do arquivo por outro, que só ele conhece. Mais de 10 segundos
+depois, o teste seguinte apresenta o token já trocado: o serviço o trata como cópia e revoga a
+sessão, e dali em diante quem chama a API cai no login ([ADR 0022](../../../docs/adr/0022-refresh-token-rotation-and-reuse-detection.md)).
+
+- O `npx playwright test` roda o `setup` a cada execução e grava uma sessão nova. Para uma execução
+  de mais de 15 minutos, suba o serviço de autorização com `JWT_ACCESS_TOKEN_EXPIRATION` maior.
+- O `--ui` não roda o `setup` por padrão. Antes de abrir, e de novo a cada 15 minutos, grave a
+  sessão com `npx playwright test --project=setup`.
+
 O `login-flow.spec.ts` também roda sem sessão, mas passa pelos formulários do app de login. Condições
 dele:
 
@@ -148,15 +158,39 @@ Para visualizar o relatório:
 npx playwright show-report
 ```
 
+## No CI
+
+O workflow `.github/workflows/e2e.yml` roda o `npm run test:e2e` em todo pull request, e em todo push na `master`,
+que muda um dos dois frontends ou os backends deles. O job `e2e` compila tudo a partir do commit e sobe a pilha
+inteira: PostgreSQL do serviço de autorização, os dois backends como jar e os dois frontends no nginx do modo leve
+(5173 e 3001), com um par de chaves RSA que só existe naquela execução.
+
+- **Só Chromium**: por causa do limite de senhas erradas (acima). Com duas novas tentativas, a execução gasta no
+  máximo três; com Firefox e WebKit seriam até nove, acima do limite.
+- **Teste instável reprova**: o que falha e passa numa nova tentativa deixa o check vermelho
+  (`failOnFlakyTests`). Rodar de novo até ficar verde esconde o problema: corrija a espera do teste.
+- **Relatório**: o artifact `playwright-report` sai com a suíte verde ou vermelha, com o trace da primeira nova
+  tentativa. Baixe pela página da execução, ou com `gh run download <id> -n playwright-report -D relatorio`, e abra
+  com `npx playwright show-report relatorio`.
+- **Limite de tempo**: em 12 minutos o Playwright encerra a execução e grava o relatório do que rodou
+  (`globalTimeout`). O passo do workflow tem 15 e precisa continuar maior: quando é ele que estoura, o Playwright
+  não é avisado e o relatório não sai.
+- **Logs dos serviços**: o artifact `e2e-service-logs` só sai quando o job falha. Nenhum teste de hoje pede
+  redefinição de senha. Antes de criar um, cuide destes logs: no perfil `leve` o serviço de autorização registra o
+  e-mail inteiro, com o link, e o nginx registra o caminho `/reset-password/<token>`.
+
+Para repetir a configuração do CI na máquina, com a pilha já no ar:
+`CI=1 PLAYWRIGHT_BASE_URL=http://localhost:5173 npm run test:e2e`.
+
 ## Configuração
 
 A configuração dos testes está em `playwright.config.ts`:
 
-- **Timeout**: 30 segundos por teste
+- **Timeout**: 30 segundos por teste; em CI, 12 minutos para a execução inteira
 - **Browsers**: Chromium, Firefox, WebKit
-- **Base URL**: http://localhost:5173 (dev server; no CI, `vite preview` na mesma porta), ou a
+- **Base URL**: http://localhost:5173 (dev server; com `CI` definida, `vite preview` na mesma porta), ou a
   URL de `PLAYWRIGHT_BASE_URL`, já no ar, sem servidor subido pelo Playwright
-- **Retry**: 2 tentativas em CI
+- **Retry**: 2 tentativas em CI, e teste que só passa na nova tentativa reprova a execução
 - **Traces**: Capturados em caso de falha
 
 ## Estrutura dos Testes

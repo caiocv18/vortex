@@ -19,7 +19,7 @@ Este serviço oferece autenticação JWT completa, incluindo registro de usuári
 
 - **Java 27** - Linguagem principal
 - **Quarkus 3.40** - Framework reativo
-- **PostgreSQL** - Banco de dados (H2 para testes)
+- **PostgreSQL** - Banco de dados (H2 para testes, menos o `RefreshTokenPostgresTest`)
 - **BCrypt** - Criptografia de senhas
 - **JWT** - Autenticação stateless
 - **Jakarta Bean Validation** - Validação de dados
@@ -30,7 +30,7 @@ Este serviço oferece autenticação JWT completa, incluindo registro de usuári
 
 ### Pré-requisitos
 - Java 27 (o `./mvnw` traz o Maven)
-- Docker, para o PostgreSQL local. O H2 só roda nos testes
+- Docker, para o PostgreSQL local e para o `RefreshTokenPostgresTest`, que sobe um PostgreSQL 18 pelo Testcontainers e falha sem ele. O H2 só roda nos testes
 - O par de chaves RSA, criado uma vez: [Chaves RSA do JWT](#chaves-rsa-do-jwt)
 
 ### Execução Local
@@ -110,7 +110,12 @@ Autentica usuário existente.
 **Response (200):** o mesmo envelope do cadastro (`success`, `message`, `data` e `timestamp`), com `"message": "Login successful"`. O `validate-token` é o único que responde sem o envelope.
 
 #### POST /api/auth/refresh
-Renova access token usando refresh token. O serviço confere a assinatura com o par de chaves atual, o emissor, a validade e o tipo `refresh`, e só então procura o token no banco, onde ele não pode estar revogado. Todas essas recusas respondem o mesmo 401, sem dizer o motivo.
+Renova access token usando refresh token. O serviço confere a assinatura com o par de chaves atual, o emissor, a validade e o tipo `refresh`, e só então procura o token no banco, onde a sessão dele não pode estar revogada. Todas essas recusas respondem o mesmo 401, sem dizer o motivo. Falha do serviço (banco fora, por exemplo) é 500, e o token continua valendo.
+
+A resposta tem o mesmo envelope do login e traz um **refresh token novo**: o cliente passa a usar esse, e o anterior foi trocado ([ADR 0022](../../docs/adr/0022-refresh-token-rotation-and-reuse-detection.md)).
+
+- O token já trocado ainda renova por 10 segundos, para duas abas que renovam juntas. Depois disso ele é tratado como cópia: a sessão inteira é revogada, com `REFRESH_TOKEN_REUSED` em `auth.audit_logs`, e o token mais novo também passa a receber 401.
+- Renovar não estende a sessão: ela vence 7 dias depois do login.
 
 **Request Body:**
 ```json
@@ -120,7 +125,7 @@ Renova access token usando refresh token. O serviço confere a assinatura com o 
 ```
 
 #### POST /api/auth/logout
-Revoga refresh token (logout). O access token já emitido continua valendo até expirar.
+Revoga a sessão: todos os refresh tokens dela, qualquer que seja o enviado. O access token já emitido continua valendo até expirar.
 
 **Request Body:**
 ```json
@@ -202,9 +207,11 @@ src/main/java/br/com/vortex/authorization/
 
 #### RefreshToken
 - `user` (User) - Relacionamento com usuário
-- `token` (String) - Token de refresh
-- `expiresAt` (OffsetDateTime) - Data de expiração
-- `revoked` (Boolean) - Status de revogação
+- `tokenHash` (String, unique) - SHA-256 do token, em hexadecimal. O token em claro só existe na resposta
+- `familyId` (UUID) - Sessão a que o token pertence: um por login ou cadastro
+- `rotatedAt` (OffsetDateTime) - Data da troca por outro token; nula no token em uso
+- `expiresAt` (OffsetDateTime) - Data de expiração, a mesma em toda a família
+- `revoked` (Boolean) - Status de revogação. Uma linha revogada basta para a família não valer mais
 
 #### Role
 - `name` (String) - Nome da role (USER, ADMIN)
@@ -223,7 +230,8 @@ Obrigatório:
 ### JWT Configuration
 - **Algorithm**: RS256 (RSA with SHA-256)
 - **Access Token TTL**: 15 minutos (`JWT_ACCESS_TOKEN_EXPIRATION`)
-- **Refresh Token TTL**: 7 dias (`JWT_REFRESH_TOKEN_EXPIRATION`)
+- **Refresh Token TTL**: 7 dias a partir do login (`JWT_REFRESH_TOKEN_EXPIRATION`)
+- **Tolerância ao reuso**: 10 segundos depois da troca (`JWT_REFRESH_TOKEN_REUSE_TOLERANCE`; `0s` desliga)
 - **Keys**: RSA 2048-bit (privateKey.pem / publicKey.pem), ver [Chaves RSA do JWT](#chaves-rsa-do-jwt)
 
 ### Chaves RSA do JWT
@@ -407,7 +415,7 @@ Os eventos saem pelo canal `user-events`. No perfil `kafka` (tópico `vortex-use
 ```
 
 - Um evento só sai depois do commit da transação que o gerou; no rollback ele é descartado.
-- Nenhum evento leva o refresh token. O `sessionId` de login e logout é o id da linha do refresh token, que identifica a sessão mas não a renova.
+- Nenhum evento leva o refresh token. O `sessionId` de login e logout é o id da família do refresh token: identifica a sessão, não a renova e é o mesmo depois de qualquer número de renovações.
 - No modo dev o `AuthEventConsumer` de exemplo também lê o canal, junto com o conector (`@Broadcast` no emissor).
 
 ## 📊 Monitoring & Health

@@ -36,7 +36,7 @@
 		<resilience4j.version>2.4.0</resilience4j.version>
 		<jjwt.version>0.13.0</jjwt.version>
 		<!-- Servidor MCP (ADR 0015). A 2.1 é compilada contra o Boot 4.2 e a 2.0 contra o 4.1: muda junto com o parent -->
-		<spring-ai.version>2.1.0</spring-ai.version>
+		<spring-ai.version>2.1.1</spring-ai.version>
 		<!-- Spans JDBC pela Micrometer Observation: a linha 2.x é a do Boot 4 (a 1.x é do Boot 3) -->
 		<datasource-micrometer.version>2.3.1</datasource-micrometer.version>
 		<!-- A 2.34.0-alpha é a que foi compilada contra o SDK 1.68.0 gerenciado pelo Boot 4.2.1. Só muda junto com

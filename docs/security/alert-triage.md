@@ -87,6 +87,17 @@ The 45 Alpine alerts, #19 to #63, stay open on purpose until the base image move
 | 69, 70, 71, 72 | `orjson` 3.13.0 | GHSA-xx49-6mph-j9xm, GHSA-gxwc-9pfr-x84p, GHSA-8w9h-qcf8-jg86, GHSA-x24x-6cph-g679 | `data/airflow` | Dismissed: not used | On 2026-12-24. The advisories of alerts 62 to 65 in the Airflow image, where orjson comes only with `apache-beam`. No DAG imports Beam. No fixed release yet. Reopen when a DAG imports Beam or orjson |
 | 73 | `pillow` 13.0.0 | GHSA-rr9w-vmjp-9cg9 | `data/airflow` | Dismissed: not used | On 2026-12-24. The advisory of alert 66 in the Airflow image, where Pillow also comes only with `apache-beam`. No DAG opens an image. No fixed release yet. Reopen when a DAG imports Beam or opens an image |
 
+## 2026-12-29
+
+The first submission of the resolved Maven tree raised three alerts that the static reading of the poms had missed, all in libraries that come with the Quarkus platform.
+
+### Dependabot
+
+| Alert | Package | Advisory | Manifest | Decision | Reason |
+|---|---|---|---|---|---|
+| 76 | `io.opentelemetry:opentelemetry-api` 1.62.0 | GHSA-ccrj-gw8r-854m, fixed in 1.67.0 | `backend/vortex-authorization-service` | Dismissed: tolerable risk | The flaw was reachable. With `VORTEX_OTEL_ENABLED=true` the service reads the `tracestate` header of any request, before the sign-in: one request with 16 KB of spaces in it took 5.5 s, and four at the same time held `/q/health` for 8.3 s. `TracestateLimit`, added on this date, drops a `tracestate` over 512 characters before the library reads it, and the same two measurements became 0.02 s and 0.05 s. The version cannot move alone: the SDK 1.62.0 of the Quarkus platform needs `io.opentelemetry.api.internal.ConfigUtil`, which the fixed API no longer has, and the service does not start. Reopen if `TracestateLimit` is removed before the platform brings 1.67.0 or later |
+| 74, 75 | `com.rabbitmq:amqp-client` 5.35.0 | GHSA-7822-rcf6-97fx, fixed in 5.36.0, and GHSA-cqgh-8p3p-mx4m, fixed in 5.36.1 | `backend/vortex-authorization-service` | Fixed | Pinned to 5.37.1, which the application service already has. Not reachable: both flaws are in RPC and JSON-RPC consumers, and this service only publishes to RabbitMQ, in the `rabbitmq` profile. The jar ships in the image all the same |
+
 ## Accepted risks
 
 ### Tokens in browser storage (alerts #8, #9, #10, #14, #15 and #16)
@@ -99,16 +110,17 @@ Why not now: the real fix spans the authorization service and both front ends (a
 
 What limits the risk today:
 
-- the access token lives 15 minutes, and logout revokes the refresh token on the server;
+- the access token lives 15 minutes, and logout revokes the session on the server;
+- the refresh token is rotated on every use, a rotated one that comes back ends the session, and the database holds only its SHA-256 ([ADR 0022](../adr/0022-refresh-token-rotation-and-reuse-detection.md));
 - neither app loads third-party scripts;
 - planned with the cloud hosting: a Content-Security-Policy with `script-src 'self'`, report-only first and enforced once the API is live.
 
 Known gaps, tracked as work items:
 
-- the refresh token lives 7 days, is not rotated on refresh and is stored in clear in the database;
+- a session lives 7 days from the sign-in. A copied refresh token is only found out when both the user and the copy have renewed the session, and not when the second use comes within 10 seconds of the first;
 - the authorization service's CORS answers its allowed origins with `Access-Control-Allow-Credentials: true`, the Quarkus default when `quarkus.http.cors.origins` is set. It has no effect while that service sets no cookie, and the cookie work below sets it on purpose.
 
-Planned fix: refresh token in an `HttpOnly`, `Secure`, `SameSite` cookie scoped to the authorization API, access token in memory only, refresh token rotation with reuse detection and hashed storage. The refresh endpoint is in the authorization service (Quarkus), so it then needs its own CSRF protection there (`SameSite` plus an `Origin` check), which no CodeQL rule covers. Alerts #13 and #18 stay false positives as long as the application service reads credentials only from headers that no browser attaches on its own (`Authorization: Bearer` and `X-API-Key`).
+Planned fix: refresh token in an `HttpOnly`, `Secure`, `SameSite` cookie scoped to the authorization API, access token in memory only. The refresh endpoint is in the authorization service (Quarkus), so it then needs its own CSRF protection there (`SameSite` plus an `Origin` check), which no CodeQL rule covers. Alerts #13 and #18 stay false positives as long as the application service reads credentials only from headers that no browser attaches on its own (`Authorization: Bearer` and `X-API-Key`).
 
 ## How alerts are handled
 

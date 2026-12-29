@@ -89,13 +89,15 @@ class VortexFalso(BaseAdapter):
         if caminho.endswith("login"):
             aceito = corpo == {"identifier": USUARIO, "password": SENHA}
         else:
-            aceito = corpo == {"refreshToken": "refresh-1"}
+            aceito = corpo == {"refreshToken": f"refresh-{self.emitidos}"}
         if not aceito:
             return 401, {"success": False}
         self.emitidos += 1
         token = f"access-{self.emitidos}"
         self.validos = {token}
-        return 200, {"data": {"accessToken": token, "refreshToken": "refresh-1", "expiresIn": 900}}
+        # The service rotates the refresh token: only the last one renews
+        renovacao = f"refresh-{self.emitidos}"
+        return 200, {"data": {"accessToken": token, "refreshToken": renovacao, "expiresIn": 900}}
 
     def _pagina(self, lista, filtros) -> dict[str, Any]:
         nomes = {p["id"]: p["descricao"] for p in self.produtos}
