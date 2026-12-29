@@ -142,6 +142,8 @@ Pushes to `master` publish the three backends to the GitHub Container Registry, 
 
 `edge` follows `master` and is rebuilt every week to pick up JRE and Alpine fixes, `sha-<commit>` marks each push that gets its own run, and each release adds `X.Y.Z`, `X.Y` and `latest`. Every image runs as a non-root user. After each publish, the arm64 application image must answer `/health` on an arm64 runner, and Trivy reports the CRITICAL and HIGH findings that already have a fix, on the arm64 variant of each image, to the repository's Security tab.
 
+The workflow signs each image it publishes, with `cosign` and without a key, and attests its provenance and a CycloneDX SBOM of the arm64 variant ([ADR 0019](docs/adr/0019-signed-images-with-sbom-and-provenance.md)). [SECURITY.md](SECURITY.md) has the commands that check the three images, and how to report a vulnerability in private. The images published before that, releases `0.1.0` and `0.1.1` included, are not signed.
+
 The application service runs alone on H2:
 
 ```bash
