@@ -15,6 +15,11 @@ variables {
 run "without_billing" {
   command = plan
 
+  # Over the terraform.tfvars of whoever runs this, which terraform test reads too
+  variables {
+    billing_account = null
+  }
+
   assert {
     condition     = length(google_storage_bucket.landing) == 0 && length(google_cloudfunctions2_function.kill_switch) == 0
     error_message = "Without a billing account nothing that costs money may be planned."

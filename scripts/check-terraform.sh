@@ -44,12 +44,14 @@ scan_vars="$stacks/scan.tfvars"
 
 # No check needs an account. A session of whoever runs this stays out of reach, so a test that lost its mock fails here
 # as it does in the workflow, instead of reading the real account
-unset AWS_PROFILE AWS_SESSION_TOKEN GOOGLE_CREDENTIALS GOOGLE_OAUTH_ACCESS_TOKEN
+unset AWS_PROFILE AWS_SESSION_TOKEN GOOGLE_CREDENTIALS GOOGLE_CLOUD_KEYFILE_JSON GCLOUD_KEYFILE_JSON GOOGLE_OAUTH_ACCESS_TOKEN
 export AWS_CONFIG_FILE=/dev/null AWS_SHARED_CREDENTIALS_FILE=/dev/null AWS_EC2_METADATA_DISABLED=true
 export AWS_ACCESS_KEY_ID=none AWS_SECRET_ACCESS_KEY=none
 export GOOGLE_APPLICATION_CREDENTIALS=/dev/null CLOUDSDK_CONFIG=/nonexistent
 # No call home to ask for a newer version
 export CHECKPOINT_DISABLE=true
+# Without it checkov passes over a file that it cannot parse, says nothing with --quiet and ends green
+export CKV_PARSE_ERROR_FAIL=true
 # One copy of each provider for the five root modules: the AWS one alone takes hundreds of megabytes
 export TF_PLUGIN_CACHE_DIR=${TF_PLUGIN_CACHE_DIR:-$HOME/.terraform.d/plugin-cache}
 # Every terraform command complains when the folder is missing, fmt included

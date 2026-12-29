@@ -17,5 +17,6 @@ billing_account   = "000000-000000-000000"
 alert_email       = "alerts@example.com"
 email_test_budget = true
 
-# foundation: a required variable
+# foundation: a required variable, and the TXT record of the domain
 budget_alert_emails = ["alerts@example.com"]
+apex_txt_records    = ["example"]

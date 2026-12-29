@@ -306,7 +306,7 @@ Dataset grants use `google_bigquery_dataset_access` only: `google_bigquery_datas
 ./scripts/check-terraform.sh install "$HOME/terraform-tools" # the pinned tools, to put first in PATH (Linux x86_64)
 ```
 
-The checks are `fmt`, `validate`, `test`, `lint` (tflint) and `checkov`. The `terraform` workflow runs them on every pull request that touches the stacks or a file they read. None of them needs an account, and the script hides the AWS and Google sessions of whoever runs it. Each stack is initialized in a folder of its own (`.terraform/check`), so one that already uses the real backend stays as it is.
+The checks are `fmt`, `validate`, `test`, `lint` (tflint) and `checkov`. The `terraform` workflow runs them on every pull request that touches the stacks or a file they read. None of them needs an account, and the script hides the AWS and Google sessions of whoever runs it. Each stack is initialized in a folder of its own (`.terraform/check`), so one that already uses the real backend keeps its backend settings and its providers. Outside the repository, the script only fills the provider cache (`~/.terraform.d/plugin-cache`) and, on `install`, the tflint rulesets (`~/.tflint.d/plugins`).
 
 `terraform test` plans the demo, site and `gcp/data` stacks against mocked providers (the `tests/` folder of each), so it creates nothing in the cloud. `validate` does not replace it: it knows no variable, so a missing or broken file of `data/schemas` passes there. `bootstrap` and `foundation` have no tests.
 
