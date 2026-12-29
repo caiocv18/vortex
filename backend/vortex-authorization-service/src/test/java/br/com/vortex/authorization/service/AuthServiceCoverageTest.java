@@ -5,6 +5,7 @@ import br.com.vortex.authorization.entity.*;
 import br.com.vortex.authorization.event.*;
 import br.com.vortex.authorization.security.JwtService;
 import br.com.vortex.authorization.security.PasswordService;
+import br.com.vortex.authorization.util.CapturedLog;
 import br.com.vortex.authorization.util.TestDataBuilder;
 import io.quarkus.test.InjectMock;
 import io.quarkus.test.TestTransaction;
@@ -14,12 +15,15 @@ import io.smallrye.mutiny.Uni;
 import jakarta.inject.Inject;
 import jakarta.persistence.EntityManager;
 import jakarta.ws.rs.NotAuthorizedException;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 
 import java.time.OffsetDateTime;
+import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -60,6 +64,8 @@ class AuthServiceCoverageTest {
     @Inject
     EntityManager entityManager;
 
+    private final CapturedLog log = new CapturedLog(AuthService.class.getName());
+
     @BeforeEach
     void setUp() {
         Mockito.reset(jwtService, passwordService, rateLimitService, eventPublisher, emailService);
@@ -68,6 +74,13 @@ class AuthServiceCoverageTest {
         doReturn(ACCESS_TOKEN).when(jwtService).generateAccessToken(any(User.class));
         doReturn(REFRESH_TOKEN).when(jwtService).generateRefreshToken(any(User.class), any());
         doReturn(3600L).when(jwtService).getAccessTokenExpirationSeconds();
+    }
+
+    @AfterEach
+    void noLogLineCarriesAnAddress() {
+        log.close();
+        // Every flow has a failure path that logs, and none of them may name the account by its address
+        assertEquals(List.of(), log.linesWithAnAddress());
     }
 
     @Test
@@ -210,14 +223,16 @@ class AuthServiceCoverageTest {
     }
 
     @Test
-    @DisplayName("Forgot password swallows a failed e-mail delivery after subscribing to it")
+    @DisplayName("Forgot password swallows a failed e-mail delivery and logs the reason without the address")
     @TestTransaction
     void forgotPasswordSwallowsEmailFailure() {
         User user = TestDataBuilder.createTestUser();
         user.persist();
         when(passwordService.generateSecureToken(32)).thenReturn("synthetic-reset-token-2");
         AtomicBoolean subscribed = new AtomicBoolean();
-        Uni<Void> failing = Uni.createFrom().<Void>failure(new IllegalStateException("smtp down"))
+        // O servidor de e-mail repete o destinatário na recusa, e nem sempre com as mesmas maiúsculas
+        Uni<Void> failing = Uni.createFrom().<Void>failure(new IllegalStateException(
+                "recipient address not accepted: 550 5.1.1 <" + user.email.toUpperCase(Locale.ROOT) + ">: User unknown"))
             .onSubscription().invoke(() -> subscribed.set(true));
         when(emailService.sendPasswordResetEmail(user.email, "synthetic-reset-token-2")).thenReturn(failing);
 
@@ -225,6 +240,8 @@ class AuthServiceCoverageTest {
             TestDataBuilder.createForgotPasswordRequest(user.email), TEST_IP, TEST_USER_AGENT));
 
         assertTrue(subscribed.get(), "the delivery is subscribed, so its failure reaches the error handler");
+        assertEquals(List.of("ERROR " + AuthService.class.getName() + " Password reset email to user " + user.id + " failed: "
+            + "java.lang.IllegalStateException: recipient address not accepted: 550 5.1.1 <[address]>: User unknown"), log.lines());
         verify(eventPublisher).publishEvent(any(PasswordResetRequestedEvent.class));
         assertNotNull(PasswordResetToken.find("token", "synthetic-reset-token-2").firstResult());
     }

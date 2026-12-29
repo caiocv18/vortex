@@ -23,6 +23,9 @@ import java.util.concurrent.TimeUnit;
  * unique constraint do e-mail anunciava um usuário que não existe) e podia chegar ao broker antes da
  * linha estar visível no banco. Por isso, com transação ativa, o envio fica para depois do commit e é
  * descartado no rollback; sem transação, sai na hora.
+ *
+ * O log identifica a pessoa pelo id. O evento leva e-mail, IP e navegador, e por isso o corpo dele não vai para o log, nem
+ * em DEBUG.
  */
 @ApplicationScoped
 public class EventPublisher {
@@ -54,7 +57,7 @@ public class EventPublisher {
     public void publishEvent(AuthEvent event) {
         if (!messagingProperties.isEventEnabled()) {
             LOGGER.debug("Event publishing disabled, skipping event: {} for user: {}",
-                        event.eventType, event.userEmail);
+                        event.eventType, event.userId);
             return;
         }
 
@@ -72,7 +75,7 @@ public class EventPublisher {
     public void publishEventSync(AuthEvent event) {
         if (!messagingProperties.isEventEnabled()) {
             LOGGER.debug("Event publishing disabled, skipping synchronous event: {} for user: {}",
-                        event.eventType, event.userEmail);
+                        event.eventType, event.userId);
             return;
         }
 
@@ -85,17 +88,15 @@ public class EventPublisher {
             // Espera a confirmação do conector, com teto para não prender a thread de vez
             userEventsChannel.send(eventJson).toCompletableFuture().get(SYNC_ACK_TIMEOUT_SECONDS, TimeUnit.SECONDS);
             LOGGER.info("Published auth event synchronously: {} for user: {}",
-                       event.eventType, event.userEmail);
-
-            LOGGER.debug("Event payload: {}", eventJson);
+                       event.eventType, event.userId);
 
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             LOGGER.error("Interrupted while publishing event: {} for user: {}",
-                        event.eventType, event.userEmail, e);
+                        event.eventType, event.userId, e);
         } catch (Exception e) {
             LOGGER.error("Unexpected error processing event synchronously: {} for user: {}",
-                        event.eventType, event.userEmail, e);
+                        event.eventType, event.userId, e);
         }
     }
 
@@ -111,7 +112,7 @@ public class EventPublisher {
         }
         if (status != Status.STATUS_ACTIVE) {
             LOGGER.debug("Transaction will not commit (status {}), discarding auth event: {} for user: {}",
-                        status, event.eventType, event.userEmail);
+                        status, event.eventType, event.userId);
             return true;
         }
         transactionRegistry.registerInterposedSynchronization(new Synchronization() {
@@ -126,7 +127,7 @@ public class EventPublisher {
                     sendAfterCommit.run();
                 } else {
                     LOGGER.debug("Transaction rolled back (status {}), discarding auth event: {} for user: {}",
-                                completionStatus, event.eventType, event.userEmail);
+                                completionStatus, event.eventType, event.userId);
                 }
             }
         });
@@ -138,7 +139,7 @@ public class EventPublisher {
             return objectMapper.writeValueAsString(event);
         } catch (JsonProcessingException e) {
             LOGGER.error("Failed to serialize event: {} for user: {}",
-                        event.eventType, event.userEmail, e);
+                        event.eventType, event.userId, e);
             return null;
         }
     }
@@ -149,14 +150,13 @@ public class EventPublisher {
             userEventsChannel.send(eventJson).whenComplete((ignored, failure) -> {
                 if (failure != null) {
                     LOGGER.error("Failed to publish auth event: {} for user: {}",
-                                event.eventType, event.userEmail, failure);
+                                event.eventType, event.userId, failure);
                 }
             });
-            LOGGER.info("Published auth event: {} for user: {}", event.eventType, event.userEmail);
-            LOGGER.debug("Event payload: {}", eventJson);
+            LOGGER.info("Published auth event: {} for user: {}", event.eventType, event.userId);
         } catch (Exception e) {
             LOGGER.error("Unexpected error processing event: {} for user: {}",
-                        event.eventType, event.userEmail, e);
+                        event.eventType, event.userId, e);
         }
     }
 }
@@ -177,12 +177,12 @@ class MockEventPublisher extends EventPublisher {
 
     @Override
     public void publishEvent(AuthEvent event) {
-        LOGGER.info("Mock: Publishing auth event: {} for user: {}", event.eventType, event.userEmail);
+        LOGGER.info("Mock: Publishing auth event: {} for user: {}", event.eventType, event.userId);
     }
 
     @Override
     public void publishEventSync(AuthEvent event) {
         LOGGER.info("Mock: Publishing auth event synchronously: {} for user: {}",
-                   event.eventType, event.userEmail);
+                   event.eventType, event.userId);
     }
 }

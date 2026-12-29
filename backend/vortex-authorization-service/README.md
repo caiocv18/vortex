@@ -19,7 +19,7 @@ Este serviço oferece autenticação JWT completa, incluindo registro de usuári
 
 - **Java 27** - Linguagem principal
 - **Quarkus 3.40** - Framework reativo
-- **PostgreSQL** - Banco de dados (H2 para testes, menos o `RefreshTokenPostgresTest`)
+- **PostgreSQL** - Banco de dados (H2 para testes, menos os `*PostgresTest`)
 - **BCrypt** - Criptografia de senhas
 - **JWT** - Autenticação stateless
 - **Jakarta Bean Validation** - Validação de dados
@@ -30,7 +30,7 @@ Este serviço oferece autenticação JWT completa, incluindo registro de usuári
 
 ### Pré-requisitos
 - Java 27 (o `./mvnw` traz o Maven)
-- Docker, para o PostgreSQL local e para o `RefreshTokenPostgresTest`, que sobe um PostgreSQL 18 pelo Testcontainers e falha sem ele. O H2 só roda nos testes
+- Docker, para o PostgreSQL local e para os testes que sobem um container pelo Testcontainers, como os `*PostgresTest`, e falham sem ele. O H2 só roda nos testes
 - O par de chaves RSA, criado uma vez: [Chaves RSA do JWT](#chaves-rsa-do-jwt)
 
 ### Execução Local

@@ -33,9 +33,9 @@ public class AuthEventConsumer {
         try {
             JsonNode eventNode = objectMapper.readTree(eventJson);
             String eventType = eventNode.get("eventType").asText();
-            String userEmail = eventNode.get("userEmail").asText();
+            String userId = eventNode.path("userId").asText();
             
-            LOGGER.info("Processing auth event: {} for user: {}", eventType, userEmail);
+            LOGGER.info("Processing auth event: {} for user: {}", eventType, userId);
             
             switch (eventType) {
                 case "user.created":
@@ -61,7 +61,7 @@ public class AuthEventConsumer {
             }
             
         } catch (Exception e) {
-            LOGGER.error("Failed to process auth event: {}", eventJson, e);
+            LOGGER.error("Failed to process auth event", e);
         }
     }
 
@@ -69,7 +69,7 @@ public class AuthEventConsumer {
         try {
             UserCreatedEvent event = objectMapper.readValue(eventJson, UserCreatedEvent.class);
             
-            LOGGER.info("User created: {} ({})", event.userEmail, event.username);
+            LOGGER.info("User created: {}", event.userId);
             LOGGER.debug("User roles: {}, verified: {}", event.roles, event.isVerified);
             // A real consumer would send the welcome email, create the user profile in
             // other services and set up the default preferences here.
@@ -82,7 +82,7 @@ public class AuthEventConsumer {
         try {
             UserLoggedInEvent event = objectMapper.readValue(eventJson, UserLoggedInEvent.class);
             
-            LOGGER.info("User logged in: {} from IP: {}", event.userEmail, event.ipAddress);
+            LOGGER.info("User logged in: {} from IP: {}", event.userId, event.ipAddress);
             LOGGER.debug("Login method: {}, session: {}", event.loginMethod, event.sessionId);
             // A real consumer would update the login analytics, look for suspicious login
             // patterns and alert the user when the login comes from a new device.
@@ -95,7 +95,7 @@ public class AuthEventConsumer {
         try {
             UserLoggedOutEvent event = objectMapper.readValue(eventJson, UserLoggedOutEvent.class);
             
-            LOGGER.info("User logged out: {} - reason: {}", event.userEmail, event.logoutReason);
+            LOGGER.info("User logged out: {} - reason: {}", event.userId, event.logoutReason);
             // A real consumer would clean up the user's sessions and update the analytics here.
         } catch (Exception e) {
             LOGGER.error("Failed to handle user logged out event", e);
@@ -106,7 +106,7 @@ public class AuthEventConsumer {
         try {
             PasswordChangedEvent event = objectMapper.readValue(eventJson, PasswordChangedEvent.class);
             
-            LOGGER.info("Password changed for user: {} - reason: {}", event.userEmail, event.changeReason);
+            LOGGER.info("Password changed for user: {} - reason: {}", event.userId, event.changeReason);
             // A real consumer would notify the user, record the security event and revoke
             // every open session when the change was caused by a security breach.
         } catch (Exception e) {
@@ -118,7 +118,7 @@ public class AuthEventConsumer {
         try {
             PasswordResetRequestedEvent event = objectMapper.readValue(eventJson, PasswordResetRequestedEvent.class);
             
-            LOGGER.info("Password reset requested for user: {}", event.userEmail);
+            LOGGER.info("Password reset requested for user: {}", event.userId);
             // A real consumer would send the reset email, record the security event and look
             // for suspicious reset patterns here.
         } catch (Exception e) {
@@ -130,7 +130,7 @@ public class AuthEventConsumer {
         try {
             EmailVerifiedEvent event = objectMapper.readValue(eventJson, EmailVerifiedEvent.class);
             
-            LOGGER.info("Email verified for user: {}", event.userEmail);
+            LOGGER.info("Email verified for user: {}", event.userId);
             // A real consumer would send the welcome email, enable the full account features
             // and turn on the e-mail notifications here.
         } catch (Exception e) {

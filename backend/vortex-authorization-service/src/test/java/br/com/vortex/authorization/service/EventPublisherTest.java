@@ -2,19 +2,24 @@ package br.com.vortex.authorization.service;
 
 import br.com.vortex.authorization.config.MessagingConfig;
 import br.com.vortex.authorization.event.UserLoggedOutEvent;
+import br.com.vortex.authorization.util.CapturedLog;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.transaction.Status;
 import jakarta.transaction.Synchronization;
 import jakarta.transaction.TransactionSynchronizationRegistry;
 import org.eclipse.microprofile.reactive.messaging.Emitter;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -29,6 +34,7 @@ class EventPublisherTest {
 
     private Emitter<String> emitter;
     private TransactionSynchronizationRegistry registry;
+    private final CapturedLog log = new CapturedLog(EventPublisher.class.getName());
 
     @BeforeEach
     @SuppressWarnings("unchecked")
@@ -37,6 +43,14 @@ class EventPublisherTest {
         when(emitter.send(anyString())).thenReturn(CompletableFuture.completedFuture(null));
         registry = mock(TransactionSynchronizationRegistry.class);
         when(registry.getTransactionStatus()).thenReturn(Status.STATUS_NO_TRANSACTION);
+    }
+
+    @AfterEach
+    void theLogNamesTheAccountByItsId() {
+        log.close();
+        // Todo caminho escreve pelo menos uma linha; o e-mail do evento, que o corpo também leva, não vai em nenhuma
+        assertFalse(log.lines().isEmpty());
+        assertEquals(List.of(), log.linesWithAnAddress());
     }
 
     @Test

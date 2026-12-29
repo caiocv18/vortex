@@ -22,6 +22,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -133,7 +134,7 @@ public class AuthService {
             eventPublisher.publishEvent(loginEvent);
         } catch (Exception e) {
             // Don't fail login if event publishing fails
-            LOGGER.warn("Failed to publish login event for user: {}", user.email, e);
+            LOGGER.warn("Failed to publish login event for user: {}", user.id, e);
         }
 
         return response;
@@ -182,7 +183,7 @@ public class AuthService {
         } else {
             // Sem o papel no banco (a V5 semeia os quatro), a conta nasce sem papel e o app recusa tudo com 403
             LOGGER.error("Role {} not found in auth.roles; user {} registered without a role",
-                registrationRole.name(), user.email);
+                registrationRole.name(), user.id);
             user.roles = Set.of();
         }
         
@@ -224,7 +225,7 @@ public class AuthService {
             );
             eventPublisher.publishEvent(userCreatedEvent);
         } catch (Exception e) {
-            LOGGER.warn("Failed to publish user created event for user: {}", user.email, e);
+            LOGGER.warn("Failed to publish user created event for user: {}", user.id, e);
         }
 
         return response;
@@ -303,7 +304,7 @@ public class AuthService {
                 );
                 eventPublisher.publishEvent(logoutEvent);
             } catch (Exception e) {
-                LOGGER.warn("Failed to publish logout event for user: {}", user.email, e);
+                LOGGER.warn("Failed to publish logout event for user: {}", user.id, e);
             }
         }
     }
@@ -349,15 +350,16 @@ public class AuthService {
             );
             eventPublisher.publishEvent(resetRequestedEvent);
         } catch (Exception e) {
-            LOGGER.warn("Failed to publish password reset requested event for user: {}", user.email, e);
+            LOGGER.warn("Failed to publish password reset requested event for user: {}", user.id, e);
         }
 
         // Send password reset email asynchronously
         emailService.sendPasswordResetEmail(user.email, resetToken.token)
                 .subscribe()
                 .with(
-                    unused -> LOGGER.info("Password reset email sent successfully to: {}", user.email),
-                    throwable -> LOGGER.error("Failed to send password reset email to: {}", user.email, throwable)
+                    unused -> LOGGER.info("Password reset email sent to user: {}", user.id),
+                    failure -> LOGGER.error("Password reset email to user {} failed: {}", user.id,
+                        withoutAddress(failure, user.email))
                 );
     }
 
@@ -421,7 +423,7 @@ public class AuthService {
             );
             eventPublisher.publishEvent(passwordChangedEvent);
         } catch (Exception e) {
-            LOGGER.warn("Failed to publish password changed event for user: {}", user.email, e);
+            LOGGER.warn("Failed to publish password changed event for user: {}", user.id, e);
         }
     }
 
@@ -503,6 +505,12 @@ public class AuthService {
         refreshToken.expiresAt = expiresAt;
         refreshToken.persist();
         return value;
+    }
+
+    /** O motivo da falha sem o endereço, que o servidor de e-mail repete na recusa ("550 5.1.1 <fulano@exemplo.com>: ..."). */
+    private static String withoutAddress(Throwable failure, String address) {
+        return Pattern.compile(Pattern.quote(address), Pattern.CASE_INSENSITIVE)
+            .matcher(failure.toString()).replaceAll("[address]");
     }
 
     // Usuário sem papel atribuído tem roles == null enquanto a entidade não volta do banco.
