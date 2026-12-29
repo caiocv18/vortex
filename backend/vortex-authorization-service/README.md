@@ -489,30 +489,7 @@ docker build -f src/main/docker/Dockerfile.native -t vortex/auth-service-native 
 ```
 
 ### Kubernetes
-```yaml
-apiVersion: apps/v1
-kind: Deployment
-metadata:
-  name: vortex-auth-service
-spec:
-  replicas: 3
-  selector:
-    matchLabels:
-      app: vortex-auth-service
-  template:
-    metadata:
-      labels:
-        app: vortex-auth-service
-    spec:
-      containers:
-      - name: auth-service
-        image: vortex/auth-service:latest
-        ports:
-        - containerPort: 8081
-        env:
-        - name: QUARKUS_DATASOURCE_JDBC_URL
-          value: "jdbc:postgresql://postgres-service:5432/vortex_auth"
-```
+O chart Helm de [`charts/vortex`](../../charts/vortex/README.md) sobe este serviço com o perfil `leve`, junto do PostgreSQL dele e do resto do modo leve. O par RSA e a senha do banco vêm de dois Secrets criados antes da instalação. O porquê está no [ADR 0023](../../docs/adr/0023-helm-chart-for-the-light-mode.md).
 
 ## 🛠 Desenvolvimento
 
