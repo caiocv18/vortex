@@ -87,6 +87,17 @@ The 45 Alpine alerts, #19 to #63, stay open on purpose until the base image move
 | 69, 70, 71, 72 | `orjson` 3.13.0 | GHSA-xx49-6mph-j9xm, GHSA-gxwc-9pfr-x84p, GHSA-8w9h-qcf8-jg86, GHSA-x24x-6cph-g679 | `data/airflow` | Dismissed: not used | On 2026-12-24. The advisories of alerts 62 to 65 in the Airflow image, where orjson comes only with `apache-beam`. No DAG imports Beam. No fixed release yet. Reopen when a DAG imports Beam or orjson |
 | 73 | `pillow` 13.0.0 | GHSA-rr9w-vmjp-9cg9 | `data/airflow` | Dismissed: not used | On 2026-12-24. The advisory of alert 66 in the Airflow image, where Pillow also comes only with `apache-beam`. No DAG opens an image. No fixed release yet. Reopen when a DAG imports Beam or opens an image |
 
+## 2026-12-29
+
+The first submission of the resolved Maven tree raised three alerts that the static reading of the poms had missed, all in libraries that come with the Quarkus platform.
+
+### Dependabot
+
+| Alert | Package | Advisory | Manifest | Decision | Reason |
+|---|---|---|---|---|---|
+| 76 | `io.opentelemetry:opentelemetry-api` 1.62.0 | GHSA-ccrj-gw8r-854m, fixed in 1.67.0 | `backend/vortex-authorization-service` | Dismissed: tolerable risk | The flaw was reachable. With `VORTEX_OTEL_ENABLED=true` the service reads the `tracestate` header of any request, before the sign-in: one request with 16 KB of spaces in it took 5.5 s, and four at the same time held `/q/health` for 8.3 s. `TracestateLimit`, added on this date, drops a `tracestate` over 512 characters before the library reads it, and the same two measurements became 0.02 s and 0.05 s. The version cannot move alone: the SDK 1.62.0 of the Quarkus platform needs `io.opentelemetry.api.internal.ConfigUtil`, which the fixed API no longer has, and the service does not start. Reopen if `TracestateLimit` is removed before the platform brings 1.67.0 or later |
+| 74, 75 | `com.rabbitmq:amqp-client` 5.35.0 | GHSA-7822-rcf6-97fx, fixed in 5.36.0, and GHSA-cqgh-8p3p-mx4m, fixed in 5.36.1 | `backend/vortex-authorization-service` | Fixed | Pinned to 5.37.1, which the application service already has. Not reachable: both flaws are in RPC and JSON-RPC consumers, and this service only publishes to RabbitMQ, in the `rabbitmq` profile. The jar ships in the image all the same |
+
 ## Accepted risks
 
 ### Tokens in browser storage (alerts #8, #9, #10, #14, #15 and #16)
