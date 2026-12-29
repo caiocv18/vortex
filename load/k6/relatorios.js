@@ -6,7 +6,7 @@
 //
 // The thresholds are the service level objective, not a description of today's numbers. While the
 // reports run one query per product the run is expected to fail them (docs/performance/n-plus-one.md).
-import { DURATION, WARMUP, get, login, scenario, summarize } from './common.js';
+import { DURATION, WARMUP, get, scenario, summarize } from './common.js';
 
 // One request of the profit report every LUCRO_EVERY; TIPO_RATE requests per second of the other
 const LUCRO_EVERY = __ENV.LUCRO_EVERY || '10s';
@@ -42,7 +42,7 @@ export const options = {
   discardResponseBodies: true,
 };
 
-export const setup = login;
+export { login as setup } from './common.js';
 
 export default function report(data) {
   get(SCENARIOS[__ENV.REPORT], data.token);

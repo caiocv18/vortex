@@ -100,11 +100,11 @@ The first submission of the resolved Maven tree raised three alerts that the sta
 
 ## Accepted risks
 
-### Tokens in browser storage (alerts #8, #9, #10, #14, #15 and #16)
+### Tokens in browser storage (alerts #8, #9, #10, #14, #15, #16 and #65)
 
 The inventory app keeps the access token, the refresh token and the user profile in `localStorage`. The login app stores none of them: they pass through its memory on the way to the inventory app, and at startup it clears the two tokens that older versions stored. After sign-in, the login app (React) hands the session to the inventory app (Vue) in the URL fragment (`#authData=…`), which never reaches a server. That is the only form the inventory app accepts: tokens in the query (`?authData=`) or loose in the fragment (`#access_token=…`) are removed from the URL and never exchanged. The inventory app clears the fragment before the router starts, keeps only the refresh token, in memory, and exchanges it at `POST /api/auth/refresh`; what goes into its `localStorage` is the authorization service's answer, never the values in the URL. A crafted link therefore cannot plant an access token, a user profile or roles, and an unknown refresh token stores nothing (SonarCloud `tssecurity:S8475`, fixed). A link carrying another account's *valid* refresh token still signs the visitor into that account; closing that needs a `state` value checked on return, tracked with the cookie work below. Any script that runs on the inventory app's origin can read the stored tokens. On the login app's origin nothing is stored, but a script there can still catch both tokens while they pass through at sign-in.
 
-CodeQL flags only the inventory app: its source heuristic matches the function name `postToAuthService`. Alerts #8 to #10 are the token refresh in `stores/auth.ts`; #14 to #16 are the hand-off exchange in `utils/authCallback.ts`, which writes the same three keys from the same service answer.
+CodeQL flags only the inventory app: its source heuristic matches the function name `postToAuthService`. Alerts #8 to #10 are the token refresh in `stores/auth.ts`; #14 to #16 are the hand-off exchange in `utils/authCallback.ts`, which writes the same three keys from the same service answer. #65 is #8 under a new number: on 2026-12-29 the refresh token rotation ([#193](https://github.com/caiocv18/vortex/pull/193)) changed the lines around that write, and CodeQL closed #8 and opened #65 in the same analysis. The decision is the same.
 
 Why not now: the real fix spans the authorization service and both front ends (a refresh token cookie, an in-memory access token, CORS with credentials and CSRF protection for the refresh endpoint), which is a feature of its own, not a dependency bump.
 
