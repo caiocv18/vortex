@@ -1,0 +1,69 @@
+# OpenTelemetry Collector of the demo: takes OTLP from the three services and sends it to Grafana Cloud (ADR 0012).
+#
+# Not the file of infra/observability: that one sends to the otel-lgtm container, which does not exist here, and its
+# memory limit is twice what this container has. This one also runs on the core distribution, which has no basic auth
+# extension, so the header is written below.
+#
+# The two GRAFANA_CLOUD_* variables come from .env. The collector accepts an empty credential, and each batch then gets a
+# 401 from the gateway, so compose.yml requires it (":?").
+
+receivers:
+  otlp:
+    protocols:
+      # 0.0.0.0 inside the container: Compose publishes the port on 127.0.0.1 only
+      http:
+        endpoint: 0.0.0.0:4318
+
+processors:
+  # Refuses data, and the SDKs retry, before the container reaches its mem_limit of 128 MiB. The limit is about the heap;
+  # the whole process takes some 50 MiB more
+  memory_limiter:
+    check_interval: 1s
+    limit_mib: 48
+    spike_limit_mib: 10
+
+exporters:
+  otlp_http/grafana-cloud:
+    endpoint: ${env:GRAFANA_CLOUD_OTLP_ENDPOINT}
+    headers:
+      Authorization: Basic ${env:GRAFANA_CLOUD_BASIC_AUTH}
+    # Each of the three pipelines has a queue of its own, and all of them live in the heap above. Counted in bytes, they
+    # fill and drop data during an outage of Grafana Cloud before the limiter starts refusing it
+    sending_queue:
+      enabled: true
+      sizer: bytes
+      queue_size: 4194304
+      num_consumers: 2
+      batch:
+        flush_timeout: 5s
+        min_size: 262144
+        max_size: 1048576
+    retry_on_failure:
+      enabled: true
+      max_elapsed_time: 300s
+
+service:
+  telemetry:
+    # The collector's own counters, at port 8888 of the container and not published: they prove what came in and what
+    # went out
+    metrics:
+      level: normal
+      readers:
+        - pull:
+            exporter:
+              prometheus:
+                host: 0.0.0.0
+                port: 8888
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [memory_limiter]
+      exporters: [otlp_http/grafana-cloud]
+    metrics:
+      receivers: [otlp]
+      processors: [memory_limiter]
+      exporters: [otlp_http/grafana-cloud]
+    logs:
+      receivers: [otlp]
+      processors: [memory_limiter]
+      exporters: [otlp_http/grafana-cloud]

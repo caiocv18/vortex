@@ -49,7 +49,7 @@ O serviço de aplicação escolhe o banco pelo perfil:
 | `dev` | H2 em memória, esquema pelo Hibernate | desenvolvimento local |
 | `test` (em `src/test/resources`) | H2 em memória, um banco por contexto de teste | a suíte JUnit |
 | `dev,postgres` | PostgreSQL, esquema pelo Flyway | execução local em PostgreSQL |
-| `cloud,postgres,sqs` | PostgreSQL, esquema pelo Flyway | a demo pública, com Swagger, console do H2 e endpoints de teste fechados |
+| `cloud,leve,postgres,sqs` | PostgreSQL, esquema pelo Flyway | a demo pública, com Swagger, console do H2 e endpoints de teste fechados |
 | `prd` | Oracle Database Free no Docker | a stack Docker completa |
 
 ## Como rodar

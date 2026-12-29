@@ -51,7 +51,7 @@ The application service picks its database by profile:
 | `dev` | H2 in memory, schema by Hibernate | local development |
 | `test` (in `src/test/resources`) | H2 in memory, one database per test context | the JUnit suite |
 | `dev,postgres` | PostgreSQL, schema by Flyway | a local run on PostgreSQL |
-| `cloud,postgres,sqs` | PostgreSQL, schema by Flyway | the public demo, with Swagger, the H2 console and the test endpoints closed |
+| `cloud,leve,postgres,sqs` | PostgreSQL, schema by Flyway | the public demo, with Swagger, the H2 console and the test endpoints closed |
 | `prd` | Oracle Database Free in Docker | the full Docker stack |
 
 ## Running it
