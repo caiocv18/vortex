@@ -6,7 +6,7 @@ import toast from 'react-hot-toast';
 import App from '@/App';
 
 // As páginas e o AuthProvider têm testes próprios: aqui só interessa qual página cada rota mostra.
-// O AuthProvider de verdade chama a API na montagem; o stub só marca que envolve as rotas
+// O stub do AuthProvider só marca que ele envolve as rotas
 vi.mock('@/contexts/AuthContext', () => ({
   AuthProvider: ({ children }: { children: ReactNode }) => (
     <div data-testid="auth-provider">{children}</div>

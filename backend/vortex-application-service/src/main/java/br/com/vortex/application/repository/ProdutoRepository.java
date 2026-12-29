@@ -16,6 +16,7 @@ import org.springframework.stereotype.Repository;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * Repository para a entidade Produto.
@@ -36,6 +37,15 @@ public interface ProdutoRepository extends JpaRepository<Produto, Long> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT p FROM Produto p WHERE p.id = :id")
     Optional<Produto> buscarParaAtualizar(@Param("id") Long id);
+
+    /**
+     * Dos ids pedidos, os que são de um produto. Só a coluna do id: o tipo, que é EAGER, custaria um SELECT por tipo.
+     *
+     * @param ids ids a conferir
+     * @return os que existem
+     */
+    @Query("SELECT p.id FROM Produto p WHERE p.id IN :ids")
+    Set<Long> buscarIdsExistentes(@Param("ids") Set<Long> ids);
 
     /**
      * O relatório de lucro inteiro numa consulta: cada produto com as unidades, a receita e o lucro das suas saídas.

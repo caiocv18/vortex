@@ -31,7 +31,7 @@ BIGQUERY_TO_SPARK: dict[str, DataType] = {
     "TIMESTAMP": TimestampType(),
 }
 
-# The columns of curated_movements the job reads, plus user_key, which it must never select
+# The columns of curated_movements the job reads, plus user_key and profit, which it must never select
 CURATED = StructType(
     [
         StructField("event_id", StringType()),

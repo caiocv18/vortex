@@ -9,7 +9,12 @@ import axios, {
 import { apiClient } from '@/api/config'
 import { AUTH_REFRESH_URL, AUTH_REQUEST_TIMEOUT_MS, redirectToLoginPage } from '@/api/authService'
 import { createMemoryStorage } from '@/__tests__/memoryStorage'
-import { hangingAuthService, refreshResponse } from '@/__tests__/authServiceFakes'
+import {
+  failingAuthService,
+  hangingAuthService,
+  refreshResponse,
+  refusingAuthService,
+} from '@/__tests__/authServiceFakes'
 
 // O redirecionamento real troca window.location (o jsdom não navega): substitui só essa função
 vi.mock('@/api/authService', async (importOriginal) => {
@@ -128,12 +133,10 @@ describe('apiClient session refresh on 401', () => {
     expect(redirectToLoginPage).not.toHaveBeenCalled()
   })
 
-  it('clears the tokens and redirects to login when the refresh fails', async () => {
+  it('clears the tokens and redirects to login when the refresh is refused', async () => {
     const backend = createBackend(() => 401)
     apiClient.defaults.adapter = backend.adapter
-    postSpy.mockRejectedValue(
-      new AxiosError('Request failed with status code 401', AxiosError.ERR_BAD_REQUEST),
-    )
+    postSpy.mockImplementation(refusingAuthService)
 
     await expect(apiClient.get('/produtos')).rejects.toMatchObject({ response: { status: 401 } })
 
@@ -142,6 +145,25 @@ describe('apiClient session refresh on 401', () => {
     expect(storage.getItem('accessToken')).toBeNull()
     expect(storage.getItem('refreshToken')).toBeNull()
     expect(redirectToLoginPage).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps the session when the auth service fails, and renews it on the next request', async () => {
+    const backend = createBackend(NEW_TOKEN_OK)
+    apiClient.defaults.adapter = backend.adapter
+    postSpy.mockImplementationOnce(failingAuthService)
+    postSpy.mockResolvedValueOnce(refreshResponse('access-new', 'refresh-2'))
+
+    // Quem chamou recebe o erro da requisição, e a tela o mostra
+    await expect(apiClient.get('/produtos')).rejects.toMatchObject({ response: { status: 401 } })
+
+    expect(storage.getItem('accessToken')).toBe('access-old')
+    expect(storage.getItem('refreshToken')).toBe('refresh-1')
+    expect(redirectToLoginPage).not.toHaveBeenCalled()
+
+    const response = await apiClient.get('/produtos')
+
+    expect(response.status).toBe(200)
+    expect(storage.getItem('refreshToken')).toBe('refresh-2')
   })
 
   it('does not loop when the retried request gets a second 401', async () => {
@@ -158,7 +180,7 @@ describe('apiClient session refresh on 401', () => {
     expect(redirectToLoginPage).toHaveBeenCalledTimes(1)
   })
 
-  it('ends the session when the auth service never answers the refresh', async () => {
+  it('gives the 401 back and keeps the session when the auth service never answers the refresh', async () => {
     // Só os timers: promises e o adapter falso continuam reais
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     const backend = createBackend(() => 401)
@@ -171,22 +193,20 @@ describe('apiClient session refresh on 401', () => {
       (error: AxiosError) => error.response?.status,
     )
 
-    // Até o prazo, a requisição espera a renovação e ninguém é deslogado
+    // Até o prazo, a requisição espera a renovação
     await vi.advanceTimersByTimeAsync(AUTH_REQUEST_TIMEOUT_MS - 1)
     expect(postSpy).toHaveBeenCalledTimes(1)
     expect(authService.signals).toHaveLength(1)
     expect(authService.signals[0]!.aborted).toBe(false)
-    expect(storage.getItem('accessToken')).toBe('access-old')
-    expect(redirectToLoginPage).not.toHaveBeenCalled()
 
-    // No prazo: aborta a chamada e cai no caminho de refresh com falha (limpa e vai para o login)
+    // No prazo: aborta a chamada e devolve o erro. Sem resposta não houve recusa, então ninguém é deslogado
     await vi.advanceTimersByTimeAsync(1)
     await expect(outcome).resolves.toBe(401)
     expect(authService.signals[0]!.aborted).toBe(true)
     expect(backend.seen).toEqual(['Bearer access-old'])
-    expect(storage.getItem('accessToken')).toBeNull()
-    expect(storage.getItem('refreshToken')).toBeNull()
-    expect(redirectToLoginPage).toHaveBeenCalledTimes(1)
+    expect(storage.getItem('accessToken')).toBe('access-old')
+    expect(storage.getItem('refreshToken')).toBe('refresh-1')
+    expect(redirectToLoginPage).not.toHaveBeenCalled()
   })
 
   it('redirects without calling the auth service when there is no refresh token', async () => {

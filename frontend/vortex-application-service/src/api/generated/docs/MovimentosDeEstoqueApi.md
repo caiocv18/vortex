@@ -13,7 +13,7 @@ All URIs are relative to *http://localhost:8080/api*
 # **createMovimento**
 > MovimentoEstoque createMovimento(movimentoEstoque)
 
-Cria um novo movimento de estoque com os dados fornecidos
+Cria um novo movimento de estoque com os dados fornecidos. Com o cabeçalho Idempotency-Key, repetir o mesmo pedido devolve o movimento já criado, sem criar outro.
 
 ### Example
 
@@ -28,9 +28,11 @@ const configuration = new Configuration();
 const apiInstance = new MovimentosDeEstoqueApi(configuration);
 
 let movimentoEstoque: MovimentoEstoque; //
+let idempotencyKey: string; //UUID escolhido por quem chama, um por movimento. Repetido pelo mesmo usuário com os mesmos dados, devolve o movimento já criado; é o que torna segura uma nova tentativa depois de uma chamada sem resposta (optional) (default to undefined)
 
 const { status, data } = await apiInstance.createMovimento(
-    movimentoEstoque
+    movimentoEstoque,
+    idempotencyKey
 );
 ```
 
@@ -39,6 +41,7 @@ const { status, data } = await apiInstance.createMovimento(
 |Name | Type | Description  | Notes|
 |------------- | ------------- | ------------- | -------------|
 | **movimentoEstoque** | **MovimentoEstoque**|  | |
+| **idempotencyKey** | [**string**] | UUID escolhido por quem chama, um por movimento. Repetido pelo mesmo usuário com os mesmos dados, devolve o movimento já criado; é o que torna segura uma nova tentativa depois de uma chamada sem resposta | (optional) defaults to undefined|
 
 
 ### Return type
@@ -58,9 +61,10 @@ No authorization required
 ### HTTP response details
 | Status code | Description | Response headers |
 |-------------|-------------|------------------|
-|**201** | Movimento de estoque criado com sucesso |  -  |
-|**400** | Dados inválidos, estoque insuficiente ou saldo acima do máximo |  -  |
+|**201** | Movimento de estoque criado com sucesso, ou o que a Idempotency-Key já tinha criado |  -  |
+|**400** | Dados ou Idempotency-Key inválidos, estoque insuficiente ou saldo acima do máximo |  -  |
 |**404** | Produto não encontrado |  -  |
+|**409** | A Idempotency-Key já foi usada com outros dados, ou o movimento dela foi excluído |  -  |
 
 [[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
 

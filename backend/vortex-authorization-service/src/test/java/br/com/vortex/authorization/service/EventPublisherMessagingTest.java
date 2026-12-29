@@ -13,6 +13,7 @@ import io.quarkus.narayana.jta.QuarkusTransactionException;
 import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.junit.TestProfile;
 import io.restassured.http.ContentType;
+import io.restassured.response.ValidatableResponse;
 import io.smallrye.reactive.messaging.memory.InMemoryConnector;
 import io.smallrye.reactive.messaging.memory.InMemorySink;
 import jakarta.inject.Inject;
@@ -160,9 +161,32 @@ class EventPublisherMessagingTest {
 
         JsonNode loggedIn = eventOfType(payloads, "user.logged_in");
         RefreshToken stored = QuarkusTransaction.requiringNew().call(() -> RefreshToken.findByToken(loginRefreshToken));
-        // O sessionId identifica a sessão pelo id da linha do refresh token, que não autentica nada
-        assertEquals(stored.id.toString(), loggedIn.get("sessionId").asText());
-        assertEquals(stored.id.toString(), loggedIn.get("details").get("sessionId").asText());
+        // O sessionId identifica a sessão pelo id da família do refresh token, que não autentica nada
+        assertEquals(stored.familyId.toString(), loggedIn.get("sessionId").asText());
+        assertEquals(stored.familyId.toString(), loggedIn.get("details").get("sessionId").asText());
+    }
+
+    @Test
+    @DisplayName("Login and logout carry the same session id, however many times the token was renewed in between")
+    void loginAndLogoutOfARenewedSessionMatch() throws Exception {
+        RegisterRequest user = TestDataBuilder.createValidRegisterRequest();
+        post("/api/auth/register", user).statusCode(201);
+        String token = post("/api/auth/login", TestDataBuilder.createLoginRequest(user.email, user.password))
+            .statusCode(200).extract().path("data.refreshToken");
+        for (int renewal = 0; renewal < 2; renewal++) {
+            token = post("/api/auth/refresh", TestDataBuilder.createRefreshTokenRequest(token))
+                .statusCode(200).extract().path("data.refreshToken");
+        }
+        post("/api/auth/logout", TestDataBuilder.createRefreshTokenRequest(token)).statusCode(200);
+
+        awaitMessages(3);
+        List<String> payloads = sink.received().stream().map(Message::getPayload).toList();
+        assertEquals(eventOfType(payloads, "user.logged_in").get("sessionId"),
+            eventOfType(payloads, "user.logged_out").get("sessionId"));
+    }
+
+    private static ValidatableResponse post(String path, Object body) {
+        return given().contentType(ContentType.JSON).body(body).when().post(path).then();
     }
 
     private JsonNode eventOfType(List<String> payloads, String eventType) throws Exception {

@@ -1,7 +1,8 @@
 """Client of the Vortex API: one login per run, refresh in memory, and no blind repeat of a write.
 
-The API has no idempotency key, so a POST whose answer was lost may or may not have been recorded. The
-client never repeats it: it raises ``ResultadoIncerto`` and the caller looks for the record first.
+The API takes an ``Idempotency-Key`` for a movement only, not for a type or a product, and this client does
+not send it: a POST whose answer was lost may or may not have been recorded. The client never repeats it: it
+raises ``ResultadoIncerto`` and the caller looks for the record first.
 Tokens and the password stay in memory and never reach a message or a log.
 """
 

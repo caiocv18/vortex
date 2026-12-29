@@ -15,7 +15,7 @@
   {"name": "stock_before", "type": "INT64", "mode": "NULLABLE", "description": "estoqueAnterior"},
   {"name": "stock_after", "type": "INT64", "mode": "NULLABLE", "description": "estoqueAtual"},
   {"name": "movement_ts", "type": "TIMESTAMP", "mode": "NULLABLE", "description": "dataMovimento, in UTC"},
-  {"name": "profit", "type": "NUMERIC", "mode": "NULLABLE", "description": "lucro (exits)"},
+  {"name": "profit", "type": "NUMERIC", "mode": "NULLABLE", "description": "lucro as the event carried it (exits): wrong for two or more units when the application did not have the fix of 2026-12-22. Compute (sale_value - supplier_value) * quantity, as v_movements does"},
   {"name": "product_type", "type": "STRING", "mode": "NULLABLE", "description": "tipoProduto"},
   {"name": "source_file", "type": "STRING", "mode": "REQUIRED", "description": "Landing file the line came from"},
   {"name": "run_id", "type": "STRING", "mode": "REQUIRED", "description": "Pipeline run that wrote the row"},

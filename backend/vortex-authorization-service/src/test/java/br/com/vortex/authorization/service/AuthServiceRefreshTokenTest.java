@@ -1,5 +1,6 @@
 package br.com.vortex.authorization.service;
 
+import br.com.vortex.authorization.config.RegistrationRole;
 import br.com.vortex.authorization.dto.RefreshTokenRequest;
 import br.com.vortex.authorization.entity.RefreshToken;
 import br.com.vortex.authorization.security.JwtService;
@@ -38,7 +39,8 @@ class AuthServiceRefreshTokenTest {
     void setUp() {
         jwtParser = mock(JWTParser.class);
         authService = new AuthService(new JwtService(), jwtParser, mock(PasswordService.class),
-            mock(RateLimitService.class), mock(EventPublisher.class), mock(EmailService.class));
+            mock(RateLimitService.class), mock(EventPublisher.class), mock(EmailService.class),
+            mock(RegistrationRole.class));
         refreshTokens = mockStatic(RefreshToken.class);
     }
 
@@ -69,7 +71,7 @@ class AuthServiceRefreshTokenTest {
         RefreshTokenRequest request = TestDataBuilder.createRefreshTokenRequest(TOKEN);
 
         NotAuthorizedException exception = assertThrows(NotAuthorizedException.class,
-            () -> authService.refreshToken(request));
+            () -> authService.refreshToken(request, "127.0.0.1", "JUnit"));
 
         // The client gets the answer of an unknown token, without the reason
         assertEquals("Invalid or expired refresh token", exception.getMessage());

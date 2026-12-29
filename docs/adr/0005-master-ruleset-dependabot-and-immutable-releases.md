@@ -55,9 +55,30 @@ By December 2026, 18 Dependabot pull requests were open and 11 were red. The log
 - Everything else keeps the original rule: minor and patch grouped, other majors alone.
 - The cost is that only the date in the file reminds anyone of a held major. Security updates do not follow `update-types`, so a vulnerable version still raises its pull request.
 
+## Amendment (2026-12-28): the resolved Maven tree goes to the dependency graph
+
+This closes the gap that Consequences left open. GitHub by itself reads from a pom only what is written there. The application resolves 371 packages; its pom declares 39, and 29 of those leave the version to a parent or a BOM. The rest raised no Dependabot alert, whatever the advisory.
+
+- **`.github/workflows/dependency-submission.yml`** runs on every push to `master` and by hand. The job `tree` (`contents: read`) resolves each back end with `maven-dependency-plugin:3.11.0:tree` and uploads the JSON. The job `submit` (`contents: write`, which the API asks for) has no Maven, no checkout and no third-party action: it downloads the trees, converts them with `scripts/maven-tree-to-snapshot.sh`, taken from the same commit, and posts one snapshot per service. The API answers 201 even when the graph did not change, so on `master` the job fails on any result but `SUCCESS`.
+- **The manifest has the path of the pom** (`backend/<service>/pom.xml`). GitHub shows one instance of each manifest, and a submission comes before its own reading of the file. A dependency is direct when the pom declares it, and only the test scope counts as development.
+- **Never on a pull request.** The write token would be in a workflow that the pull request itself can change, and a fork never gets one, so some pull requests would have a snapshot and others not. Without a snapshot, GitHub compares what the files declare on both sides, as before, and `dependency-review` (ADR 0020) adds a warning to its log. Two public repositories that submit the same way showed this on 2026-12-28: `prometheus/cloudwatch_exporter` (`7e9e92e...7b9c7bc`) and `TYPO3-Solr/solr-typo3-plugin` (`5e648be...efc43fc`).
+
+Turned down: `advanced-security/maven-dependency-submission-action`, which runs Maven and a third-party plugin in the job that holds the write token, and GitHub's automatic submission, a built-in workflow whose permissions and versions this repository does not choose.
+
+What follows from it:
+
+- Dependabot alerts on every jar of the three services, tests included. The fix of a jar that a parent or a BOM brings in is still a new parent or BOM, or a pin in the pom.
+- The build plugins and the BOMs leave the graph, because the tree does not have them. The monthly updates read the pom and still move them, but an advisory on a plugin raises no alert.
+- GitHub keeps each snapshot until another one with the same correlator and detector replaces it, and merges those that share the detector. If the workflow stops, the graph stays on the last tree instead of going back to the pom. A service that is removed or renamed leaves its tree there until an empty snapshot with the old correlator replaces it.
+- A run repeated on an old commit sends the old tree again, so re-run only the newest one.
+
+To check it: `gh api repos/caiocv18/vortex/dependency-graph/sbom --jq '[.sbom.packages[].name | select(test("tomcat-embed-core|amqp-client"))] | unique'` lists both jars after the first run, and `[]` before it.
+
 ## References
 
 - `GET /repos/caiocv18/vortex/rulesets` and `GET /repos/caiocv18/vortex/rules/branches/master`: the ruleset as GitHub applies it.
 - `.github/dependabot.yml`: the six ecosystems, the groups and the cooldown.
 - `CLAUDE.md`, section "Governance": the release steps and the rules for changing the ruleset.
 - ADR 0001 (why required checks always report) and ADR 0004 (the images that a release publishes).
+- `.github/workflows/dependency-submission.yml`, `scripts/maven-tree-to-snapshot.sh` and its test.
+- GitHub, *How the dependency graph recognizes dependencies* (which source wins): https://docs.github.com/en/code-security/concepts/supply-chain-security/dependency-graph-data. *REST API endpoints for dependency submission*: https://docs.github.com/en/rest/dependency-graph/dependency-submission
