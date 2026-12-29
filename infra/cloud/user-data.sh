@@ -105,7 +105,7 @@ printf '[Unit]\nRequiresMountsFor=%s\n' "$DATA_DIR" >/etc/systemd/system/docker.
 systemctl daemon-reload
 log "data volume $uuid mounted at $DATA_DIR"
 
-# 4. 2 GiB of swap: the t4g.small has 2 GiB of memory for two JVMs and a database.
+# 4. 2 GiB of swap: the t4g.small has 2 GiB of memory for three JVMs and a database.
 if [[ ! -f /swapfile ]]; then
   dd if=/dev/zero of=/swapfile bs=1M count=2048 status=none
   chmod 600 /swapfile

@@ -175,7 +175,7 @@ updates:
 
   # Images referenced by the Compose files, which the docker ecosystem does not read
   - package-ecosystem: docker-compose
-    directories: [/data/airflow, /infra/docker, /load]
+    directories: [/data/airflow, /infra/cloud, /infra/docker, /load]
     schedule:
       interval: monthly
     cooldown:
@@ -191,6 +191,8 @@ updates:
       # Built on the machine by data/airflow/docker-compose.yaml and in no registry: Docker Hub answers 401, and
       # that error turned the whole job red
       - dependency-name: airflow-local
+      # Our own images in infra/cloud, tagged with a commit: a new release of the demo is a decision, not an update
+      - dependency-name: 'caiocv18/vortex-*'
       - dependency-name: nginx
         versions: ['>= 1.31, < 1.32']
       # A PostgreSQL major changes the data directory and docs/arquitetura. Review on 2027-03-01
