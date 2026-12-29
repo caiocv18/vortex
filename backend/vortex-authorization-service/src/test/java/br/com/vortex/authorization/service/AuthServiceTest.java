@@ -24,6 +24,7 @@ import org.mockito.Mockito;
 import java.nio.charset.StandardCharsets;
 import java.security.KeyPairGenerator;
 import java.security.PrivateKey;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.temporal.ChronoUnit;
@@ -90,7 +91,7 @@ class AuthServiceTest {
         when(passwordService.isValidPassword(request.password)).thenReturn(true);
         when(passwordService.hashPassword(request.password)).thenReturn("hashedPassword");
         doReturn(TEST_ACCESS_TOKEN).when(jwtService).generateAccessToken(any(User.class));
-        doReturn(TEST_REFRESH_TOKEN).when(jwtService).generateRefreshToken(any(User.class));
+        doReturn(TEST_REFRESH_TOKEN).when(jwtService).generateRefreshToken(any(User.class), any());
         doReturn(3600L).when(jwtService).getAccessTokenExpirationSeconds();
         
         // Act
@@ -123,7 +124,7 @@ class AuthServiceTest {
         
         // Verify JWT tokens were generated
         verify(jwtService).generateAccessToken(any(User.class));
-        verify(jwtService).generateRefreshToken(any(User.class));
+        verify(jwtService).generateRefreshToken(any(User.class), any());
     }
     
     @Test
@@ -244,7 +245,7 @@ class AuthServiceTest {
         when(rateLimitService.isAllowed(request.identifier, TEST_IP)).thenReturn(true);
         when(passwordService.verifyPassword(password, hashedPassword)).thenReturn(true);
         doReturn(TEST_ACCESS_TOKEN).when(jwtService).generateAccessToken(any(User.class));
-        doReturn(TEST_REFRESH_TOKEN).when(jwtService).generateRefreshToken(any(User.class));
+        doReturn(TEST_REFRESH_TOKEN).when(jwtService).generateRefreshToken(any(User.class), any());
         doReturn(3600L).when(jwtService).getAccessTokenExpirationSeconds();
         
         // Act
@@ -267,9 +268,9 @@ class AuthServiceTest {
         assertEquals("password", event.loginMethod);
         assertEquals(TEST_IP, event.ipAddress);
 
-        // O sessionId é o id da linha do refresh token, nunca o token (credencial de 7 dias)
+        // O sessionId é o id da família do refresh token, nunca o token (credencial de 7 dias)
         RefreshToken stored = RefreshToken.findByToken(TEST_REFRESH_TOKEN);
-        assertEquals(stored.id.toString(), event.sessionId);
+        assertEquals(stored.familyId.toString(), event.sessionId);
         assertNotEquals(TEST_REFRESH_TOKEN, event.sessionId);
         assertFalse(event.details.containsValue(TEST_REFRESH_TOKEN), "details também não pode levar o token");
 
@@ -385,21 +386,22 @@ class AuthServiceTest {
         User user = TestDataBuilder.createTestUser();
         user.persist();
         
-        RefreshToken refreshToken = TestDataBuilder.createRefreshToken(user, TEST_REFRESH_TOKEN);
-        refreshToken.persist();
+        String issuedToken = jwtService.generateRefreshToken(user, inSevenDays());
+        TestDataBuilder.createRefreshToken(user, issuedToken).persist();
         
-        RefreshTokenRequest request = TestDataBuilder.createRefreshTokenRequest(TEST_REFRESH_TOKEN);
+        RefreshTokenRequest request = TestDataBuilder.createRefreshTokenRequest(issuedToken);
         
         doReturn(TEST_ACCESS_TOKEN).when(jwtService).generateAccessToken(any(User.class));
         doReturn(3600L).when(jwtService).getAccessTokenExpirationSeconds();
         
         // Act
-        LoginResponse response = authService.refreshToken(request);
+        LoginResponse response = authService.refreshToken(request, TEST_IP, TEST_USER_AGENT);
         
         // Assert
         assertNotNull(response);
         assertEquals(TEST_ACCESS_TOKEN, response.accessToken);
-        assertEquals(TEST_REFRESH_TOKEN, response.refreshToken);
+        assertNotEquals(issuedToken, response.refreshToken);
+        assertNotNull(RefreshToken.findByToken(response.refreshToken), "o token devolvido precisa estar no banco");
         assertEquals(3600L, response.expiresIn);
         assertNotNull(response.user);
         assertEquals(user.email, response.user.email);
@@ -407,15 +409,17 @@ class AuthServiceTest {
     
     @Test
     @Order(12)
-    @DisplayName("Should fail refresh token when token is invalid")
-    void testRefreshTokenInvalid() {
-        // Arrange
-        RefreshTokenRequest request = TestDataBuilder.createRefreshTokenRequest("invalid.refresh.token");
+    @DisplayName("Should fail refresh when the token is genuine but was never stored")
+    @TestTransaction
+    void testRefreshTokenNotStored() {
+        // Arrange: assinatura, emissor, validade e tipo corretos; só falta a linha no banco
+        User user = persistActiveUserWithUserRole();
+        RefreshTokenRequest request = TestDataBuilder.createRefreshTokenRequest(jwtService.generateRefreshToken(user, inSevenDays()));
         
         // Act & Assert
         NotAuthorizedException exception = assertThrows(
             NotAuthorizedException.class,
-            () -> authService.refreshToken(request)
+            () -> authService.refreshToken(request, TEST_IP, TEST_USER_AGENT)
         );
         
         assertEquals("Invalid or expired refresh token", exception.getMessage());
@@ -430,11 +434,12 @@ class AuthServiceTest {
         User user = TestDataBuilder.createTestUser();
         user.persist();
         
-        RefreshToken refreshToken = TestDataBuilder.createRefreshToken(user, TEST_REFRESH_TOKEN);
+        String issuedToken = jwtService.generateRefreshToken(user, inSevenDays());
+        RefreshToken refreshToken = TestDataBuilder.createRefreshToken(user, issuedToken);
         refreshToken.persist();
         
         // Act
-        authService.logout(TEST_REFRESH_TOKEN, TEST_IP, TEST_USER_AGENT);
+        authService.logout(issuedToken, TEST_IP, TEST_USER_AGENT);
         
         // Assert - Verify logout event was published
         ArgumentCaptor<UserLoggedOutEvent> eventCaptor = ArgumentCaptor.forClass(UserLoggedOutEvent.class);
@@ -443,8 +448,8 @@ class AuthServiceTest {
         assertEquals(user.email, event.userEmail);
         assertEquals("user_initiated", event.logoutReason);
         assertEquals(TEST_IP, event.ipAddress);
-        assertEquals(refreshToken.id.toString(), event.sessionId);
-        assertNotEquals(TEST_REFRESH_TOKEN, event.sessionId);
+        assertEquals(refreshToken.familyId.toString(), event.sessionId);
+        assertNotEquals(issuedToken, event.sessionId);
 
         // Verify token was revoked
         entityManager.flush();
@@ -688,7 +693,48 @@ class AuthServiceTest {
     void testValidateTokenRejectsRefreshToken() {
         User user = persistActiveUserWithUserRole();
 
-        assertInvalid(jwtService.generateRefreshToken(user));
+        assertInvalid(jwtService.generateRefreshToken(user, inSevenDays()));
+    }
+
+    @Test
+    @Order(24)
+    @DisplayName("Registration stores the refresh token with the configured expiration, not a fixed seven days")
+    @TestTransaction
+    void testRegisterUsesTheConfiguredRefreshTokenExpiration() {
+        RegisterRequest request = TestDataBuilder.createValidRegisterRequest();
+        when(passwordService.isValidPassword(request.password)).thenReturn(true);
+        when(passwordService.hashPassword(request.password)).thenReturn("hashedPassword");
+        doReturn(Duration.ofHours(1)).when(jwtService).getRefreshTokenExpiration();
+
+        OffsetDateTime before = OffsetDateTime.now();
+        LoginResponse response = authService.register(request, TEST_IP, TEST_USER_AGENT);
+        OffsetDateTime after = OffsetDateTime.now();
+
+        OffsetDateTime expiresAt = RefreshToken.findByToken(response.refreshToken).expiresAt;
+        assertFalse(expiresAt.isBefore(before.plusHours(1)), "expires at " + expiresAt);
+        assertFalse(expiresAt.isAfter(after.plusHours(1)), "expires at " + expiresAt);
+    }
+
+    @Test
+    @Order(25)
+    @DisplayName("Should refuse an access token at refresh, even with a valid row in the database")
+    @TestTransaction
+    void testRefreshRejectsAnAccessToken() {
+        User user = persistActiveUserWithUserRole();
+        String accessToken = jwtService.generateAccessToken(user);
+        TestDataBuilder.createRefreshToken(user, accessToken).persist();
+        RefreshTokenRequest request = TestDataBuilder.createRefreshTokenRequest(accessToken);
+
+        NotAuthorizedException exception = assertThrows(
+            NotAuthorizedException.class,
+            () -> authService.refreshToken(request, TEST_IP, TEST_USER_AGENT)
+        );
+
+        assertEquals("Invalid or expired refresh token", exception.getMessage());
+    }
+
+    private static OffsetDateTime inSevenDays() {
+        return OffsetDateTime.now().plusDays(7);
     }
 
     private User persistActiveUserWithUserRole() {

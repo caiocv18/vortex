@@ -5,7 +5,7 @@ defineEmits<{ reload: [] }>()
 </script>
 
 <template>
-  <!-- text-high-emphasis: na cor do aviso, o texto não teria contraste bastante no tema claro -->
+  <!-- text-high-emphasis: a frase e o botão ficam na cor de texto normal; a cor do aviso fica no ícone e no fundo -->
   <v-alert type="warning" variant="tonal" class="stale-list-alert mb-4">
     <span class="text-high-emphasis">Não foi possível carregar a lista. O que aparece abaixo pode estar desatualizado.</span>
     <template #append>

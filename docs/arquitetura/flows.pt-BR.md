@@ -20,7 +20,7 @@ sequenceDiagram
     S->>I: redireciona, refresh token no fragmento da URL
     I->>I: lê e limpa o fragmento antes do router
     I->>A: POST /api/auth/refresh
-    A-->>I: access token novo
+    A-->>I: access e refresh token novos
     I->>P: GET /api/... com Authorization: Bearer
     P->>A: POST /api/auth/validate-token (JwtAuthenticationFilter)
     alt o serviço de autorização responde
@@ -30,6 +30,33 @@ sequenceDiagram
     end
     P-->>I: dados que a matriz de papéis permite
 ```
+
+## Renovação da sessão
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant I as App de estoque
+    participant A as Serviço de autorização
+    participant D as Banco do auth
+
+    I->>A: POST /api/auth/refresh, com o refresh token guardado
+    A->>A: confere assinatura, emissor, validade e tipo
+    A->>D: busca a linha pelo SHA-256 do token, numa família sem linha revogada
+    alt primeiro uso, ou trocado há menos de 10 s
+        A->>D: marca a linha como trocada e grava a próxima na família
+        A-->>I: access e refresh token novos
+    else trocado antes disso: é uma cópia
+        A->>D: revoga a família e grava REFRESH_TOKEN_REUSED na auditoria
+        A-->>I: 401, e o app vai para o login
+    else falha do serviço
+        A-->>I: 500, e o app mantém a sessão
+    end
+```
+
+A família é a sessão: começa no login, mantém aquela validade por mais que seja renovada e cai inteira no
+logout, na troca de senha ou no reuso
+([ADR 0022](../adr/0022-refresh-token-rotation-and-reuse-detection.md)).
 
 ## Um movimento de estoque
 

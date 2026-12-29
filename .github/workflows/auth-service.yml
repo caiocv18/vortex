@@ -73,7 +73,8 @@ jobs:
         run: printf '%s\n' 'tries = 10' 'waitretry = 60' 'retry_connrefused = on' 'retry_on_http_error = 429,500,502,503,504' > ~/.wgetrc
       - name: Build, test and check coverage
         # The tests run on H2 with every Quarkus Dev Service off and sign tokens with the test-only
-        # key pair in src/test/resources/jwt-test, so the job needs no Docker and no generated .pem.
+        # key pair in src/test/resources/jwt-test, so the job needs no generated .pem. Only
+        # RefreshTokenPostgresTest uses the runner's Docker, for a Testcontainers PostgreSQL 18.
         # Shorter than the job timeout, so the summary and the reports still run after a hang
         timeout-minutes: 20
         run: |

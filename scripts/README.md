@@ -205,7 +205,7 @@ bash scripts/test-start-vortex.sh   # sai com 1 se algum teste falhar
 #### O que confere
 - **pid files**: o arquivo guarda `PID início boot_id`; PID reaproveitado (outro instante de início), outro boot do kernel ou pid file no formato antigo (só o PID) nunca recebem sinal
 - **Cache AOT**: só a recusa explícita da JVM (`Unable to use AOT cache.` no log) apaga o cache; qualquer outra morte na validação mantém o cache e mostra o erro real
-- **Chaves JWT do auth**: gera o par quando falta (RSA 2048, PKCS#8 e X.509), nunca sobrescreve, deriva a pública da privada, move o par de `META-INF/resources` e recusa par trocado ou incompleto
+- **Chaves JWT do auth**: gera o par quando falta (RSA 2048, PKCS#8 e X.509), nunca sobrescreve, deriva a pública da privada, move o par de `META-INF/resources` e recusa par trocado, incompleto ou o que esteve no git (`docs/security/exposed-keys.md`)
 - **prd**: as regras do `JWT_SECRET` (as mesmas do `SecurityConfigurationValidator`) e o valor neutro que os `down` recebem
 - **Backend principal**: `AUTH_JWT_PUBLIC_KEY_LOCATION` e `AUTH_JWT_ISSUER` passados nos modos leve e dev
 - **PostgreSQL do auth**: o aviso do volume antigo do PostgreSQL 17 na primeira subida
@@ -238,6 +238,15 @@ Builds both single-page apps from the committed `HEAD` and publishes them to the
 ```bash
 AWS_PROFILE=<profile> scripts/publicar-fronts.sh          # both sites
 AWS_PROFILE=<profile> scripts/publicar-fronts.sh login    # one site
+```
+
+---
+
+### 🌳 maven-tree-to-snapshot.sh
+Turns the resolved tree of a Maven module into a snapshot for GitHub's Dependency submission API. The workflow `dependency-submission.yml` runs it after each merge and sends the result ([ADR 0005](../docs/adr/0005-master-ruleset-dependabot-and-immutable-releases.md), amendment of 2026-12-28). It needs `jq` and the variables of GitHub Actions, and sends nothing by itself. Its tests need no Maven and no network:
+
+```bash
+bash scripts/test-maven-tree-to-snapshot.sh   # exits 1 when a test fails
 ```
 
 ---

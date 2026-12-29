@@ -20,14 +20,13 @@ interface AuthState {
 type AuthAction =
   | { type: 'AUTH_START' }
   | { type: 'AUTH_SUCCESS'; payload: User }
-  | { type: 'AUTH_FAILURE' }
-  | { type: 'LOGOUT' }
-  | { type: 'SET_LOADING'; payload: boolean };
+  | { type: 'AUTH_FAILURE' };
 
 type AuthCall = () => ReturnType<typeof apiService.login>;
 
-// Login and registration share the whole flow: store the tokens, report the outcome and
-// redirect to the main application with the auth data (format in src/utils/authRedirect.ts)
+// Login and registration share the whole flow: report the outcome and redirect to the main
+// application with the auth data (format in src/utils/authRedirect.ts). The tokens only pass
+// through memory: this app has no session of its own and never stores them
 async function authenticate(
   dispatch: (action: AuthAction) => void,
   call: AuthCall,
@@ -39,16 +38,15 @@ async function authenticate(
     const response = await call();
     const { accessToken, refreshToken, user } = response.data.data!;
 
-    localStorage.setItem('accessToken', accessToken);
-    localStorage.setItem('refreshToken', refreshToken);
-
     dispatch({ type: 'AUTH_SUCCESS', payload: user });
 
     toast.success(messages.success);
 
     window.location.href = buildAuthRedirectUrl(getReturnUrl(), { accessToken, refreshToken, user });
   } catch (error) {
-    console.error(`[AuthContext] ${messages.logLabel} failed:`, error);
+    // Only the name and the message, which already has the status: the axios error also carries the request, whose
+    // body holds the password
+    console.error(`[AuthContext] ${messages.logLabel} failed:`, String(error));
     dispatch({ type: 'AUTH_FAILURE' });
 
     toast.error(getApiErrorMessage(error, messages.fallback));
@@ -75,15 +73,12 @@ function authReducer(state: AuthState, action: AuthAction): AuthState {
         isLoading: false,
       };
     case 'AUTH_FAILURE':
-    case 'LOGOUT':
       return {
         ...state,
         user: null,
         isAuthenticated: false,
         isLoading: false,
       };
-    case 'SET_LOADING':
-      return { ...state, isLoading: action.payload };
     // No default: the switch covers every AuthAction, and TypeScript reports a new action left out
   }
 }
@@ -97,6 +92,16 @@ function getApiErrorMessage(error: unknown, fallback: string): string {
   return (error as ApiErrorLike)?.response?.data?.message || fallback;
 }
 
+// Older versions of this app kept both tokens in localStorage, and they stay there until something removes them
+function clearStoredTokens(): void {
+  try {
+    localStorage.removeItem('accessToken');
+    localStorage.removeItem('refreshToken');
+  } catch {
+    // Storage blocked by the browser: nothing to clear, and an error here would take the whole page down
+  }
+}
+
 interface AuthProviderProps {
   children: ReactNode;
 }
@@ -104,60 +109,7 @@ interface AuthProviderProps {
 export function AuthProvider({ children }: Readonly<AuthProviderProps>) {
   const [state, dispatch] = useReducer(authReducer, initialState);
 
-  // Declarado antes do efeito que o usa; useCallback deixa a identidade estável (dispatch é estável)
-  const refreshToken = useCallback(async (): Promise<boolean> => {
-    try {
-      const refreshToken = localStorage.getItem('refreshToken');
-      if (!refreshToken) {
-        dispatch({ type: 'AUTH_FAILURE' });
-        return false;
-      }
-
-      const response = await apiService.refreshToken({ refreshToken });
-      const { accessToken, user } = response.data.data!;
-
-      localStorage.setItem('accessToken', accessToken);
-      dispatch({ type: 'AUTH_SUCCESS', payload: user });
-
-      return true;
-    } catch (error) {
-      console.error('Refresh token failed:', error);
-      localStorage.removeItem('accessToken');
-      localStorage.removeItem('refreshToken');
-      dispatch({ type: 'AUTH_FAILURE' });
-      return false;
-    }
-  }, []);
-
-  // Check for existing token on app start
-  useEffect(() => {
-    const checkInitialAuth = async () => {
-      try {
-        // Always start with loading state for initial check
-        dispatch({ type: 'SET_LOADING', payload: true });
-        
-        const token = apiService.getAuthToken();
-        if (token && !apiService.isTokenExpired(token)) {
-          // Try to refresh token to get user data
-          const refreshed = await refreshToken();
-          if (!refreshed) {
-            dispatch({ type: 'AUTH_FAILURE' });
-          }
-        } else {
-          // Clear any invalid tokens
-          apiService.removeAuthToken();
-          dispatch({ type: 'AUTH_FAILURE' });
-        }
-      } catch (error) {
-        console.error('Initial auth check failed:', error);
-        apiService.removeAuthToken();
-        dispatch({ type: 'AUTH_FAILURE' });
-      }
-    };
-
-    // Fire and forget: checkInitialAuth catches its own errors, so it never rejects
-    void checkInitialAuth();
-  }, [refreshToken]);
+  useEffect(clearStoredTokens, []);
 
   // The handlers below only use dispatch (stable), so useCallback keeps them stable across renders
   // and the memoized context value changes only when the state does
@@ -181,22 +133,6 @@ export function AuthProvider({ children }: Readonly<AuthProviderProps>) {
     []
   );
 
-  const logout = useCallback(async (): Promise<void> => {
-    try {
-      const refreshToken = localStorage.getItem('refreshToken');
-      if (refreshToken) {
-        await apiService.logout({ refreshToken });
-      }
-    } catch (error) {
-      console.error('Logout error:', error);
-    } finally {
-      localStorage.removeItem('accessToken');
-      localStorage.removeItem('refreshToken');
-      dispatch({ type: 'LOGOUT' });
-      toast.success('Logged out successfully');
-    }
-  }, []);
-
   const forgotPassword = useCallback(async (request: ForgotPasswordRequest): Promise<void> => {
     try {
       await apiService.forgotPassword(request);
@@ -211,7 +147,6 @@ export function AuthProvider({ children }: Readonly<AuthProviderProps>) {
   // Identidade estável: o LoginForm o lista nas dependências do useEffect
   const forceReset = useCallback((): void => {
     console.log('[AuthContext] Force reset called');
-    apiService.removeAuthToken();
     dispatch({ type: 'AUTH_FAILURE' });
   }, []);
 
@@ -232,12 +167,10 @@ export function AuthProvider({ children }: Readonly<AuthProviderProps>) {
     isLoading: state.isLoading,
     login,
     register,
-    logout,
     forgotPassword,
     resetPassword,
-    refreshToken,
     forceReset,
-  }), [state, login, register, logout, forgotPassword, resetPassword, refreshToken, forceReset]);
+  }), [state, login, register, forgotPassword, resetPassword, forceReset]);
 
   // React 19: o próprio contexto serve de provider
   return <AuthContext value={value}>{children}</AuthContext>;

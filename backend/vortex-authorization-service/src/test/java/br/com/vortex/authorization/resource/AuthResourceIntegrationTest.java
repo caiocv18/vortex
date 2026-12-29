@@ -9,12 +9,20 @@ import io.quarkus.test.junit.QuarkusTest;
 import io.restassured.RestAssured;
 import io.restassured.http.ContentType;
 import io.restassured.response.Response;
+import io.restassured.response.ValidatableResponse;
+import io.smallrye.jwt.build.Jwt;
+import io.smallrye.jwt.build.JwtClaimsBuilder;
 import jakarta.inject.Inject;
 import jakarta.persistence.EntityManager;
 import jakarta.transaction.Transactional;
+import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.junit.jupiter.api.*;
 
 import java.nio.charset.StandardCharsets;
+import java.security.KeyPairGenerator;
+import java.security.PrivateKey;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.Base64;
 import java.util.Map;
 
@@ -31,6 +39,10 @@ class AuthResourceIntegrationTest {
     
     @Inject
     EntityManager entityManager;
+
+    @Inject
+    @ConfigProperty(name = "mp.jwt.verify.issuer")
+    String expectedIssuer;
     
     private String accessToken;
     private String refreshToken;
@@ -420,7 +432,7 @@ class AuthResourceIntegrationTest {
             .body("success", is(true))
             .body("message", is("Token refreshed successfully"))
             .body("data.accessToken", notNullValue())
-            .body("data.refreshToken", is(issuedRefreshToken))
+            .body("data.refreshToken", allOf(notNullValue(), not(issuedRefreshToken)))
             .body("data.user.email", is(registerRequest.email));
     }
     
@@ -663,5 +675,98 @@ class AuthResourceIntegrationTest {
             .contentType(ContentType.JSON)
             .body("valid", is(false))
             .body("email", nullValue());
+    }
+
+    @Test
+    @Order(22)
+    @DisplayName("POST /refresh - Should refuse a token signed with another key, even with a valid row in the database")
+    void testRefreshRejectsTokenSignedWithAnotherKey() throws Exception {
+        RegisterRequest registerRequest = register().request();
+        KeyPairGenerator generator = KeyPairGenerator.getInstance("RSA");
+        generator.initialize(2048);
+        PrivateKey foreignKey = generator.generateKeyPair().getPrivate();
+
+        // Controle: mesmas claims e mesma linha no banco; o que muda entre os dois é só a chave
+        String genuine = refreshTokenClaims(registerRequest.email).sign();
+        storeRefreshToken(registerRequest.email, genuine);
+        refresh(genuine).statusCode(200);
+
+        String foreign = refreshTokenClaims(registerRequest.email).sign(foreignKey);
+        storeRefreshToken(registerRequest.email, foreign);
+        refresh(foreign)
+            .statusCode(401)
+            .contentType(ContentType.JSON)
+            .body("success", is(false))
+            .body("message", is("Invalid or expired refresh token"));
+    }
+
+    @Test
+    @Order(23)
+    @DisplayName("POST /logout - The access token keeps working until it expires; the refresh token stops at once")
+    void testAccessTokenOutlivesLogout() {
+        Session session = register();
+
+        given()
+            .contentType(ContentType.JSON)
+            .body(TestDataBuilder.createRefreshTokenRequest(session.refreshToken()))
+            .when()
+            .post("/logout")
+            .then()
+            .statusCode(200);
+
+        // Decisão do projeto: o logout não corta o access token, que vale os 15 minutos dele
+        given()
+            .contentType(ContentType.JSON)
+            .body(TestDataBuilder.createValidateTokenRequest(session.accessToken()))
+            .when()
+            .post("/validate-token")
+            .then()
+            .statusCode(200)
+            .body("valid", is(true))
+            .body("email", is(session.request().email));
+        refresh(session.refreshToken())
+            .statusCode(401)
+            .body("message", is("Invalid or expired refresh token"));
+    }
+
+    private record Session(RegisterRequest request, String accessToken, String refreshToken) {
+    }
+
+    private static Session register() {
+        RegisterRequest request = TestDataBuilder.createValidRegisterRequest();
+        Response response = given()
+            .contentType(ContentType.JSON)
+            .body(request)
+            .when()
+            .post("/register")
+            .then()
+            .statusCode(201)
+            .extract()
+            .response();
+        return new Session(request, response.path("data.accessToken"), response.path("data.refreshToken"));
+    }
+
+    private static ValidatableResponse refresh(String token) {
+        return given()
+            .contentType(ContentType.JSON)
+            .body(TestDataBuilder.createRefreshTokenRequest(token))
+            .when()
+            .post("/refresh")
+            .then();
+    }
+
+    // As claims que o JwtService.generateRefreshToken grava
+    private JwtClaimsBuilder refreshTokenClaims(String email) {
+        String userId = QuarkusTransaction.requiringNew().call(() -> User.findByEmail(email).id.toString());
+        return Jwt.issuer(expectedIssuer)
+            .upn(email)
+            .subject(userId)
+            .claim("type", "refresh")
+            .expiresAt(Instant.now().plus(7, ChronoUnit.DAYS));
+    }
+
+    private static void storeRefreshToken(String email, String token) {
+        QuarkusTransaction.requiringNew().run(
+            () -> TestDataBuilder.createRefreshToken(User.findByEmail(email), token).persist());
     }
 }

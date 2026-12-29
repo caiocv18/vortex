@@ -1,9 +1,10 @@
+import { inspect } from 'node:util'
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { setActivePinia, createPinia } from 'pinia'
 import type { AxiosResponse } from 'axios'
 import { tiposProdutoApi, type TipoProdutoDTO } from '@/api'
 import { useProductTypeStore } from '@/stores/productType'
-import { okResponse } from '@/__tests__/pagedResponses'
+import { httpError, okResponse } from '@/__tests__/pagedResponses'
 
 // Só o cliente da API é trocado: a store roda de verdade
 vi.mock('@/api', () => ({
@@ -70,6 +71,23 @@ describe('productType store', () => {
     expect(store.error).toBe('Network Error')
     expect(store.productTypes).toEqual([])
     expect(store.loading).toBe(false)
+  })
+
+  // A resposta e o erro do axios levam a requisição, com o access token no cabeçalho
+  it('logs neither the answer nor the request, which carry the access token', async () => {
+    const answer = listResponse([tipo(1)])
+    answer.config.headers.Authorization = 'Bearer access-1'
+    const failure = httpError(503, 'fora do ar')
+    failure.config!.headers.Authorization = 'Bearer access-1'
+    api.findAllTiposProduto.mockResolvedValueOnce(answer).mockRejectedValueOnce(failure)
+    const store = useProductTypeStore()
+
+    await store.fetchProductTypes()
+    await store.fetchProductTypes()
+
+    const printed = inspect([vi.mocked(console.log).mock.calls, vi.mocked(console.error).mock.calls], { depth: null })
+    expect(printed).toContain('Request failed with status code 503')
+    expect(printed).not.toContain('access-1')
   })
 
   it('forgets the failure of the list only when the list loads', async () => {

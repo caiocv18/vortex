@@ -1,0 +1,13 @@
+# Configuration of the gitleaks job in .github/workflows/security.yml (ADR 0020). gitleaks reads this file on its own.
+# An old finding does not belong here: it goes into .gitleaksignore by fingerprint, which lets nothing new through.
+
+# The default rules, and with them the paths that the tool always skips, such as images and package-lock.json (ADR 0020)
+[extend]
+useDefault = true
+
+# The one private key that belongs in the repository: only the authorization service's test suite signs with it (the
+# README.txt beside it). By rule and by path, so the pair can be replaced; in another path it fails, even when it only moved
+[[allowlists]]
+description = "RSA key of the authorization service's test suite"
+targetRules = ["private-key"]
+paths = ['''^backend/vortex-authorization-service/src/test/resources/jwt-test/privateKey\.pem$''']

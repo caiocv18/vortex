@@ -4,10 +4,10 @@
 // resposta do serviço, nunca o que veio na URL: um link forjado não grava access token, usuário nem
 // papéis escolhidos por quem montou o link, e um refresh token inválido não grava nada.
 //
-// Formato principal: <página>#authData=<encodeURIComponent(JSON {accessToken, refreshToken, user})>.
+// Único formato aceito: <página>#authData=<encodeURIComponent(JSON {accessToken, refreshToken, user})>.
 // O fragmento não vai na requisição HTTP, então os tokens não chegam a log de servidor nem de proxy.
-// Formato antigo, aceito por compatibilidade: <página>?authData=<o mesmo valor>.
-// Formato alternativo legado: <página>#access_token=...&refresh_token=...&user=<JSON>.
+// Os formatos antigos (<página>?authData=<o mesmo valor> e <página>#access_token=...&refresh_token=...)
+// só saem da URL: nenhum token deles é trocado.
 //
 // O valor é codificado uma vez só no app de login, então é decodificado uma vez só aqui:
 // URLSearchParams.get já faz o percent-decoding. Um segundo decodeURIComponent derrubava (URIError)
@@ -53,18 +53,19 @@ function removeHandOffFromUrl(url: URL, hashParams: URLSearchParams): void {
   window.history.replaceState(window.history.state, document.title, url.toString())
 }
 
-// Há hand-off na URL? (qualquer um dos formatos, mesmo quebrado: a URL é limpa de todo jeito)
+// Há hand-off na URL? (qualquer um dos formatos, mesmo antigo ou quebrado: a URL é limpa de todo jeito)
 function hasHandOff(url: URL, hashParams: URLSearchParams): boolean {
   return url.searchParams.has(AUTH_DATA_PARAM) || HAND_OFF_HASH_PARAMS.some((key) => hashParams.has(key))
 }
 
-// Refresh token do hand-off, já decodificado uma vez (lança quando o hand-off está quebrado ou sem ele)
-function readRefreshToken(url: URL, hashParams: URLSearchParams): string {
-  const encoded = hashParams.get(AUTH_DATA_PARAM) ?? url.searchParams.get(AUTH_DATA_PARAM)
-  const refreshToken: unknown =
-    encoded === null
-      ? hashParams.get('refresh_token')
-      : (JSON.parse(encoded) as { refreshToken?: unknown } | null)?.refreshToken
+// Refresh token do hand-off, já decodificado uma vez (lança quando o hand-off está quebrado, sem ele ou
+// num formato antigo)
+function readRefreshToken(hashParams: URLSearchParams): string {
+  const encoded = hashParams.get(AUTH_DATA_PARAM)
+  if (encoded === null) {
+    throw new Error('Unsupported auth hand-off: only the #authData= fragment is accepted')
+  }
+  const refreshToken = (JSON.parse(encoded) as { refreshToken?: unknown } | null)?.refreshToken
   if (!isNonEmptyString(refreshToken)) {
     throw new Error('Incomplete auth hand-off: refreshToken is required')
   }
@@ -95,7 +96,8 @@ async function exchangeHandOff(refreshToken: string): Promise<boolean> {
     console.log('[Auth Callback] Session exchanged and stored successfully')
     return true
   } catch (error) {
-    console.error('[Auth Callback] Auth service refused the hand-off:', error)
+    // Só o texto: o erro do axios leva o refresh token, que é o corpo da requisição
+    console.error('[Auth Callback] Auth service refused the hand-off:', String(error))
     return false
   }
 }
@@ -114,9 +116,9 @@ export function handleAuthCallback(): boolean {
 
     let refreshToken: string
     try {
-      refreshToken = readRefreshToken(url, hashParams)
+      refreshToken = readRefreshToken(hashParams)
     } finally {
-      // Logo depois de ler e antes de qualquer outra coisa: nem um payload inválido deixa token na URL
+      // Logo depois de ler e antes de qualquer outra coisa: nem um payload recusado deixa token na URL
       removeHandOffFromUrl(url, hashParams)
     }
 

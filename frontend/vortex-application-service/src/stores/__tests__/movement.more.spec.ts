@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { setActivePinia, createPinia } from 'pinia'
 import { movimentosApi, type MovimentoEstoque } from '@/api'
 import { useMovementStore } from '@/stores/movement'
-import { pagedResponse } from '@/__tests__/pagedResponses'
+import { httpError, pagedResponse } from '@/__tests__/pagedResponses'
 
 // Caminhos de erro e de corrida da store de movimentos; os caminhos felizes estão em movement.spec.ts
 vi.mock('@/api', () => ({
@@ -74,6 +74,18 @@ describe('movement store (errors and races)', () => {
     await latest
     expect(store.loading).toBe(false)
     expect(store.items.map(m => m.id)).toEqual([4])
+  })
+
+  // O erro do axios leva a requisição, com o access token no cabeçalho
+  it('logs only the text of a failed list, never the error itself', async () => {
+    api.findAllMovimentos.mockRejectedValue(httpError(503, 'fora do ar'))
+    const store = useMovementStore()
+
+    await store.fetchMovements()
+
+    expect(vi.mocked(console.error).mock.calls).toEqual([
+      ['Erro ao buscar movimentos:', 'AxiosError: Request failed with status code 503'],
+    ])
   })
 
   it('rethrows a failed create without reloading, and does not take it for a failed list', async () => {

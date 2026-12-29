@@ -4,6 +4,7 @@ import { createRouter, createWebHistory, type Router } from 'vue-router'
 import type { AuthCallbackData } from '@/utils/authCallback'
 import type { LoginResponse } from '@/api/authHttp'
 import { createMemoryStorage } from '@/__tests__/memoryStorage'
+import { refusingAuthService } from '@/__tests__/authServiceFakes'
 // Fonte de main.ts como texto (import ?raw do Vite), para conferir a ordem dos imports
 import mainSource from '@/main.ts?raw'
 
@@ -120,7 +121,7 @@ describe('handleAuthCallback', () => {
   })
 
   it('stores nothing when the service refuses the refresh token, and the URL is already clean', async () => {
-    requestSessionRefresh.mockRejectedValue(new Error('Invalid or expired refresh token'))
+    requestSessionRefresh.mockImplementation((refreshToken) => refusingAuthService('', { refreshToken }))
     setUrl(`/movements#authData=${encode(HAND_OFF)}`)
 
     expect(callback.handleAuthCallback()).toBe(true)
@@ -128,6 +129,10 @@ describe('handleAuthCallback', () => {
     expect(await callback.awaitAuthHandOff()).toBe(false)
 
     expect(storage).toHaveLength(0)
+    // Só o texto: o erro do axios leva o refresh token no corpo da requisição
+    expect(vi.mocked(console.error).mock.calls).toEqual([
+      ['[Auth Callback] Auth service refused the hand-off:', 'AxiosError: Request failed with status code 401'],
+    ])
   })
 
   it('stores nothing when the service returns an incomplete session', async () => {
@@ -140,14 +145,30 @@ describe('handleAuthCallback', () => {
     expect(storage).toHaveLength(0)
   })
 
-  it('still accepts the old query form, decoding it exactly once', async () => {
-    setUrl(`/movements?authData=${encode(HAND_OFF)}`)
+  it.each([
+    ['the query form', `/movements?authData=${encode(HAND_OFF)}`, '/movements'],
+    [
+      'the query form among other parameters',
+      `/products?tab=2&authData=${encode(HAND_OFF)}&q=x#secao`,
+      '/products?tab=2&q=x#secao',
+    ],
+    [
+      'the fragment with loose tokens',
+      `/reports#access_token=forged-access&refresh_token=refresh-legacy&user=${encode(HAND_OFF.user)}`,
+      '/reports',
+    ],
+  ])('refuses %s: clears the URL, exchanges and stores nothing', async (_form, visited, cleaned) => {
+    setUrl(visited)
+    const historyLength = window.history.length
 
-    expect(callback.handleAuthCallback()).toBe(true)
-    await callback.awaitAuthHandOff()
+    const started = callback.handleAuthCallback()
 
-    expect(requestSessionRefresh).toHaveBeenCalledExactlyOnceWith(HAND_OFF.refreshToken)
-    expect(storedSession()).toEqual(serverSession)
+    expect(requestSessionRefresh).not.toHaveBeenCalled()
+    expect(started).toBe(false)
+    expect(window.location.href).toBe(`${window.location.origin}${cleaned}`)
+    expect(window.history).toHaveLength(historyLength)
+    expect(await callback.awaitAuthHandOff()).toBe(false)
+    expect(storage).toHaveLength(0)
   })
 
   it('removes the hand-off from the URL right away, keeping the page, the rest of the query and the history length', () => {
@@ -158,34 +179,19 @@ describe('handleAuthCallback', () => {
 
     expect(window.location.href).toBe(`${window.location.origin}/movements?tab=2`)
     expect(window.history).toHaveLength(historyLength)
-
-    setUrl(`/products?tab=2&authData=${encode(HAND_OFF)}&q=x#secao`)
-    callback.handleAuthCallback()
-    expect(window.location.href).toBe(`${window.location.origin}/products?tab=2&q=x#secao`)
   })
 
-  it('prefers the fragment when both forms are present and removes both', async () => {
+  it('exchanges only #authData= when the URL also carries the old forms, and removes them all', async () => {
     const fromQuery = { ...HAND_OFF, refreshToken: 'refresh-from-query' }
-    setUrl(`/?authData=${encode(fromQuery)}#authData=${encode(HAND_OFF)}`)
+    setUrl(
+      `/?authData=${encode(fromQuery)}#refresh_token=refresh-legacy&authData=${encode(HAND_OFF)}`,
+    )
 
     expect(callback.handleAuthCallback()).toBe(true)
     await callback.awaitAuthHandOff()
 
     expect(requestSessionRefresh).toHaveBeenCalledExactlyOnceWith(HAND_OFF.refreshToken)
     expect(window.location.href).toBe(`${window.location.origin}/`)
-  })
-
-  it('exchanges the refresh_token of the legacy fragment form', async () => {
-    setUrl(
-      `/reports#access_token=forged-access&refresh_token=refresh-legacy&user=${encode(HAND_OFF.user)}`,
-    )
-
-    expect(callback.handleAuthCallback()).toBe(true)
-    await callback.awaitAuthHandOff()
-
-    expect(requestSessionRefresh).toHaveBeenCalledExactlyOnceWith('refresh-legacy')
-    expect(storedSession()).toEqual(serverSession)
-    expect(window.location.href).toBe(`${window.location.origin}/reports`)
   })
 
   it('stores nothing and calls nothing for a broken hand-off, but still clears it from the URL', async () => {

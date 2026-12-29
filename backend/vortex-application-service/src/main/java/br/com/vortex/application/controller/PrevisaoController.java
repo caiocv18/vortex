@@ -42,7 +42,7 @@ public class PrevisaoController {
     }
 
     /**
-     * Troca o validador do lote pelo que para nos primeiros erros. Como todo método daqui, passa pelo {@code @CanWrite} da
+     * Troca o validador do lote pelo que para nos primeiros erros. Como os outros métodos, passa pelo {@code @CanWrite} da
      * classe, e o Spring MVC o chama entre a leitura e a validação do corpo: quem não pode gravar para aqui, com o 403.
      *
      * @param binder o que valida o corpo de {@link #gravar}

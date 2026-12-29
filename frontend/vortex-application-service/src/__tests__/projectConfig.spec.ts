@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, it, expect, afterEach, vi } from 'vitest'
+import viteConfig from '../../vite.config'
 
 const projectRoot = fileURLToPath(new URL('../../', import.meta.url))
 const readJson = <T>(relativePath: string): T =>
@@ -32,7 +33,33 @@ describe('npm scripts', () => {
   })
 })
 
-describe('playwright.config.ts target', () => {
+describe('vite.config.ts build', () => {
+  it('drops every console call from the production bundle, and still minifies it', () => {
+    expect(viteConfig({ command: 'build', mode: 'production' }).build).toMatchObject({
+      rolldownOptions: {
+        output: { minify: { compress: { dropConsole: true }, mangle: true, codegen: true } },
+      },
+    })
+  })
+
+  it('keeps the console in the other modes', () => {
+    expect(viteConfig({ command: 'build', mode: 'development' }).build).not.toMatchObject({
+      rolldownOptions: { output: { minify: { compress: { dropConsole: true } } } },
+    })
+  })
+})
+
+describe('index.html', () => {
+  it('points the icon to a file the site serves', () => {
+    const html = readFileSync(path.join(projectRoot, 'index.html'), 'utf8')
+    const [, type, href] = /<link rel="icon" type="([^"]+)" href="([^"]+)"/.exec(html)!
+
+    expect(existsSync(path.join(projectRoot, 'public', href!))).toBe(true)
+    expect(type).toBe('image/png')
+  })
+})
+
+describe('playwright.config.ts', () => {
   async function loadConfig(env: { PLAYWRIGHT_BASE_URL: string; CI: string }) {
     vi.resetModules()
     vi.stubEnv('PLAYWRIGHT_BASE_URL', env.PLAYWRIGHT_BASE_URL)
@@ -77,5 +104,27 @@ describe('playwright.config.ts target', () => {
       url: 'http://localhost:5173',
       reuseExistingServer: false,
     })
+  })
+
+  // Sem isto o teste que falha e passa na nova tentativa deixa o job verde
+  it('fails a run with a flaky test on CI, where the retries are', async () => {
+    const onCi = await loadConfig({ PLAYWRIGHT_BASE_URL: '', CI: 'true' })
+    const local = await loadConfig({ PLAYWRIGHT_BASE_URL: '', CI: '' })
+
+    expect(onCi).toMatchObject({ retries: 2, failOnFlakyTests: true })
+    expect(local).toMatchObject({ retries: 0, failOnFlakyTests: false })
+  })
+
+  // O relatório HTML só é gravado quando o próprio Playwright encerra a execução. O limite do passo do workflow mata o
+  // shell sem avisar o Playwright, então o globalTimeout tem de chegar antes, com folga para gravar o relatório
+  it('ends a CI run on its own before the e2e workflow step is killed', async () => {
+    const workflow = readFileSync(path.join(projectRoot, '../../.github/workflows/e2e.yml'), 'utf8')
+    const [, stepMinutes] = /- name: Run the suite\n[\s\S]*?timeout-minutes: (\d+)/.exec(workflow)!
+    const onCi = await loadConfig({ PLAYWRIGHT_BASE_URL: '', CI: 'true' })
+    const local = await loadConfig({ PLAYWRIGHT_BASE_URL: '', CI: '' })
+
+    expect(onCi.globalTimeout).toBeGreaterThan(0)
+    expect(onCi.globalTimeout).toBeLessThanOrEqual((Number(stepMinutes) - 2) * 60 * 1000)
+    expect(local.globalTimeout).toBe(0)
   })
 })

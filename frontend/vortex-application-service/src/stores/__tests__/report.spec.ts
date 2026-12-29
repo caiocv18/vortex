@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { setActivePinia, createPinia } from 'pinia'
 import { relatoriosApi, type LucroPorProdutoDTO, type ProdutoPorTipoDTO } from '@/api'
 import { useReportStore } from '@/stores/report'
-import { okResponse } from '@/__tests__/pagedResponses'
+import { httpError, okResponse } from '@/__tests__/pagedResponses'
 
 // Só o cliente da API é trocado: a store roda de verdade
 vi.mock('@/api', () => ({
@@ -83,17 +83,20 @@ describe('report store', () => {
     expect(store.loading).toBe(false)
   })
 
+  // O log leva só o texto: o erro do axios leva a requisição, com o access token no cabeçalho
   it('keeps the error message and rethrows when the products by type fail', async () => {
-    const failure = new Error('Network Error')
+    const failure = httpError(404, 'tipo inexistente')
     api.gerarRelatorioProdutosPorTipo.mockRejectedValue(failure)
     const store = useReportStore()
     store.error = 'old'
 
     await expect(store.fetchProductsByType(1)).rejects.toBe(failure)
 
-    expect(store.error).toBe('Network Error')
+    expect(store.error).toBe('Request failed with status code 404')
     expect(store.loading).toBe(false)
-    expect(console.error).toHaveBeenCalled()
+    expect(vi.mocked(console.error).mock.calls).toEqual([
+      ['Erro ao buscar relatório de produtos por tipo:', 'AxiosError: Request failed with status code 404'],
+    ])
   })
 
   it('loads the profit by product and sums revenue, profit and units, counting missing values as zero', async () => {
@@ -130,7 +133,7 @@ describe('report store', () => {
   })
 
   it('keeps the error message and rethrows when the profit report fails', async () => {
-    const failure = new Error('Request failed with status code 500')
+    const failure = httpError(500, 'fora do ar')
     api.gerarRelatorioLucroPorProduto.mockRejectedValue(failure)
     const store = useReportStore()
 
@@ -139,5 +142,8 @@ describe('report store', () => {
     expect(store.error).toBe('Request failed with status code 500')
     expect(store.loading).toBe(false)
     expect(store.profitByProduct).toEqual([])
+    expect(vi.mocked(console.error).mock.calls).toEqual([
+      ['Erro ao buscar relatório de lucro por produto:', 'AxiosError: Request failed with status code 500'],
+    ])
   })
 })

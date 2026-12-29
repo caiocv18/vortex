@@ -1,0 +1,101 @@
+name: dependency-submission
+
+# Sends the Maven tree of the three back ends, already resolved, to GitHub's dependency graph (ADR 0005, amendment of
+# 2026-12-28). GitHub by itself reads only what each pom declares; the tree also has the jars that the Spring Boot
+# parent, the Quarkus BOM and the other dependencies bring in, so Dependabot raises an alert for those too.
+# Never on pull_request: the submission needs contents: write, there in a workflow that the pull request itself can
+# change, and a fork never gets that token, so some pull requests would have a snapshot and others not.
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  # As in images.yml: a run is never cancelled and a newer one replaces only a waiting one, so the graph ends on the
+  # newest commit. Re-run only the newest run: an older one would send its old tree again
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  tree:
+    name: tree (${{ matrix.service }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    # Maven plugins run here, so this job holds no write token: the tree leaves as an artifact
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [vortex-application-service, vortex-alerting-service, vortex-authorization-service]
+    defaults:
+      run:
+        shell: bash
+        working-directory: backend/${{ matrix.service }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '27'
+      - name: Retry the Maven wrapper download
+        # Same .wgetrc as app-service.yml: mvnw's wget gives up on the first 429 or 5xx from Maven Central
+        run: printf '%s\n' 'tries = 10' 'waitretry = 60' 'retry_connrefused = on' 'retry_on_http_error = 429,500,502,503,504' > ~/.wgetrc
+      - name: Resolve the tree
+        # The version is written here because the authorization service has no Spring Boot parent to manage it.
+        # Dependabot does not see it: it moves by hand
+        run: ./mvnw -B -ntp org.apache.maven.plugins:maven-dependency-plugin:3.11.0:tree -DoutputType=json -DoutputFile="$RUNNER_TEMP/tree.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: maven-tree-${{ matrix.service }}
+          path: ${{ runner.temp }}/tree.json
+          if-no-files-found: error
+          retention-days: 14
+
+  submit:
+    name: submit
+    needs: tree
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    # The API asks for contents: write, so no Maven, no checkout and no third-party action here: the trees are data
+    # that jq reads
+    permissions:
+      contents: write
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: maven-tree-*
+          path: trees
+      - name: Convert the trees and submit them
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # The script comes from the commit, never from an artifact: the job that made those ran Maven plugins
+          convert="$RUNNER_TEMP/maven-tree-to-snapshot.sh"
+          gh api -H 'Accept: application/vnd.github.raw+json' \
+            "repos/$GITHUB_REPOSITORY/contents/scripts/maven-tree-to-snapshot.sh?ref=$GITHUB_SHA" > "$convert"
+          for tree in trees/maven-tree-*/tree.json; do
+            service=${tree#trees/maven-tree-}
+            module=backend/${service%/tree.json}
+            bash "$convert" "$module" "$tree" > snapshot.json
+            answer=$(gh api --method POST "repos/$GITHUB_REPOSITORY/dependency-graph/snapshots" \
+              --input snapshot.json --jq '"\(.result): \(.message)"')
+            echo "$module, $(jq '[.manifests[].resolved[]] | length' snapshot.json) packages: $answer"
+            # A 201 is not enough: the result says what happened. INVALID is a snapshot that GitHub could not read.
+            # ACCEPTED is one that it kept without updating the graph: right for a run by hand on another branch, but
+            # on master the alerts would stay on the old tree under a green check
+            case "$GITHUB_REF ${answer%%:*}" in
+              *' SUCCESS') ;;
+              'refs/heads/master ACCEPTED') echo "::error::The graph was not updated for $module: $answer"; exit 1 ;;
+              *' ACCEPTED') ;;
+              *) echo "::error::GitHub refused the snapshot of $module: $answer"; exit 1 ;;
+            esac
+          done

@@ -19,7 +19,7 @@ Este serviço oferece autenticação JWT completa, incluindo registro de usuári
 
 - **Java 27** - Linguagem principal
 - **Quarkus 3.40** - Framework reativo
-- **PostgreSQL** - Banco de dados (H2 para testes)
+- **PostgreSQL** - Banco de dados (H2 para testes, menos o `RefreshTokenPostgresTest`)
 - **BCrypt** - Criptografia de senhas
 - **JWT** - Autenticação stateless
 - **Jakarta Bean Validation** - Validação de dados
@@ -30,7 +30,7 @@ Este serviço oferece autenticação JWT completa, incluindo registro de usuári
 
 ### Pré-requisitos
 - Java 27 (o `./mvnw` traz o Maven)
-- Docker, para o PostgreSQL local. O H2 só roda nos testes
+- Docker, para o PostgreSQL local e para o `RefreshTokenPostgresTest`, que sobe um PostgreSQL 18 pelo Testcontainers e falha sem ele. O H2 só roda nos testes
 - O par de chaves RSA, criado uma vez: [Chaves RSA do JWT](#chaves-rsa-do-jwt)
 
 ### Execução Local
@@ -110,7 +110,12 @@ Autentica usuário existente.
 **Response (200):** o mesmo envelope do cadastro (`success`, `message`, `data` e `timestamp`), com `"message": "Login successful"`. O `validate-token` é o único que responde sem o envelope.
 
 #### POST /api/auth/refresh
-Renova access token usando refresh token.
+Renova access token usando refresh token. O serviço confere a assinatura com o par de chaves atual, o emissor, a validade e o tipo `refresh`, e só então procura o token no banco, onde a sessão dele não pode estar revogada. Todas essas recusas respondem o mesmo 401, sem dizer o motivo. Falha do serviço (banco fora, por exemplo) é 500, e o token continua valendo.
+
+A resposta tem o mesmo envelope do login e traz um **refresh token novo**: o cliente passa a usar esse, e o anterior foi trocado ([ADR 0022](../../docs/adr/0022-refresh-token-rotation-and-reuse-detection.md)).
+
+- O token já trocado ainda renova por 10 segundos, para duas abas que renovam juntas. Depois disso ele é tratado como cópia: a sessão inteira é revogada, com `REFRESH_TOKEN_REUSED` em `auth.audit_logs`, e o token mais novo também passa a receber 401.
+- Renovar não estende a sessão: ela vence 7 dias depois do login.
 
 **Request Body:**
 ```json
@@ -120,7 +125,7 @@ Renova access token usando refresh token.
 ```
 
 #### POST /api/auth/logout
-Revoga refresh token (logout).
+Revoga a sessão: todos os refresh tokens dela, qualquer que seja o enviado. O access token já emitido continua valendo até expirar.
 
 **Request Body:**
 ```json
@@ -202,9 +207,11 @@ src/main/java/br/com/vortex/authorization/
 
 #### RefreshToken
 - `user` (User) - Relacionamento com usuário
-- `token` (String) - Token de refresh
-- `expiresAt` (OffsetDateTime) - Data de expiração
-- `revoked` (Boolean) - Status de revogação
+- `tokenHash` (String, unique) - SHA-256 do token, em hexadecimal. O token em claro só existe na resposta
+- `familyId` (UUID) - Sessão a que o token pertence: um por login ou cadastro
+- `rotatedAt` (OffsetDateTime) - Data da troca por outro token; nula no token em uso
+- `expiresAt` (OffsetDateTime) - Data de expiração, a mesma em toda a família
+- `revoked` (Boolean) - Status de revogação. Uma linha revogada basta para a família não valer mais
 
 #### Role
 - `name` (String) - Nome da role (USER, ADMIN)
@@ -223,7 +230,8 @@ Obrigatório:
 ### JWT Configuration
 - **Algorithm**: RS256 (RSA with SHA-256)
 - **Access Token TTL**: 15 minutos (`JWT_ACCESS_TOKEN_EXPIRATION`)
-- **Refresh Token TTL**: 7 dias (`JWT_REFRESH_TOKEN_EXPIRATION`; a sessão aberta pelo cadastro ignora a variável e dura sempre 7 dias)
+- **Refresh Token TTL**: 7 dias a partir do login (`JWT_REFRESH_TOKEN_EXPIRATION`)
+- **Tolerância ao reuso**: 10 segundos depois da troca (`JWT_REFRESH_TOKEN_REUSE_TOLERANCE`; `0s` desliga)
 - **Keys**: RSA 2048-bit (privateKey.pem / publicKey.pem), ver [Chaves RSA do JWT](#chaves-rsa-do-jwt)
 
 ### Chaves RSA do JWT
@@ -241,16 +249,15 @@ openssl pkey -in src/main/resources/jwt/privateKey.pem -pubout -out src/main/res
 
 O `genpkey` grava a chave privada em PKCS#8 (`BEGIN PRIVATE KEY`), o formato que o SmallRye JWT lê.
 
-**Troca do par.** Se a chave privada vazou, a ordem importa:
+**Troca do par.** O par que esteve no git em julho de 2025 está registrado em [docs/security/exposed-keys.md](../../docs/security/exposed-keys.md) (em inglês), e o serviço não sobe com ele. Se a chave privada vazou, a ordem importa:
 
 1. Pare primeiro o serviço de aplicação e o de alertas, e só depois o de autorização. Os dois primeiros guardam uma cópia da chave pública (`AUTH_JWT_PUBLIC_KEY_LOCATION`), lida uma vez na subida. Com a cópia antiga, sempre que a chamada ao `validate-token` falha (autorização fora do ar, lenta ou com erro, ou circuito aberto no de aplicação), eles aceitam qualquer token assinado com a chave vazada, com os papéis que o token disser.
-2. Com os três parados, revogue os refresh tokens no banco: `UPDATE auth.refresh_tokens SET revoked = true WHERE revoked = false`. A troca do par não os derruba, porque o `POST /api/auth/refresh` só procura o token no banco, sem conferir a assinatura. O `./start-vortex.sh --stop` para também o PostgreSQL; para subir só ele, da raiz: `docker compose -f infra/docker/docker-compose.auth.yml up -d auth-db`.
-3. Gere o par novo e reempacote o serviço de autorização. As chaves vão dentro do jar: reiniciar sem `./mvnw package`, ou sem refazer a imagem, volta com o par antigo. O `start-vortex.sh` e o `quarkus:dev` reempacotam sozinhos, e com as chaves fora do classpath basta trocar os arquivos.
-4. Dê a chave pública nova aos outros dois e suba os três. Para conferir que o jar levou o par novo, este comando, de dentro do módulo, não pode mostrar diferença: `unzip -p target/quarkus-app/app/*.jar jwt/publicKey.pem | diff - src/main/resources/jwt/publicKey.pem`. Um token antigo recusado não prova a troca: ele vence em 15 minutos com qualquer par.
+2. Com os três parados, gere o par novo e reempacote o serviço de autorização. As chaves vão dentro do jar: reiniciar sem `./mvnw package`, ou sem refazer a imagem, volta com o par antigo. O `start-vortex.sh` e o `quarkus:dev` reempacotam sozinhos, e com as chaves fora do classpath basta trocar os arquivos. Não é preciso revogar os refresh tokens no banco: o `POST /api/auth/refresh` confere a assinatura, então o par novo recusa todos os que o antigo assinou, e quem estava logado entra de novo com a senha.
+3. Dê a chave pública nova aos outros dois e suba os três. Para conferir que o jar levou o par novo, este comando, de dentro do módulo, não pode mostrar diferença: `unzip -p target/quarkus-app/app/*.jar jwt/publicKey.pem | diff - src/main/resources/jwt/publicKey.pem`. Um access token antigo recusado não prova a troca: ele vence em 15 minutos com qualquer par.
 
-**Checkout antigo.** Até a atualização de novembro de 2026 as chaves ficavam em `src/main/resources/META-INF/resources/`, pasta que o Quarkus serve como arquivo estático: `GET /privateKey.pem` entregava a chave de assinatura. O git não move arquivo ignorado, então num checkout antigo mova os dois `.pem` para `src/main/resources/jwt/` e apague os de `META-INF/resources/`. Sem isso o serviço sobe e o `/q/health` fica verde, porque as chaves só são lidas no primeiro uso, mas todo login e todo cadastro falham com 500. Apague também a pasta `target/` do módulo: o Maven não tira de `target/classes` o que sumiu da origem, e o `GET /privateKey.pem` continuaria respondendo.
+**Checkout antigo.** Até a atualização de novembro de 2026 as chaves ficavam em `src/main/resources/META-INF/resources/`, pasta que o Quarkus serve como arquivo estático: `GET /privateKey.pem` entregava a chave de assinatura. O git não move arquivo ignorado, então num checkout antigo mova os dois `.pem` para `src/main/resources/jwt/` e apague os de `META-INF/resources/`. Sem isso o serviço sobe do mesmo jeito, porque uma chave ausente ou ilegível só vira erro no primeiro uso, mas todo login e todo cadastro falham com 500. Apague também a pasta `target/` do módulo: o Maven não tira de `target/classes` o que sumiu da origem, e o `GET /privateKey.pem` continuaria respondendo.
 
-Mover o par só serve se ninguém mais alcançava a máquina e se ele nunca esteve no git. Fora disso, trate como vazamento: apague as duas chaves de `META-INF/resources/` e faça a troca do par. Se elas ficarem lá, o `start-vortex.sh` move o par antigo em vez de gerar um novo.
+Mover o par só serve se ninguém mais alcançava a máquina e se ele nunca esteve no git. Fora disso, trate como vazamento: apague as duas chaves de `META-INF/resources/` e faça a troca do par. Se elas ficarem lá, o `start-vortex.sh` move o par antigo em vez de gerar um novo. Com o par registrado em [docs/security/exposed-keys.md](../../docs/security/exposed-keys.md), ou sem o `openssl` para comparar, ele para com erro, sem mover nada.
 
 Para usar chaves fora do classpath (montadas num container, por exemplo), sobrescreva os dois caminhos pelas variáveis `SMALLRYE_JWT_SIGN_KEY_LOCATION` e `MP_JWT_VERIFY_PUBLICKEY_LOCATION`, com o prefixo `file:` (`file:/run/secrets/privateKey.pem`).
 
@@ -381,6 +388,11 @@ AUTH_PASSWORD_REQUIRE_SPECIAL_CHARS=true
 # Rate Limiting do login
 AUTH_RATE_LIMIT_LOGIN_ATTEMPTS=5
 AUTH_RATE_LIMIT_WINDOW_MINUTES=15
+
+# Papel de quem se cadastra: USER (padrão) ou VIEWER, que só lê.
+# Qualquer outro valor, inclusive vazio, impede a subida.
+# O docker-compose.auth.yml não repassa a variável: no container dele, toda conta nova nasce USER, sem aviso.
+AUTH_DEFAULT_ROLE=USER
 ```
 
 ### Profiles Disponíveis
@@ -403,7 +415,7 @@ Os eventos saem pelo canal `user-events`. No perfil `kafka` (tópico `vortex-use
 ```
 
 - Um evento só sai depois do commit da transação que o gerou; no rollback ele é descartado.
-- Nenhum evento leva o refresh token. O `sessionId` de login e logout é o id da linha do refresh token, que identifica a sessão mas não a renova.
+- Nenhum evento leva o refresh token. O `sessionId` de login e logout é o id da família do refresh token: identifica a sessão, não a renova e é o mesmo depois de qualquer número de renovações.
 - No modo dev o `AuthEventConsumer` de exemplo também lê o canal, junto com o conector (`@Broadcast` no emissor).
 
 ## 📊 Monitoring & Health

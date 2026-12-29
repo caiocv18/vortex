@@ -10,7 +10,7 @@ from airflow.sdk import dag, task
     schedule=None,
     start_date=datetime(2026, 11, 1),
     catchup=False,
-    default_args={"retries": 0},
+    default_args={"owner": "vortex", "retries": 0},
     tags=["vortex", "smoke"],
 )
 def hello():

@@ -177,7 +177,8 @@ const openDialog = async (movement?: MovimentoEstoque) => {
       try {
         product = await productStore.getProductById(movement.produtoId)
       } catch (error) {
-        console.error('Erro ao buscar o produto do movimento:', error)
+        // Só o texto: o erro do axios leva a requisição, com o token no cabeçalho
+        console.error('Erro ao buscar o produto do movimento:', String(error))
       }
       if (opening !== latestOpening) return
       chosenProduct.value = product
@@ -233,7 +234,7 @@ const onSubmit = handleSubmit(async (values) => {
     }
     closeDialog()
   } catch (error) {
-    console.error('Erro ao salvar movimento:', error)
+    console.error('Erro ao salvar movimento:', String(error))
     if (gotNoAnswer(error)) {
       // Dizer que não salvou levaria a pessoa a gravar de novo o que talvez já esteja no saldo. "Procure", e não
       // "confira a lista": ela continua na página, na pesquisa e no filtro em que estava
@@ -256,7 +257,7 @@ const deleteMovement = async () => {
       deleteDialog.value = false
       selectedMovement.value = null
     } catch (error) {
-      console.error('Erro ao excluir movimento:', error)
+      console.error('Erro ao excluir movimento:', String(error))
       if (gotNoAnswer(error)) {
         await movementStore.fetchMovements()
         deleteError.value = noAnswerMessage('A movimentação pode ter sido excluída', 'confira a lista', movementStore.error)

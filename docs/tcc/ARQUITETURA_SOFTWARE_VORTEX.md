@@ -416,7 +416,7 @@ sequenceDiagram
 - **Access Token**: 15 minutos de validade
 - **Refresh Token**: 7 dias de validade  
 - **Rate Limiting**: 5 tentativas por minuto por IP
-- **Token Blacklist**: Invalidação imediata no logout
+- **Logout**: Revogação imediata do refresh token; o access token já emitido vale até expirar
 - **Timing Attack Protection**: Delays consistentes em validações
 
 ### 7.4.2 Fluxo de Operações de Negócio
@@ -1184,4 +1184,4 @@ A arquitetura do Sistema Vortex representa uma solução moderna e escalável pa
 - **Integração**: Facilidade de integração com sistemas externos
 - **Observabilidade**: Monitoramento completo de métricas e logs
 
-A escolha por tecnologias especializadas (Quarkus para autenticação, Spring Boot para negócio, Vue.js/React para frontend) demonstra uma abordagem pragmática que prioriza a ferramenta certa para cada contexto, resultando em um sistema robusto, performático e preparado para as exigências de um ambiente de produção empresarial.
+Cada parte do sistema usa uma tecnologia própria: Quarkus na autenticação, Spring Boot no negócio, Vue.js e React nos frontends. O Quarkus foi escolhido para aprender o framework, e não a partir de uma comparação técnica com o Spring Boot ([ADR 0024](../adr/0024-separate-authorization-service-in-quarkus-with-rs256-tokens.md)). O conjunto resulta em um sistema robusto, performático e preparado para as exigências de um ambiente de produção empresarial.

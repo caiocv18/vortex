@@ -1,15 +1,16 @@
-"""Integrity of every DAG in dags/: imports cleanly, and retail_ingest and retail_carga
-keep their shape.
+"""Integrity of every DAG in dags/: imports cleanly, declares its owner and its retries, and retail_ingest and
+retail_carga keep their shape.
 
-Reads DagBag.dags directly: get_dag goes to the metadata database, which the tests do without.
+Reads DagBag.dags directly: get_dag goes to the metadata database, which only test_hello_run.py needs.
 
-Runs inside the Airflow image (README.md, "Tests"); the DAG CI comes in phase 2.
+Runs in the job data-airflow of data.yml and inside the Airflow image (README.md, "Tests").
 """
 
 import hashlib
 import os
 import subprocess
 import zipfile
+from itertools import pairwise
 
 import pytest
 
@@ -28,11 +29,17 @@ def test_every_dag_has_tags_and_no_catchup(dag_bag):
         assert dag.catchup is False, f"{dag_id} would backfill"
 
 
+def test_every_dag_declares_its_owner_and_its_retries(dag_bag):
+    for dag_id, dag in dag_bag.dags.items():
+        assert dag.default_args.get("owner", "airflow") != "airflow", f"{dag_id} has no owner of its own"
+        assert "retries" in dag.default_args, f"{dag_id} leaves its retries to the Airflow configuration"
+
+
 def test_retail_ingest_order(dag_bag):
     dag = dag_bag.dags.get("retail_ingest")
     assert dag is not None
     chain = ["download_retail_zip", "dbt_build", "soda_scan", "dbt_docs"]
-    for upstream, downstream in zip(chain, chain[1:], strict=False):
+    for upstream, downstream in pairwise(chain):
         assert dag.get_task(upstream).downstream_task_ids == {downstream}
     assert dag.get_task("dbt_docs").downstream_task_ids == set()
 

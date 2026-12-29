@@ -29,14 +29,6 @@ export function LoginForm() {
   useEffect(() => {
     console.log('[LoginForm] Component mounted, isLoading:', isLoading);
     
-    // Clear any stale tokens on mount to ensure clean state
-    const hasStaleTokens = localStorage.getItem('accessToken') || localStorage.getItem('refreshToken');
-    if (hasStaleTokens) {
-      localStorage.removeItem('accessToken');
-      localStorage.removeItem('refreshToken');
-      console.log('[LoginForm] Cleared stale tokens on mount');
-    }
-    
     // Force reset loading state after a short delay if it's stuck
     const timeoutId = setTimeout(() => {
       if (isLoading) {
@@ -64,7 +56,8 @@ export function LoginForm() {
       console.log('[LoginForm] Starting login process');
       await login(data as LoginRequest);
     } catch (error) {
-      console.error('[LoginForm] Login failed:', error);
+      // Never the error itself: axios puts the request in it, with the password in the body
+      console.error('[LoginForm] Login failed:', String(error));
       // Error handling is done in the AuthContext
     }
   };

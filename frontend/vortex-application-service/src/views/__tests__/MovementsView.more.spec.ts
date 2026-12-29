@@ -358,12 +358,12 @@ describe('MovementsView rows, filters and dialogs', () => {
   })
 
   it('still opens the edit dialog when the product of the movement cannot be loaded', async () => {
-    productsApi.findProdutoById.mockRejectedValue(new Error('Request failed with status code 404'))
+    productsApi.findProdutoById.mockRejectedValue(httpError(404, {}))
     await mountView()
 
     await click(rowButton(0, 0).element as HTMLElement)
 
-    expect(console.error).toHaveBeenCalledWith('Erro ao buscar o produto do movimento:', expect.any(Error))
+    expect(console.error).toHaveBeenCalledWith('Erro ao buscar o produto do movimento:', 'AxiosError: Request failed with status code 404')
     expect(activeDialog().textContent).toContain('Editar Movimentação')
     // O formulário é preenchido mesmo assim, com o produto e a quantidade do movimento
     expect(activeDialog().querySelector<HTMLInputElement>('.v-autocomplete input[type="hidden"]')!.value).toBe('7')
@@ -432,7 +432,7 @@ describe('MovementsView rows, filters and dialogs', () => {
     await click(dialogButton('Salvar'))
 
     expect(api.updateMovimento).toHaveBeenCalledOnce()
-    expect(console.error).toHaveBeenCalledWith('Erro ao salvar movimento:', expect.any(Error))
+    expect(console.error).toHaveBeenCalledWith('Erro ao salvar movimento:', 'AxiosError: Request failed with status code 400')
     expect(activeDialog().textContent).toContain('Editar Movimentação')
     expect(dialogAlerts()).toEqual([SHORTAGE])
 
@@ -740,7 +740,7 @@ describe('MovementsView rows, filters and dialogs', () => {
     expect(dialogAlerts()).toEqual([DELETE_RULE])
     await click(dialogButton('Excluir'))
 
-    expect(console.error).toHaveBeenCalledWith('Erro ao excluir movimento:', expect.any(Error))
+    expect(console.error).toHaveBeenCalledWith('Erro ao excluir movimento:', 'AxiosError: Request failed with status code 400')
     expect(activeDialog().textContent).toContain('Confirmar Exclusão')
     expect(dialogAlerts()).toEqual([ALREADY_USED])
   })

@@ -215,7 +215,8 @@ O auth assina os tokens em RS256 com `backend/vortex-authorization-service/src/m
 - par só no local antigo (`src/main/resources/META-INF/resources`, servido como arquivo estático pelo Quarkus): move para `jwt/`, e os tokens já emitidos continuam valendo;
 - só a privada: deriva a pública dela;
 - só a pública: para com erro (gerar uma privada nova trocaria a pública);
-- nenhuma: gera um par RSA 2048 com `openssl` (PKCS#8 e X.509, privada com permissão 600).
+- nenhuma: gera um par RSA 2048 com `openssl` (PKCS#8 e X.509, privada com permissão 600);
+- o par que esteve no git em julho de 2025 ([docs/security/exposed-keys.md](docs/security/exposed-keys.md)): para com erro, sem mover do local antigo nem derivar nada. Sem o `openssl` não há como comparar: um par completo em `jwt/` segue com um aviso (o auth recusa o exposto ao subir), e um par no local antigo não é movido.
 
 Nenhuma chave existente é sobrescrita. Nos modos leve e dev o backend principal recebe `AUTH_JWT_PUBLIC_KEY_LOCATION` (caminho absoluto da `publicKey.pem`) e `AUTH_JWT_ISSUER` (o `JWT_ISSUER` do auth, padrão `vortex-auth-service`).
 

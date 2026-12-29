@@ -95,7 +95,9 @@ locals {
 
 # Loads append, and a rerun appends the same events again, so the views keep the
 # newest copy of each event_id. Columns are listed one by one: a column added to the
-# curated table stays out of reach until a view names it.
+# curated table stays out of reach until a view names it. The profit is computed from
+# the unit values: events of an application without the fix of 2026-12-22 carry a wrong
+# one, and those rows stay as they were loaded (ADR 0008).
 resource "google_bigquery_table" "v_movements" {
   #checkov:skip=CKV_GCP_80:A view stores no data
   project             = google_project.analytics.project_id
@@ -110,8 +112,9 @@ resource "google_bigquery_table" "v_movements" {
     query          = <<-SQL
       SELECT
         event_id, event_ts, movement_id, product_id, product_description, product_type,
-        movement_type, quantity, sale_value, supplier_value, profit, stock_before, stock_after,
-        movement_ts, user_key, hmac_key_version
+        movement_type, quantity, sale_value, supplier_value,
+        (sale_value - supplier_value) * quantity AS profit,
+        stock_before, stock_after, movement_ts, user_key, hmac_key_version
       FROM `${local.curated_movements}`
       WHERE TRUE
       QUALIFY ROW_NUMBER() OVER (PARTITION BY event_id ORDER BY ingested_at DESC) = 1

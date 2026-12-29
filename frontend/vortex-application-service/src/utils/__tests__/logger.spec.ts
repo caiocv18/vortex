@@ -63,7 +63,8 @@ describe('logger', () => {
     )
   })
 
-  it('in production prints only errors, whatever VITE_LOG_LEVEL says', () => {
+  // Só o nível do logger: no bundle publicado nem o console.error sobra (dropConsole do vite.config.ts)
+  it('in production lets only errors through, whatever VITE_LOG_LEVEL says', () => {
     vi.stubEnv('PROD', true)
     vi.stubEnv('VITE_LOG_LEVEL', 'DEBUG')
 

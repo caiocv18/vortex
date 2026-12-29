@@ -1,6 +1,7 @@
 package br.com.vortex.authorization.service;
 
 import br.com.vortex.authorization.config.BusinessTime;
+import br.com.vortex.authorization.config.RegistrationRole;
 import br.com.vortex.authorization.dto.*;
 import br.com.vortex.authorization.entity.*;
 import br.com.vortex.authorization.event.*;
@@ -30,6 +31,7 @@ public class AuthService {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(AuthService.class);
     private static final String IP_ADDRESS = "ipAddress";
+    private static final String REFRESH_REFUSED = "Invalid or expired refresh token";
 
     private final JwtService jwtService;
 
@@ -43,15 +45,19 @@ public class AuthService {
 
     private final EmailService emailService;
 
+    private final RegistrationRole registrationRole;
+
     @Inject
     public AuthService(JwtService jwtService, JWTParser jwtParser, PasswordService passwordService,
-                       RateLimitService rateLimitService, EventPublisher eventPublisher, EmailService emailService) {
+                       RateLimitService rateLimitService, EventPublisher eventPublisher, EmailService emailService,
+                       RegistrationRole registrationRole) {
         this.jwtService = jwtService;
         this.jwtParser = jwtParser;
         this.passwordService = passwordService;
         this.rateLimitService = rateLimitService;
         this.eventPublisher = eventPublisher;
         this.emailService = emailService;
+        this.registrationRole = registrationRole;
     }
 
     /**
@@ -96,14 +102,8 @@ public class AuthService {
 
         // Generate tokens
         String accessToken = jwtService.generateAccessToken(user);
-        String refreshTokenValue = jwtService.generateRefreshToken(user);
-
-        // Store refresh token
-        RefreshToken refreshToken = new RefreshToken();
-        refreshToken.user = user;
-        refreshToken.token = refreshTokenValue;
-        refreshToken.expiresAt = OffsetDateTime.now(BusinessTime.ZONE).plus(jwtService.getRefreshTokenExpiration());
-        refreshToken.persist();
+        UUID sessionId = UUID.randomUUID();
+        String refreshTokenValue = issueRefreshToken(user, sessionId, sessionExpiration());
 
         // Create response
         LoginResponse response = new LoginResponse();
@@ -117,16 +117,17 @@ public class AuthService {
             Map.of("method", "password", IP_ADDRESS, ipAddress), 
             ipAddress, userAgent);
 
-        // Publish login event (o EventPublisher só envia depois do commit). O sessionId é o id da linha
-        // do refresh token: identifica a sessão sem autenticar nada. O próprio token é credencial de 7
-        // dias, e no evento ia para o tópico do broker e para o log de quem lesse o payload.
+        // Publish login event (o EventPublisher só envia depois do commit). O sessionId é o id da família
+        // do refresh token: identifica a sessão sem autenticar nada, e é o mesmo no logout, depois de
+        // qualquer número de renovações. O próprio token é credencial de 7 dias, e no evento ia para o
+        // tópico do broker e para o log de quem lesse o payload.
         try {
             UserLoggedInEvent loginEvent = new UserLoggedInEvent(
                 user.id,
                 user.email,
                 user.username,
                 roleNames(user),
-                new LoginSession("password", user.lastLogin, sessionId(refreshToken)),
+                new LoginSession("password", user.lastLogin, sessionId.toString()),
                 new RequestOrigin(ipAddress, userAgent)
             );
             eventPublisher.publishEvent(loginEvent);
@@ -174,13 +175,14 @@ public class AuthService {
         credential.passwordHash = passwordService.hashPassword(request.password);
         credential.persist();
 
-        // Assign default USER role
-        Role userRole = Role.findUserRole();
-        if (userRole != null) {
-            user.roles = Set.of(userRole);
+        // Assign the configured sign-up role
+        Role defaultRole = Role.findByName(registrationRole.name());
+        if (defaultRole != null) {
+            user.roles = Set.of(defaultRole);
         } else {
-            // Sem o papel USER (a migração V5 o semeia), o usuário nasce sem papel e o app recusa tudo com 403
-            LOGGER.error("Role USER not found in auth.roles; user {} registered without a role", user.email);
+            // Sem o papel no banco (a V5 semeia os quatro), a conta nasce sem papel e o app recusa tudo com 403
+            LOGGER.error("Role {} not found in auth.roles; user {} registered without a role",
+                registrationRole.name(), user.email);
             user.roles = Set.of();
         }
         
@@ -198,14 +200,7 @@ public class AuthService {
 
         // Generate tokens
         String accessToken = jwtService.generateAccessToken(user);
-        String refreshTokenValue = jwtService.generateRefreshToken(user);
-
-        // Store refresh token
-        RefreshToken refreshToken = new RefreshToken();
-        refreshToken.user = user;
-        refreshToken.token = refreshTokenValue;
-        refreshToken.expiresAt = OffsetDateTime.now(BusinessTime.ZONE).plusDays(7);
-        refreshToken.persist();
+        String refreshTokenValue = issueRefreshToken(user, UUID.randomUUID(), sessionExpiration());
 
         // Create response
         LoginResponse response = new LoginResponse();
@@ -235,11 +230,23 @@ public class AuthService {
         return response;
     }
 
-    @Transactional
-    public LoginResponse refreshToken(RefreshTokenRequest request) {
-        RefreshToken refreshToken = RefreshToken.findValidToken(request.refreshToken);
+    /**
+     * Troca o refresh token por um par novo. O token já trocado ainda renova durante uma tolerância curta,
+     * para duas abas que renovam juntas. Depois dela, é uma cópia: não há como saber qual das duas pontas é
+     * o usuário, então a família inteira cai e quem for ele entra de novo com a senha.
+     *
+     * A recusa faz commit (dontRollbackOn), como no login: com o rollback, a revogação e a auditoria gravadas
+     * logo antes do 401 sumiriam, e a cópia continuaria renovando.
+     */
+    @Transactional(dontRollbackOn = NotAuthorizedException.class)
+    public LoginResponse refreshToken(RefreshTokenRequest request, String ipAddress, String userAgent) {
+        // A linha no banco não prova que o token saiu do par de chaves atual: sem conferir a assinatura
+        // antes, trocar o par não derruba os refresh tokens antigos. Toda falha tem a mesma resposta.
+        RefreshToken refreshToken = isGenuineRefreshToken(request.refreshToken)
+            ? RefreshToken.findValidToken(request.refreshToken)
+            : null;
         if (refreshToken == null) {
-            throw unauthorized("Invalid or expired refresh token");
+            throw unauthorized(REFRESH_REFUSED);
         }
 
         User user = refreshToken.user;
@@ -247,13 +254,23 @@ public class AuthService {
             throw unauthorized("User account is not active");
         }
 
-        // Generate new access token
+        if (!refreshToken.rotate() && !refreshToken.rotatedWithin(jwtService.getRefreshTokenReuseTolerance())) {
+            RefreshToken.revokeFamily(refreshToken.familyId);
+            AuditLog.log(user, "REFRESH_TOKEN_REUSED",
+                Map.of("sessionId", refreshToken.familyId, IP_ADDRESS, ipAddress),
+                ipAddress, userAgent);
+            LOGGER.warn("Rotated refresh token used again: session {} of user {} revoked", refreshToken.familyId, user.id);
+            throw unauthorized(REFRESH_REFUSED);
+        }
+
+        // Generate new tokens. A validade é a da família: renovar não estende a sessão além do que o login deu
         String accessToken = jwtService.generateAccessToken(user);
+        String refreshTokenValue = issueRefreshToken(user, refreshToken.familyId, refreshToken.expiresAt);
 
         // Create response
         LoginResponse response = new LoginResponse();
         response.accessToken = accessToken;
-        response.refreshToken = request.refreshToken; // Keep same refresh token
+        response.refreshToken = refreshTokenValue;
         response.expiresIn = jwtService.getAccessTokenExpirationSeconds();
         response.user = mapToUserResponse(user);
 
@@ -265,7 +282,8 @@ public class AuthService {
         RefreshToken refreshToken = RefreshToken.findByToken(refreshTokenValue);
         if (refreshToken != null) {
             User user = refreshToken.user;
-            refreshToken.revoke();
+            // A família inteira: outra aba pode ter renovado, e este token já não ser o mais novo
+            RefreshToken.revokeFamily(refreshToken.familyId);
             
             // Log audit event
             AuditLog.log(user, "LOGOUT", 
@@ -278,7 +296,7 @@ public class AuthService {
                     user.id,
                     user.email,
                     user.username,
-                    sessionId(refreshToken),
+                    refreshToken.familyId.toString(),
                     "user_initiated",
                     ipAddress,
                     userAgent
@@ -442,6 +460,16 @@ public class AuthService {
         return new ValidateTokenResponse(true, username, email, List.copyOf(roleNames(user)), subject);
     }
 
+    // O jwtParser confere assinatura, emissor e expiração, como no validateToken
+    private boolean isGenuineRefreshToken(String token) {
+        try {
+            return jwtService.isRefreshToken(jwtParser.parse(token));
+        } catch (ParseException e) {
+            LOGGER.debug("Refresh token validation failed: {}", e.getMessage());
+            return false;
+        }
+    }
+
     private static ValidateTokenResponse invalidToken() {
         return new ValidateTokenResponse(false, null, null, null, null);
     }
@@ -461,10 +489,20 @@ public class AuthService {
         return new NotAuthorizedException(message, "Bearer");
     }
 
-    // Identificador de sessão dos eventos: o id (UUID) da linha do refresh token, já atribuído no
-    // persist(). Não serve para renovar a sessão; o valor do token, que serve, nunca vai para evento.
-    private static String sessionId(RefreshToken refreshToken) {
-        return refreshToken.id.toString();
+    private OffsetDateTime sessionExpiration() {
+        return OffsetDateTime.now(BusinessTime.ZONE).plus(jwtService.getRefreshTokenExpiration());
+    }
+
+    // O token em claro só existe na resposta: o banco guarda o hash
+    private String issueRefreshToken(User user, UUID familyId, OffsetDateTime expiresAt) {
+        String value = jwtService.generateRefreshToken(user, expiresAt);
+        RefreshToken refreshToken = new RefreshToken();
+        refreshToken.user = user;
+        refreshToken.tokenHash = RefreshToken.hash(value);
+        refreshToken.familyId = familyId;
+        refreshToken.expiresAt = expiresAt;
+        refreshToken.persist();
+        return value;
     }
 
     // Usuário sem papel atribuído tem roles == null enquanto a entidade não volta do banco.

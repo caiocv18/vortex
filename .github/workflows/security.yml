@@ -1,0 +1,80 @@
+name: security
+
+# What a pull request brings in, checked before it reaches master (ADR 0020): a dependency with a known vulnerability,
+# and a secret in any commit. Both jobs run on every pull request, with no changes job and no `paths` in `on:`, so the
+# ruleset can require them: a required check that never starts stays pending forever (ADR 0001).
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  # One group per PR (newer pushes cancel older runs); one group per commit on master, where a manual run waits its turn
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  dependency-review:
+    name: dependency-review
+    # It compares two revisions, which only a pull request has
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      # No checkout: the action asks GitHub's dependency graph what the pull request adds. An advisory that
+      # docs/security/alert-triage.md dismisses goes into allow-ghsas only when it blocks, with the reason in a comment
+      - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with:
+          fail-on-severity: high
+          # Informational only, but an unanswered call to api.deps.dev fails the action, and with it this check
+          show-openssf-scorecard: false
+
+  gitleaks:
+    name: gitleaks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    env:
+      GITLEAKS_VERSION: 8.30.1
+      # SHA-256 of gitleaks_8.30.1_linux_x64.tar.gz, from the release's checksums file (how to bump it: ADR 0020)
+      GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install gitleaks
+        run: |
+          # HTTPS only, redirects included (GitHub redirects release downloads to another host)
+          curl --proto '=https' --tlsv1.2 -fsSL --retry 3 -o "$RUNNER_TEMP/gitleaks.tar.gz" \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "${GITLEAKS_SHA256}  $RUNNER_TEMP/gitleaks.tar.gz" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/gitleaks"
+          tar -xzf "$RUNNER_TEMP/gitleaks.tar.gz" -C "$RUNNER_TEMP/gitleaks" gitleaks
+          echo "$RUNNER_TEMP/gitleaks" >> "$GITHUB_PATH"
+      - name: Scan every commit behind HEAD
+        # Only the ancestors of HEAD, which on a pull request is its merge with master. Without --log-opts gitleaks reads
+        # --all, every branch that fetch-depth: 0 fetched, and a secret in one of them would fail every open pull request.
+        # gitleaks sees only the added lines, and by default git log prints none for a file that just moved (--no-renames)
+        # or that a .gitattributes line such as "*.pem binary" turns off (--text). Exemptions are written in .gitleaks.toml
+        # and .gitleaksignore, never in a gitleaks:allow comment
+        run: |
+          [ "$(git rev-parse --is-shallow-repository)" = false ] || { echo '::error::shallow clone: most commits are missing'; exit 1; }
+          log="$RUNNER_TEMP/gitleaks.log"
+          gitleaks git --redact --verbose --no-banner --no-color --ignore-gitleaks-allow \
+            --log-opts="--full-history --no-renames --text HEAD" . 2>&1 | tee "$log"
+          # When git log fails, gitleaks prints the error, scans what it got (0 commits) and exits 0
+          if grep -q ' ERR ' "$log" || ! grep -Eq ' [1-9][0-9]* commits scanned' "$log"; then
+            echo '::error::gitleaks did not read the whole history, so finding no leaks means nothing'
+            exit 1
+          fi

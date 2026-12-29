@@ -70,7 +70,8 @@ export const useMovementStore = defineStore('movement', {
       } catch (error) {
         if (request !== latestFetch) return
         this.error = (error as AxiosError).message
-        console.error('Erro ao buscar movimentos:', error)
+        // Só o texto: o erro do axios leva a requisição, com o token no cabeçalho
+        console.error('Erro ao buscar movimentos:', String(error))
       } finally {
         if (request === latestFetch) this.loading = false
       }

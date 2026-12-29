@@ -19,6 +19,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 
+import java.time.OffsetDateTime;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -65,7 +66,7 @@ class AuthServiceCoverageTest {
         when(rateLimitService.isAllowed(anyString(), anyString())).thenReturn(true);
         when(emailService.sendPasswordResetEmail(anyString(), anyString())).thenReturn(Uni.createFrom().voidItem());
         doReturn(ACCESS_TOKEN).when(jwtService).generateAccessToken(any(User.class));
-        doReturn(REFRESH_TOKEN).when(jwtService).generateRefreshToken(any(User.class));
+        doReturn(REFRESH_TOKEN).when(jwtService).generateRefreshToken(any(User.class), any());
         doReturn(3600L).when(jwtService).getAccessTokenExpirationSeconds();
     }
 
@@ -161,11 +162,12 @@ class AuthServiceCoverageTest {
     void refreshOfInactiveUserIsRefused() {
         User user = TestDataBuilder.createInactiveUser();
         user.persist();
-        TestDataBuilder.createRefreshToken(user, REFRESH_TOKEN).persist();
-        var request = TestDataBuilder.createRefreshTokenRequest(REFRESH_TOKEN);
+        String issuedToken = issueRefreshToken(user);
+        TestDataBuilder.createRefreshToken(user, issuedToken).persist();
+        var request = TestDataBuilder.createRefreshTokenRequest(issuedToken);
 
         NotAuthorizedException exception = assertThrows(NotAuthorizedException.class,
-            () -> authService.refreshToken(request));
+            () -> authService.refreshToken(request, TEST_IP, TEST_USER_AGENT));
 
         assertEquals("User account is not active", exception.getMessage());
         verify(jwtService, never()).generateAccessToken(any(User.class));
@@ -177,11 +179,12 @@ class AuthServiceCoverageTest {
     void logoutSurvivesEventFailure() {
         User user = TestDataBuilder.createTestUser();
         user.persist();
-        RefreshToken token = TestDataBuilder.createRefreshToken(user, REFRESH_TOKEN);
+        String issuedToken = issueRefreshToken(user);
+        RefreshToken token = TestDataBuilder.createRefreshToken(user, issuedToken);
         token.persist();
         doThrow(new IllegalStateException("broker down")).when(eventPublisher).publishEvent(any());
 
-        assertDoesNotThrow(() -> authService.logout(REFRESH_TOKEN, TEST_IP, TEST_USER_AGENT));
+        assertDoesNotThrow(() -> authService.logout(issuedToken, TEST_IP, TEST_USER_AGENT));
 
         verify(eventPublisher).publishEvent(any(UserLoggedOutEvent.class));
         entityManager.flush();
@@ -245,5 +248,12 @@ class AuthServiceCoverageTest {
         entityManager.flush();
         entityManager.clear();
         assertEquals("synthetic-new-hash", Credential.findByUserId(user.id).passwordHash);
+    }
+
+    /** A signed refresh token instead of the fixed text that setUp stubs for login and registration. */
+    private String issueRefreshToken(User user) {
+        OffsetDateTime expiresAt = OffsetDateTime.now().plusDays(7);
+        doCallRealMethod().when(jwtService).generateRefreshToken(user, expiresAt);
+        return jwtService.generateRefreshToken(user, expiresAt);
     }
 }

@@ -1,3 +1,4 @@
+import { AxiosError, AxiosHeaders } from 'axios';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -40,14 +41,12 @@ describe('LoginForm (estados, erros e navegação)', () => {
     auth.login.mockReset();
     auth.forceReset.mockReset();
     auth.isLoading = false;
-    localStorage.clear();
     vi.spyOn(console, 'log').mockImplementation(() => {});
   });
 
   afterEach(() => {
     vi.useRealTimers();
     vi.restoreAllMocks();
-    localStorage.clear();
   });
 
   it('marks both fields as invalid and shows their messages on an empty submit', async () => {
@@ -65,26 +64,6 @@ describe('LoginForm (estados, erros e navegação)', () => {
     expect(identifier.className).toContain('border-red-300');
     expect(password.className).toContain('border-red-300');
     expect(auth.login).not.toHaveBeenCalled();
-  });
-
-  it('removes stale tokens from localStorage on mount', () => {
-    localStorage.setItem('accessToken', 'velho');
-    localStorage.setItem('refreshToken', 'velho-refresh');
-
-    renderLoginForm();
-
-    expect(localStorage.getItem('accessToken')).toBeNull();
-    expect(localStorage.getItem('refreshToken')).toBeNull();
-    expect(console.log).toHaveBeenCalledWith('[LoginForm] Cleared stale tokens on mount');
-  });
-
-  it('leaves localStorage alone when there are no tokens', () => {
-    localStorage.setItem('theme', 'dark');
-
-    renderLoginForm();
-
-    expect(localStorage.getItem('theme')).toBe('dark');
-    expect(console.log).not.toHaveBeenCalledWith('[LoginForm] Cleared stale tokens on mount');
   });
 
   it('forces a reset after 2 seconds when loading is stuck', () => {
@@ -181,18 +160,25 @@ describe('LoginForm (estados, erros e navegação)', () => {
     expect(await screen.findByRole('button', { name: 'Sign In' })).toBeEnabled();
   });
 
-  it('logs and swallows a rejected login, re-enabling the form', async () => {
-    const failure = new Error('Invalid credentials');
-    auth.login.mockImplementation(() => Promise.reject(failure));
+  it('logs and swallows a rejected login without the password, re-enabling the form', async () => {
+    auth.login.mockImplementation((request: unknown) =>
+      Promise.reject(
+        new AxiosError('Request failed with status code 401', AxiosError.ERR_BAD_REQUEST, {
+          headers: new AxiosHeaders(),
+          data: JSON.stringify(request),
+        })
+      )
+    );
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
     const user = renderLoginForm();
 
     await fillValidForm(user);
     await user.click(screen.getByRole('button', { name: 'Sign In' }));
 
-    await vi.waitFor(() =>
-      expect(errorSpy).toHaveBeenCalledWith('[LoginForm] Login failed:', failure)
-    );
+    await vi.waitFor(() => expect(errorSpy).toHaveBeenCalledOnce());
+    const printed = JSON.stringify(errorSpy.mock.calls);
+    expect(printed).toContain('Request failed with status code 401');
+    expect(printed).not.toContain('segredo');
     expect(await screen.findByRole('button', { name: 'Sign In' })).toBeEnabled();
   });
 
