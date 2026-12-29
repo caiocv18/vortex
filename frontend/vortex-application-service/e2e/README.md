@@ -57,6 +57,15 @@ Este diretório contém todos os testes end-to-end (E2E) para a aplicação Sist
    - Mesma verificação nas telas de Tipos de Produto, Produtos e Movimentação, num laço
    - O indicador de carregamento do `v-data-table` some quando os dados chegam
 
+10. **`auth.spec.ts`** - Visita sem sessão
+    - Uma página do app aberta sem sessão redireciona para o app de login
+
+11. **`login-flow.spec.ts`** - Login de ponta a ponta, pela tela e sem a sessão gravada
+    - Visita sem sessão, cadastro de uma conta nova e volta logada para a página pedida, com a URL limpa
+    - Saída pelo menu do usuário, senha errada (mostra o erro e fica no login) e novo login com a mesma conta
+    - Depois da saída, o refresh token daquela sessão responde 401 no serviço de autorização
+    - Cadastro aberto direto no app de login termina no app principal
+
 ## Como Executar os Testes
 
 ### Pré-requisitos
@@ -75,6 +84,24 @@ grava `playwright/.auth/user.json` (fora do git) com as chaves de localStorage q
 `accessToken`, `refreshToken` e `vortex_user`. O `auth.spec.ts` roda sem sessão e prova que a
 visita é redirecionada para o app de login. URLs: `PLAYWRIGHT_AUTH_API_URL` (padrão
 `http://localhost:8081`) e `PLAYWRIGHT_AUTH_APP_URL` (padrão `http://localhost:3001`).
+
+O `login-flow.spec.ts` também roda sem sessão, mas passa pelos formulários do app de login. Condições
+dele:
+
+- **Destino do cadastro aberto direto**: é a `VITE_MAIN_APP_URL` com que o app de login foi compilado
+  ou, sem ela, `http://localhost:5173`. O spec espera a 5173; com outro destino, passe o endereço em
+  `PLAYWRIGHT_LOGIN_DEFAULT_APP_URL` (por exemplo `http://localhost:4173` com
+  `./start-vortex.sh -e prd -r dev`). O app precisa estar no ar nesse endereço, mesmo que a
+  `PLAYWRIGHT_BASE_URL` seja outra.
+- **Origem aceita na volta**: compilado com `VITE_MAIN_APP_URL`, o app de login só devolve a sessão
+  para ela, então a `PLAYWRIGHT_BASE_URL` tem de ser essa mesma origem. É o caso do login que o
+  `start-vortex.sh` compila junto com o app.
+- **Limite de senhas erradas**: o serviço de autorização recusa qualquer login do mesmo IP depois de
+  5 falhas em 15 minutos, e um login certo não zera a conta. Cada navegador gasta uma por execução:
+  uma no `npm run test:e2e` (só Chromium) e três no `npx playwright test` sem `--project`. Na
+  execução que chega à 5ª falha, o próprio `login-flow` para no passo "entrar com a mesma conta volta
+  ao app", com a página no login. Nas seguintes quem falha é o `setup`, com
+  `Too many failed login attempts`, até as falhas saírem da janela.
 
 ### Comandos de Execução
 
@@ -98,7 +125,11 @@ npx playwright test --project=chromium
 npx playwright test --debug
 
 # Testar o container do docker compose (porta 3000), que precisa já estar de pé
+# (o cadastro direto do login-flow termina na 5173, que também precisa responder)
 PLAYWRIGHT_BASE_URL=http://localhost:3000 npm run test:e2e
+
+# O mesmo, com o app de login compilado com VITE_MAIN_APP_URL=http://localhost:3000
+PLAYWRIGHT_BASE_URL=http://localhost:3000 PLAYWRIGHT_LOGIN_DEFAULT_APP_URL=http://localhost:3000 npm run test:e2e
 ```
 
 Com `PLAYWRIGHT_BASE_URL` definida, o Playwright testa essa URL como está e não sobe servidor
