@@ -76,8 +76,9 @@ final class EscritorDeConsulta {
 
     private static final Pattern OPERACAO = Pattern.compile("(?:UNION|INTERSECT|EXCEPT)(?: ALL)?");
 
-    private static final Pattern TIPO = Pattern.compile(
-            "(?i)text|integer|bigint|date|timestamp|numeric(?: ?\\(\\d+(?:, ?\\d+)?\\))?");
+    private static final Set<String> TIPOS = Set.of("text", "integer", "bigint", "date", "timestamp", "numeric");
+
+    private static final Pattern NUMERIC_COM_PRECISAO = Pattern.compile("(?i)numeric ?\\(\\d+(?:, ?\\d+)?\\)");
 
     private static final String TRECHO_FORA_DA_LISTA = "trecho fora da lista: ";
 
@@ -331,12 +332,18 @@ final class EscritorDeConsulta {
 
     private String conversao(CastExpression conversao, Escopo escopo) {
         String valor = expressao(conversao.getLeftExpression(), escopo);
-        String tipo = conferido(TIPO, conversao.getColDataType(), "tipo fora da lista: ");
+        String tipo = Objects.toString(conversao.getColDataType());
+        if (!TIPOS.contains(minusculas(tipo))) {
+            conferido(NUMERIC_COM_PRECISAO, tipo, "tipo fora da lista: ");
+        }
         return conversao.keyword == null ? valor + "::" + tipo : "CAST(" + valor + " AS " + tipo + ")";
     }
 
     private static String apelido(Alias apelido) {
-        return apelido == null ? "" : (apelido.isUseAs() ? " AS " : " ") + nome(apelido.getName());
+        if (apelido == null) {
+            return "";
+        }
+        return (apelido.isUseAs() ? " AS " : " ") + nome(apelido.getName());
     }
 
     private static String nome(String nome) {

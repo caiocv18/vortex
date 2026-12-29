@@ -231,13 +231,13 @@ class ChatSomenteLeituraPostgresIntegrationTest extends PostgresContainerSupport
     void comAsCredenciaisNaUrlDoBancoASubidaPara() {
         String comCredenciais = URL + "?user=" + POSTGRES.getUsername() + "&password=" + POSTGRES.getPassword();
 
-        assertThatThrownBy(() -> conectar(comCredenciais, SENHA).close()).isInstanceOf(IllegalStateException.class)
+        assertThatThrownBy(() -> subir(comCredenciais, SENHA)).isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("conectou como " + POSTGRES.getUsername()).hasMessageContaining("VORTEX_DB_URL");
     }
 
     @Test
     void comASenhaErradaASubidaPara() {
-        assertThatThrownBy(() -> conectar(URL, "outra-" + SENHA).close())
+        assertThatThrownBy(() -> subir(URL, "outra-" + SENHA))
                 .hasMessageContaining("password authentication failed for user \"vortex_chat_ro\"");
     }
 
@@ -336,6 +336,10 @@ class ChatSomenteLeituraPostgresIntegrationTest extends PostgresContainerSupport
         return new ChatDataSourceConfig().chatDataSource(new MockEnvironment()
                 .withProperty("spring.datasource.url", url)
                 .withProperty("vortex.chat.datasource.password", senha));
+    }
+
+    private static void subir(String url, String senha) {
+        conectar(url, senha).close();
     }
 
     private static Connection comoRole() throws SQLException {

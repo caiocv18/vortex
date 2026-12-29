@@ -25,13 +25,15 @@ public class SqlGuard {
     static final int TAMANHO_MAXIMO = 2_000;
     static final int LINHAS_NO_MAXIMO = 100;
 
+    private static final String PRODUTO_ID = "produto_id";
+
     /** As views da V7 e as colunas de cada uma. Mudou a view, muda aqui. */
     static final Map<String, Set<String>> VIEWS = Map.of(
-            "v_saldo_produto", Set.of("produto_id", "descricao", "tipo_produto", "valor_fornecedor",
+            "v_saldo_produto", Set.of(PRODUTO_ID, "descricao", "tipo_produto", "valor_fornecedor",
                     "quantidade_em_estoque"),
             "v_movimentos", Set.of("movimento_id", "data_movimento", "tipo_movimentacao", "quantidade_movimentada",
-                    "valor_venda", "produto_id", "produto_descricao"),
-            "v_lucro_produto", Set.of("produto_id", "descricao", "total_unidades_vendidas", "receita_total",
+                    "valor_venda", PRODUTO_ID, "produto_descricao"),
+            "v_lucro_produto", Set.of(PRODUTO_ID, "descricao", "total_unidades_vendidas", "receita_total",
                     "lucro_total"));
 
     /**

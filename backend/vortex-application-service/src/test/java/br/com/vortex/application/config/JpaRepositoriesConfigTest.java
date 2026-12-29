@@ -15,7 +15,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * O JSqlParser entrou no projeto para o guard do chat do estoque. Só por estar no classpath, ele viraria o leitor de toda
- * query nativa dos repositórios, em todo perfil.
+ * query nativa dos repositórios, em qualquer perfil.
  */
 @SpringBootTest
 class JpaRepositoriesConfigTest {

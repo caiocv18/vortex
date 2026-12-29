@@ -98,7 +98,7 @@ public class ChatDataSourceConfig {
     }
 
     /**
-     * O {@code db} do health com o DataSource principal só, como era. O do Boot junta todo DataSource do contexto, até o
+     * O {@code db} do health com o DataSource principal só, como era. O do Boot junta os DataSources do contexto, até o
      * que tem {@code defaultCandidate = false}, e um problema no chat tiraria a aplicação do ar. Ele recua diante deste
      * nome de bean.
      */
