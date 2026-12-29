@@ -6,8 +6,8 @@ Infrastructure as code for the AWS account that hosts the Vortex portfolio, and 
 |---|---|---|
 | `bootstrap/` | `bootstrap/terraform.tfstate` | The S3 bucket that stores every stack's state, its own included |
 | `foundation/` | `foundation/terraform.tfstate` | The public Route 53 zone of the portfolio domain and the gross monthly cost budget |
-| `demo/` | `demo/terraform.tfstate` | The on-demand demo instance, reached only through Session Manager, with its network, role and data volume, and the snapshots of that volume ([ADR 0006](../../docs/adr/0006-on-demand-demo-instance-behind-session-manager.md)) |
-| `site/` | `site/terraform.tfstate` | The two single-page apps on private S3 buckets behind CloudFront, with their certificate, headers policy, routing function and DNS records ([ADR 0007](../../docs/adr/0007-static-spas-on-cloudfront.md)) |
+| `demo/` | `demo/terraform.tfstate` | The on-demand demo instance, reached only through Session Manager, with its network, role and data volume, its DNS name and nightly stop, and the snapshots of that volume ([ADR 0006](../../docs/adr/0006-on-demand-demo-instance-behind-session-manager.md)) |
+| `site/` | `site/terraform.tfstate` | The two single-page apps on private S3 buckets behind CloudFront, with their certificate, headers policy, routing function and DNS records, and the `/api` route to the demo instance, off for now ([ADR 0007](../../docs/adr/0007-static-spas-on-cloudfront.md)) |
 | `gcp/data/` | `gcp/data/terraform.tfstate` | On Google Cloud: a folder with the ingestion and analytics projects, the BigQuery datasets, tables and views of the data pipeline, and its service accounts ([ADR 0008](../../docs/adr/0008-data-pipeline-on-google-cloud-with-pseudonymization.md)) |
 
 A later stack gets its own folder and state key. Google Cloud stacks live under `gcp/` and keep their state in the same bucket.
@@ -26,7 +26,7 @@ A later stack gets its own folder and state key. Google Cloud stacks live under 
 ## Prerequisites
 
 - Terraform 1.17+, AWS CLI 2.32+ (for `aws login`), tflint and checkov.
-- A profile that can manage S3, Route 53 and Budgets (plus EC2, IAM, Systems Manager and Data Lifecycle Manager for the demo, and CloudFront and ACM for the site): run `aws login --profile <profile>`, then `export AWS_PROFILE=<profile>`.
+- A profile that can manage S3, Route 53 and Budgets (plus EC2, IAM, Systems Manager, Data Lifecycle Manager and EventBridge Scheduler for the demo, and CloudFront and ACM for the site): run `aws login --profile <profile>`, then `export AWS_PROFILE=<profile>`.
 
 ## First run (once per account)
 
@@ -76,10 +76,14 @@ The off plan still prints the data volume's id twice, and both are expected: ins
 
 ```sh
 terraform show -json off.tfplan \
-  | jq -r '.resource_changes[] | select(.change.actions != ["no-op"]) | "\(.address) \(.change.actions)"'
+  | jq -r '.resource_changes[] | select(.mode == "managed" and .change.actions != ["no-op"]) | "\(.address) \(.change.actions)"'
 ```
 
-It must list only `aws_volume_attachment.data[0]` and `aws_instance.demo[0]`. In an on plan, both are creates, and the attachment's `volume_id` matches `terraform output -raw data_volume_id`.
+It must list only the six resources that live and die with the instance. `managed` leaves out the data sources, which change nothing: an on plan reads the policy document of the nightly stop during the apply, once the instance has an id. In an on plan, all six are creates, and the attachment's `volume_id` matches `terraform output -raw data_volume_id`:
+
+- `aws_instance.demo[0]` and `aws_volume_attachment.data[0]`;
+- `aws_route53_record.origin[0]`, the name `origin.<domain>` with the instance's IPv6 address (`demo/dns.tf`);
+- `aws_scheduler_schedule.nightly_stop[0]`, `aws_iam_role.nightly_stop[0]` and `aws_iam_role_policy.nightly_stop[0]`, the nightly stop (`demo/scheduler.tf`).
 
 ```sh
 cd infra/terraform/demo
@@ -103,6 +107,12 @@ aws ssm start-session --target "$(terraform output -raw instance_id)"
 A script without a terminal can run one command through `--document-name AWS-StartNonInteractiveCommand`. The plugin then needs a stdin that stays open, such as `< <(sleep 600)`; with a closed one it stops at `Cannot perform start session: EOF`.
 
 The first boot runs `infra/cloud/user-data.sh` and logs to `/var/log/vortex-user-data.log`. A changed user data or a newer image applies on the next launch only (`ignore_changes`), so turning the demo off and on is how either reaches the instance.
+
+**The instance stops by itself every day at 03:00 in São Paulo**, so that a forgotten demo does not run for days. The schedule only stops it and never starts it again. Terraform does not see the difference: with the instance stopped, an on plan shows no change to it. To bring it back, with the same disks and the same IPv6 address:
+
+```sh
+aws ec2 start-instances --instance-ids "$(terraform output -raw instance_id)"
+```
 
 ## Demo backup
 
@@ -149,6 +159,76 @@ Terraform does not delete a bucket that still holds objects, so a `terraform des
 aws s3 rm "s3://$(terraform -chdir=infra/terraform/site output -raw app_bucket)" --recursive
 aws s3 rm "s3://$(terraform -chdir=infra/terraform/site output -raw login_bucket)" --recursive
 ```
+
+## API route
+
+`/api/*` on both hosts can go to the demo instance: a second CloudFront origin, `origin.<domain>`, which the demo stack publishes while the instance exists. The route is written and **off** (`api_enabled = false`), and off it changes nothing in the plan of this stack.
+
+Turn it on only when all of this is true:
+
+1. **The origin has a certificate** for `origin.<domain>`, from a public certificate authority. The gateway of the cloud stack (`infra/cloud`) listens on port 443 but speaks plain HTTP for now. CloudFront connects to this origin with TLS or not at all, and no variable changes that, so turning the route on too early gives a 502 on every call and not a password in clear on the way to the instance.
+2. **The cloud stack runs on the instance**, as `infra/cloud/README.md` describes.
+3. **The authorization image it runs reads `AUTH_DEFAULT_ROLE`**, which the stack sets to `VIEWER`. An older image ignores the variable without a word and gives every new account the `USER` role, which writes ([roles](../../docs/security/roles.md)). The tag of the image in `infra/cloud/compose.yml` is `sha-` and the commit it was built from. From the root of a full clone, this prints one line for an image that reads the variable and nothing for an older one:
+
+   ```sh
+   git grep AUTH_DEFAULT_ROLE <commit> -- backend/vortex-authorization-service/src/main/resources/application.properties
+   ```
+
+4. **The authorization service no longer writes the e-mail address of a visitor to its log**, as "forgot my password" does today.
+5. **Both apps are clean in the browser console.** The content security policy only reports while the route is off, and is enforced from the same apply on. Open the pages of both apps first and look for violations.
+
+Then, with the demo on, from `infra/terraform/site`:
+
+```sh
+(umask 077 && TF_VAR_origin_verify_secret="$(aws ssm get-parameter --with-decryption \
+  --name /vortex/prd/ORIGIN_VERIFY_SECRET --query Parameter.Value --output text)" \
+  terraform plan -var api_enabled=true -out=site.tfplan)
+
+# The plan hides every origin, because one of them holds the secret. This prints the protocol alone
+terraform show -json site.tfplan \
+  | jq -r '.resource_changes[] | select(.type == "aws_cloudfront_distribution").change.after.origin[] | "\(.origin_id) \(.custom_origin_config[]?.origin_protocol_policy)"'
+
+terraform apply site.tfplan
+rm site.tfplan
+```
+
+The plan must hold five updates in place and nothing else: the two distributions, the headers policy, and the two bucket policies, which come out the same. Terraform only works these two out again during the apply, so the plan also says that it will read their two policy documents then.
+
+The second command must print `api-app https-only` and `api-login https-only`. With any other protocol, delete the plan and do not apply it: passwords would cross to the instance in clear.
+
+The secret is the one that the gateway checks, and an empty or short one stops the plan. Only the `plan` command receives it. The saved plan holds it in clear, hence the `umask` and the `rm`, and it stays in the state ([ADR 0007](../../docs/adr/0007-static-spas-on-cloudfront.md)). While the route is on, plan this stack only with the same commands: a plan without `-var api_enabled=true` turns the route off.
+
+To check, `curl -s -o /dev/null -w '%{http_code}\n' https://<domain>/api/produtos`:
+
+| Answer | Meaning |
+|---|---|
+| 401 | It works: the application asks for a token |
+| 403 | The secret here is not the one of the instance |
+| 404 | The route is off, and the answer comes from the bucket |
+| 502 | The demo is off, so the name does not exist; or the gateway is down, or has no valid certificate |
+| 504 | The instance is stopped |
+
+A 401 does not tell which role a new account gets, so finish with one. Right after the apply, sign up in the login app with your own e-mail address, and look at the account on the instance, as root:
+
+```sh
+cd /opt/vortex/infra/cloud
+docker compose exec db psql -U postgres -d vortex_auth \
+  -c "SELECT u.username, u.created_at, string_agg(r.name, ', ') AS roles FROM auth.users u LEFT JOIN auth.user_roles ur ON ur.user_id = u.id LEFT JOIN auth.roles r ON r.id = ur.role_id WHERE u.email = '<your e-mail>' GROUP BY u.id"
+```
+
+- **`roles` must be `VIEWER`.** With `USER`, turn the route off: the image is an old one, and anybody who signs up can write. The accounts created meanwhile keep that role after the image is replaced.
+- **`username` and `created_at` must be the ones of the sign-up you have just made.** The demo does not confirm e-mail addresses, so a visitor can sign up with yours before you do. If the login app answers that the address is already registered and your password does not open the account, it is not yours: never promote it, and sign up with another address.
+
+Only then make the account an administrator:
+
+```sh
+docker compose exec db psql -U postgres -d vortex_auth \
+  -c "INSERT INTO auth.user_roles (user_id, role_id) SELECT u.id, r.id FROM auth.users u JOIN auth.roles r ON r.name = 'ADMIN' WHERE u.email = '<your e-mail>' ON CONFLICT DO NOTHING"
+```
+
+`INSERT 0 1` means done, and the next request already has the role. `INSERT 0 0` means that no account has that e-mail address, or that it is an administrator already.
+
+To change the secret, write the new one to Parameter Store, run `render-env.sh` and `docker compose up -d --wait` on the instance, then plan and apply here again. In between the gateway answers 403 to everything.
 
 ## Google Cloud data
 
@@ -234,12 +314,13 @@ terraform -chdir=demo validate
 terraform -chdir=site validate
 terraform -chdir=gcp/data validate
 terraform -chdir=demo test
+terraform -chdir=site test
 tflint --init --config "$PWD/.tflint.hcl"
 tflint --recursive --config "$PWD/.tflint.hcl"
 checkov -d . --framework terraform --quiet
 ```
 
-`terraform test` plans the demo stack against a mocked provider (`demo/tests/`), so it needs no credentials and creates nothing. No workflow runs these checks yet.
+`terraform test` plans the demo and the site stacks against a mocked provider (`demo/tests/` and `site/tests/`), so it needs no credentials and creates nothing. No workflow runs these checks yet.
 
 Every `#checkov:skip` in the code states why the control does not pay for itself in this account.
 
@@ -254,6 +335,7 @@ Every `#checkov:skip` in the code states why the control does not pay for itself
 | Demo data snapshots (the last 14, incremental) | about US$ 0.25 for the first full one, then US$ 0.05 per GB-month of changed blocks; Data Lifecycle Manager is free |
 | Demo instance (`t4g.small`), only while on | instance hours free under the T4g trial until 2027-12-31, then about US$ 0.017/hour; CPU above the baseline not earned back before stop or terminate costs US$ 0.04 per vCPU-hour (unlimited credits, not covered by the trial) |
 | Demo public IPv4 address and 10 GiB root volume, only while on | US$ 0.005/hour plus about US$ 0.001/hour |
+| Demo nightly stop (EventBridge Scheduler), only while on | free: one call a day, and the first 14 million of each month cost nothing |
 | Site distributions and their function | free within the CloudFront always free tier (1 TB out, 10 million requests and 2 million function invocations a month) |
 | Site alias records (A, AAAA, HTTPS) | free: Route 53 does not charge alias queries to CloudFront |
 | Site certificate (ACM) | free |

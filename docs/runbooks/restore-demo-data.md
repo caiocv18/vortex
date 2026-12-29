@@ -15,6 +15,7 @@ Puts the demo's data volume back to the state of one of its snapshots, on a new 
 - One terminal from start to finish: the steps share shell variables. Ids stay in those variables; never paste a real one into this file, an issue or a pull request.
 - Nobody else applies the demo stack meanwhile, and you apply it only where a step says so. In between, an apply could put the tags back on a volume set aside, or launch the demo on the wrong one.
 - Write down the UTC time at which each step starts: `date -u +%FT%TZ`.
+- Mind the clock: the instance stops by itself at 03:00 in São Paulo (06:00 UTC), whatever step you are in. `aws ec2 start-instances --instance-ids "$(terraform output -raw instance_id)"` brings it back with the same volume.
 
 ```sh
 export AWS_REGION=us-east-1
@@ -23,7 +24,7 @@ terraform init -backend-config=../backend.hcl
 
 changes() {
   terraform show -json "$1" \
-    | jq -r '.resource_changes[] | select(.change.actions != ["no-op"]) | "\(.address) \(.change.actions)"'
+    | jq -r '.resource_changes[] | select(.mode == "managed" and .change.actions != ["no-op"]) | "\(.address) \(.change.actions)"'
 }
 
 volume_in_state() {
@@ -48,7 +49,13 @@ terraform plan -var demo_enabled=false -out=off.tfplan
 changes off.tfplan
 ```
 
-The list must hold only `aws_volume_attachment.data[0]` and `aws_instance.demo[0]`, both as `delete`, or nothing when the demo is already off. Then:
+The list must hold only the six resources that live and die with the instance, all as `delete`, or nothing when the demo is already off:
+
+- `aws_instance.demo[0]` and `aws_volume_attachment.data[0]`;
+- `aws_route53_record.origin[0]`;
+- `aws_scheduler_schedule.nightly_stop[0]`, `aws_iam_role.nightly_stop[0]` and `aws_iam_role_policy.nightly_stop[0]`.
+
+Then:
 
 ```sh
 terraform apply off.tfplan
@@ -140,7 +147,7 @@ terraform plan -var demo_enabled=true -out=restore.tfplan
 changes restore.tfplan
 ```
 
-The list must hold only `aws_instance.demo[0]` and `aws_volume_attachment.data[0]`, both as `create`. `aws_ebs_volume.data` may show up as `update` for two reasons, and the apply settles either one: `tags`, when one was forgotten in step 4, or `size` going up, when `data_volume_size_gb` was raised after the snapshot. Next to it the plan prints `final_snapshot`, a setting that exists only in Terraform and that an import leaves empty. **Anything else on the volume means stop.** A volume in the wrong zone would have to be replaced, and `prevent_destroy` makes that plan fail with `Instance cannot be destroyed`: [drop it](#dropping-the-new-volume) and repeat from step 4.
+The list must hold only the six resources of [step 1](#1-turn-the-demo-off), all as `create`. `aws_ebs_volume.data` may show up as `update` for two reasons, and the apply settles either one: `tags`, when one was forgotten in step 4, or `size` going up, when `data_volume_size_gb` was raised after the snapshot. Next to it the plan prints `final_snapshot`, a setting that exists only in Terraform and that an import leaves empty. **Anything else on the volume means stop.** A volume in the wrong zone would have to be replaced, and `prevent_destroy` makes that plan fail with `Instance cannot be destroyed`: [drop it](#dropping-the-new-volume) and repeat from step 4.
 
 ```sh
 terraform apply restore.tfplan
@@ -242,7 +249,7 @@ terraform plan -var demo_enabled=true -out=back.tfplan
 changes back.tfplan
 ```
 
-The list must hold the two `create` of step 6, and `aws_ebs_volume.data` as `update`, because `Name` and `Backup` come back to it (with `final_snapshot`, as in step 6). Look at the queue as in step 6, since a message about a movement made on the new volume is not about the old one. Then:
+The list must hold the six `create` of step 6, and `aws_ebs_volume.data` as `update`, because `Name` and `Backup` come back to it (with `final_snapshot`, as in step 6). Look at the queue as in step 6, since a message about a movement made on the new volume is not about the old one. Then:
 
 ```sh
 terraform apply back.tfplan

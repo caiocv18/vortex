@@ -54,6 +54,27 @@ Facts that shaped the design, as of 2026-11-14:
 
 The login app still accepts `returnUrl` only on the origin it was built with, and `scripts/publicar-fronts.sh` always gives it one. A build without `VITE_MAIN_APP_URL`, which nothing publishes, used to accept a single address, port 5173, so nobody could sign in when the inventory app ran in its container (3000) or under `vite preview` (4173). Such a build now accepts these three exact origins, and the authorization service accepts calls from them. `start-vortex.sh` builds the login with the address of the app it starts, so there it is a single origin again.
 
+## Amendment (2026-12-29): the `/api` route, written and switched off
+
+The site stack now has the route that the Decision above left for later. It is behind `api_enabled`, `false` by default, and off it does not change the plan of the stack. What has to be true before it is turned on, the certificate of the origin first of all, is in `infra/terraform/README.md`, section "API route".
+
+- **Route:** on both distributions, `/api/*` goes to a second origin, `origin.<domain>`, the name that the demo stack publishes while the instance exists ([ADR 0006](0006-on-demand-demo-instance-behind-session-manager.md), amendment of the same day). It is reached over IPv6 only, because the public IPv4 address changes on every start. Every method passes. The routing function does not run there and no error page replaces a 403 or a 404, so the API's errors reach the apps as they are.
+- **TLS or nothing:** the origin is `https-only`, written in the code and not in a variable. While the gateway has no certificate, turning the route on gives a 502, and neither a password nor the secret below leaves CloudFront in clear. From the browser, plain HTTP is refused under `/api` instead of redirected: the redirect of a `POST` would come after its body.
+- **No cache:** the managed policy `CachingDisabled`, under which CloudFront does not keep errors either. By default it keeps a 404 or a 500 for ten seconds.
+- **What reaches the origin:** everything but the `Host` header (`AllViewerExceptHostHeader`). CloudFront sends the origin's own name there, the one that its certificate will have.
+- **Secret header:** the prefix list of ADR 0006 lets in every CloudFront distribution, of any account. The gateway answers 403 to a request without the right `X-Origin-Verify`, and CloudFront writes over whatever a visitor sends in it. The value comes in as a sensitive variable, and with the route on the plan is refused unless it has at least 32 characters.
+- **The secret stays in the Terraform state**, in clear, because the provider has no write-only argument for an origin header. This is accepted: the bucket of the state is private and encrypted, only the owner of the account reads it, and what the value opens is the gateway, behind which the application still asks for a token. Changing it takes a new parameter, a restart of the gateway and one apply.
+- **Content security policy:** the same variable moves it from `Content-Security-Policy-Report-Only` to an enforced `Content-Security-Policy`, with the same text.
+- **An origin that does not answer:** two attempts of five seconds, where the default is three of ten. The instance stops every night, and a visitor should not wait half a minute for the error.
+
+Alternatives considered:
+
+- **A second variable that says "the origin has a certificate".** Someone can set it to true and be wrong. With `https-only` there is no value of any variable that sends a password in clear.
+- **Reading the secret from Parameter Store in this stack.** It would end up in the state all the same, and the stack would depend on a parameter while the route is off.
+- **Mutual TLS between CloudFront and the origin instead of the header.** No shared secret, but it needs a client certificate to issue and renew. It can replace the header once the gateway has its own.
+
+Not proven yet: the tests in `infra/terraform/site/tests/` plan the route against a mocked provider. No request has crossed CloudFront to the instance, and the 502 without a certificate is what the CloudFront documentation says.
+
 ## References
 
 - `infra/terraform/site/`: the stack, with `spa-rewrite.js` and `modules/spa/`.
