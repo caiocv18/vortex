@@ -1,5 +1,6 @@
 package br.com.vortex.authorization.service;
 
+import br.com.vortex.authorization.config.RegistrationRole;
 import br.com.vortex.authorization.dto.ValidateTokenResponse;
 import br.com.vortex.authorization.entity.Role;
 import br.com.vortex.authorization.entity.User;
@@ -41,7 +42,8 @@ class AuthServiceValidateTokenTest {
     void setUp() {
         jwtParser = mock(JWTParser.class);
         authService = new AuthService(mock(JwtService.class), jwtParser, mock(PasswordService.class),
-            mock(RateLimitService.class), mock(EventPublisher.class), mock(EmailService.class));
+            mock(RateLimitService.class), mock(EventPublisher.class), mock(EmailService.class),
+            mock(RegistrationRole.class));
         panache = mockStatic(PanacheEntityBase.class);
     }
 
