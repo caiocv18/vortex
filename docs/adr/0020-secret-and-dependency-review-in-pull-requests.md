@@ -62,6 +62,12 @@ To bump gitleaks, compare the SHA-256 in the release's `checksums.txt` with the 
 - Dependabot does not see the gitleaks version and hash: they are bumped by hand.
 - Requiring the two checks is a `PUT` of the whole ruleset (ADR 0005). Before it, `gitleaks` must be green on `master` and `dependency-review` on a pull request (it does not run on `master`), and each one must have failed on a throwaway pull request made to fail it.
 
+## Amendment (2026-12-28): Dependabot also points out the jars that no pom declares
+
+Consequences says that Trivy is what points out the jars that come in through a parent, a BOM or another dependency. Since `dependency-submission.yml` sends the resolved Maven tree of the three back ends to the dependency graph ([ADR 0005](0005-master-ruleset-dependabot-and-immutable-releases.md), amendment of the same day), Dependabot raises an alert for them too, whether or not a fix exists.
+
+Both still come after the merge, and neither one fails a build. The tree is never sent from a pull request, so what `dependency-review` misses in Maven stays as written above.
+
 ## References
 
 - `.github/workflows/security.yml`, `.gitleaks.toml` and `.gitleaksignore`
