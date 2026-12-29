@@ -32,12 +32,14 @@ jobs:
       - id: filter
         uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         with:
-          # data/schemas is read by the tests, and by the gcp/data Terraform stack as the table schemas.
+          # data/schemas is read by the tests, and by the gcp/data Terraform stack as the table schemas. bigquery.tf
+          # is the one file outside data/ that a test reads: the SQL of the views (test_profit_sql.py).
           # airflow is what the DAGs run or mount, besides themselves, and data/pipeline/src, which no DAG runs yet:
           # it is there for the next one
           filters: |
             data:
               - 'data/**'
+              - 'infra/terraform/gcp/data/bigquery.tf'
               - '.github/workflows/data.yml'
             airflow:
               - 'data/airflow/**'

@@ -21,10 +21,6 @@ export interface ResetPasswordRequest {
   confirmPassword: string;
 }
 
-export interface RefreshTokenRequest {
-  refreshToken: string;
-}
-
 export interface User {
   id: string;
   email: string;
@@ -56,9 +52,7 @@ export interface AuthContextType {
   isLoading: boolean;
   login: (request: LoginRequest) => Promise<void>;
   register: (request: RegisterRequest) => Promise<void>;
-  logout: () => void;
   forgotPassword: (request: ForgotPasswordRequest) => Promise<void>;
   resetPassword: (request: ResetPasswordRequest) => Promise<void>;
-  refreshToken: () => Promise<boolean>;
   forceReset: () => void;
 }

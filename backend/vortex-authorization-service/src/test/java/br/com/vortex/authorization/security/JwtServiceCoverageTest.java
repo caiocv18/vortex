@@ -38,8 +38,10 @@ class JwtServiceCoverageTest {
         JwtService jwtService = new JwtService();
         jwtService.accessTokenExpiration = Duration.ofMinutes(15);
         jwtService.refreshTokenExpiration = Duration.ofDays(7);
+        jwtService.refreshTokenReuseTolerance = Duration.ofSeconds(10);
 
         assertEquals(900L, jwtService.getAccessTokenExpirationSeconds());
         assertEquals(Duration.ofDays(7), jwtService.getRefreshTokenExpiration());
+        assertEquals(Duration.ofSeconds(10), jwtService.getRefreshTokenReuseTolerance());
     }
 }

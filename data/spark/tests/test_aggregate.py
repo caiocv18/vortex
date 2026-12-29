@@ -4,7 +4,7 @@ from decimal import Decimal
 import pytest
 from conftest import bigquery_schema, movement, utc
 
-from vortex_spark.aggregate import SessionTimeZoneError, daily_movements
+from vortex_spark.aggregate import SOURCE_COLUMNS, SessionTimeZoneError, daily_movements
 
 COMPUTED_AT = utc(2026, 12, 3, 18)
 
@@ -50,7 +50,7 @@ def test_sums_per_day_product_and_type(curated):
         "units": 5,
         "revenue": Decimal("52.500000000"),
         "supplier_cost": Decimal("36.250000000"),
-        "profit": Decimal("7.750000000"),
+        "profit": Decimal("16.250000000"),
         "run_id": "batch-1",
         # collect() hands TIMESTAMP back as naive local time of the Python process
         "computed_at": COMPUTED_AT.astimezone().replace(tzinfo=None),
@@ -76,6 +76,42 @@ def test_keeps_all_nine_decimal_places_of_value_times_quantity(curated):
     (row,) = daily_movements(frame, "b", COMPUTED_AT).collect()
 
     assert row["revenue"] == Decimal("0.370370368")
+
+
+def test_computes_the_profit_and_never_reads_the_one_of_the_event(curated):
+    # What the application published before its fix (ADR 0008): the price of one unit minus the cost of all
+    frame = curated(
+        movement(
+            "e1",
+            utc(2026, 12, 1, 15),
+            quantity=5,
+            sale_value=Decimal("3.50"),
+            supplier_value=Decimal("1.20"),
+            profit=Decimal("-2.50"),
+        )
+    )
+
+    (row,) = daily_movements(frame, "b", COMPUTED_AT).collect()
+
+    assert row["profit"] == Decimal("11.50")
+    assert "profit" not in SOURCE_COLUMNS
+
+
+def test_keeps_all_nine_decimal_places_of_the_profit(curated):
+    # Subtracting two decimal(38,9), or multiplying a decimal(28,9), would round the ninth place away
+    frame = curated(
+        movement(
+            "e1",
+            utc(2026, 12, 1, 15),
+            quantity=3,
+            sale_value=Decimal("0.123456789"),
+            supplier_value=Decimal("0.000000001"),
+        )
+    )
+
+    (row,) = daily_movements(frame, "b", COMPUTED_AT).collect()
+
+    assert row["profit"] == Decimal("0.370370364")
 
 
 def test_counts_only_the_newest_copy_of_an_event(curated):

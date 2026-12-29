@@ -89,9 +89,10 @@ describe('movement store', () => {
     await store.fetchMovements({ tipo: 'ENTRADA', q: 'note' })
     api.findAllMovimentos.mockClear()
 
-    await expect(store.createMovement(movimento(0))).resolves.toEqual(movimento(50))
+    await expect(store.createMovement(movimento(0), 'key-1')).resolves.toEqual(movimento(50))
     await expect(store.updateMovement(1, movimento(1, 'SAIDA'))).resolves.toEqual(movimento(1, 'SAIDA'))
 
+    expect(api.createMovimento).toHaveBeenCalledExactlyOnceWith(movimento(0), 'key-1')
     expect(api.updateMovimento).toHaveBeenCalledWith(1, movimento(1, 'SAIDA'))
     expect(api.findAllMovimentos).toHaveBeenCalledTimes(2)
     expect(api.findAllMovimentos).toHaveBeenNthCalledWith(1, 'note', 'ENTRADA', 0, 20, undefined)

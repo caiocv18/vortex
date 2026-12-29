@@ -51,6 +51,14 @@ export async function postToAuthService<T>(url: string, body: unknown): Promise<
 }
 
 /**
+ * O serviço recusou a sessão (401): refresh token revogado, vencido ou já trocado. Qualquer outro erro (5xx, rede,
+ * prazo estourado) é falha de quem deveria responder, e não diz nada sobre a sessão.
+ */
+export function isSessionRefused(error: unknown): boolean {
+  return axios.isAxiosError(error) && error.response?.status === 401
+}
+
+/**
  * Troca um refresh token por uma sessão emitida pelo serviço (POST /api/auth/refresh).
  * Rejeita quando o serviço recusa ou devolve uma sessão incompleta.
  */

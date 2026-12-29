@@ -69,7 +69,8 @@ jobs:
         run: npm run type-check
       - name: Unit tests
         # `vitest run` states the single run instead of relying on CI=true (`npm run test:unit` is plain `vitest`, which
-        # watches outside CI). The Playwright suite in e2e/ needs the whole stack running and is excluded by vitest.config.ts
+        # watches outside CI). The Playwright suite in e2e/ is excluded by vitest.config.ts: it needs the whole stack
+        # running and has its own workflow, e2e.yml
         run: npx --no-install vitest run
       - name: Build
         # build-only: `npm run build` would run the type-check again

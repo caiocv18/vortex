@@ -89,7 +89,7 @@ The authorization service signs its tokens with an RSA key pair that stays out o
 - The `cloud` profile does not register Swagger, the H2 console or the test endpoints, denies any path outside `/api/**` and `/health`, and refuses to start with the default JWT secret.
 - `master` takes changes only through pull requests that pass the five builds and SonarCloud, with signed commits and no bypass, not even for the owner ([ADR 0005](docs/adr/0005-master-ruleset-dependabot-and-immutable-releases.md)).
 - Every pull request is checked for what it brings in: `dependency-review` fails on a new runtime dependency with a high or critical advisory (in Maven, only when the pom itself writes the version), and `gitleaks` on a secret that its rules recognize in a line that any commit of the history adds, even one deleted later ([ADR 0020](docs/adr/0020-secret-and-dependency-review-in-pull-requests.md) lists what each one misses).
-- CodeQL analyzes the workflows, the Java and the TypeScript. Dependabot opens security fixes as soon as an alert appears, plus grouped monthly version updates that wait seven days after each new release. Its alerts cover the npm lockfiles and the Maven dependencies declared in the poms; the jars that the Spring Boot parent and the Quarkus BOM bring in are flagged by Trivy and move with the parent or BOM update, or get pinned in the pom when the fix cannot wait.
+- CodeQL analyzes the workflows, the Java and the TypeScript. Dependabot opens security fixes as soon as an alert appears, plus grouped monthly version updates that wait seven days after each new release. Its alerts cover the npm lockfiles and the whole Maven tree of the three back ends, which a workflow resolves and sends to GitHub after each merge; the jars that the Spring Boot parent and the Quarkus BOM bring in still move with the parent or BOM update, or get pinned in the pom when the fix cannot wait.
 - Every alert has a written decision in [docs/security/alert-triage.md](docs/security/alert-triage.md): fixed, dismissed with a reason (including the accepted risk of keeping tokens in browser storage) or, while the fix waits for a new base image, left open with a review date.
 - Releases are immutable and their tags are signed.
 
@@ -100,7 +100,7 @@ Each service has its own GitHub Actions workflow, which builds only when that se
 | Workflow | What it runs |
 |---|---|
 | `app-service` | `./mvnw -B -ntp verify`: unit and integration tests, PostgreSQL 18 through Testcontainers, JaCoCo gates at 100% of lines and branches |
-| `auth-service` | `./mvnw -B -ntp verify`: tests on H2, JaCoCo gates at 100% of lines and branches |
+| `auth-service` | `./mvnw -B -ntp verify`: tests on H2, refresh token races and the V7 migration on PostgreSQL 18 through Testcontainers, JaCoCo gates at 100% of lines and branches |
 | `front-app` | ESLint, `vue-tsc` type check, Vitest, production build |
 | `front-auth` | ESLint, type check, Vitest, production build |
 | `launcher` | ShellCheck, `bash -n` and the executable bit on every script, plus the launcher's own tests |
@@ -110,7 +110,7 @@ The coverage badge counts instructions (JaCoCo C0) of the application service, s
 
 ```bash
 cd backend/vortex-application-service && ./mvnw verify        # needs Docker for Testcontainers
-cd backend/vortex-authorization-service && ./mvnw verify
+cd backend/vortex-authorization-service && ./mvnw verify      # needs Docker for Testcontainers
 cd backend/vortex-alerting-service && ./mvnw verify           # ktlint, embedded Kafka, Testcontainers
 cd frontend/vortex-application-service && npx eslint . && npm run type-check && npx vitest run
 cd frontend/vortex-authorization-service && npm run lint && npm run type-check && npx vitest run
@@ -141,6 +141,8 @@ Pushes to `master` publish the three backends to the GitHub Container Registry, 
 | `ghcr.io/caiocv18/vortex-alerting-service` | Kotlin stock alerts | 8082 |
 
 `edge` follows `master` and is rebuilt every week to pick up JRE and Alpine fixes, `sha-<commit>` marks each push that gets its own run, and each release adds `X.Y.Z`, `X.Y` and `latest`. Every image runs as a non-root user. After each publish, the arm64 application image must answer `/health` on an arm64 runner, and Trivy reports the CRITICAL and HIGH findings that already have a fix, on the arm64 variant of each image, to the repository's Security tab.
+
+The workflow signs each image it publishes, with `cosign` and without a key, and attests its provenance and a CycloneDX SBOM of the arm64 variant ([ADR 0019](docs/adr/0019-signed-images-with-sbom-and-provenance.md)). [SECURITY.md](SECURITY.md) has the commands that check the three images, and how to report a vulnerability in private. The images published before that, releases `0.1.0` and `0.1.1` included, are not signed.
 
 The application service runs alone on H2:
 
