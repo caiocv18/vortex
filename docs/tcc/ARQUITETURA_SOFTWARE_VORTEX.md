@@ -656,14 +656,17 @@ public class RateLimitService {
 **CORS Configuration**:
 ```java
 @Bean
-public CorsConfigurationSource corsConfigurationSource() {
+public UrlBasedCorsConfigurationSource corsConfigurationSource(
+        @Value("${vortex.cors.allowed-origins:}") String[] allowedOrigins) {
     CorsConfiguration configuration = new CorsConfiguration();
-    configuration.setAllowedOrigins(Arrays.asList(
-        "http://localhost:3001", // Auth frontend
-        "http://localhost:5173"  // Main frontend  
-    ));
-    configuration.setAllowedMethods(Arrays.asList("GET", "POST", "PUT", "DELETE"));
-    configuration.setAllowCredentials(true);
+    configuration.setAllowedOrigins(List.of(allowedOrigins)); // padrão: os frontends locais
+    configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"));
+    configuration.setAllowedHeaders(List.of("*"));
+    // Sem credenciais: a API só aceita o token no cabeçalho Authorization, e nenhum serviço usa cookie
+    configuration.setAllowCredentials(false);
+
+    UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
+    source.registerCorsConfiguration("/**", configuration);
     return source;
 }
 ```
