@@ -78,7 +78,7 @@ run "snapshots_with_the_demo_off" {
 
   assert {
     condition     = join(",", aws_dlm_lifecycle_policy.data.policy_details[0].schedule[0].create_rule[0].times) == "07:00"
-    error_message = "The schedule must start at 07:00 UTC, an hour after the nightly stop planned for 03:00 in São Paulo."
+    error_message = "The schedule must start at 07:00 UTC, an hour after the nightly stop of 03:00 in São Paulo."
   }
 
   assert {

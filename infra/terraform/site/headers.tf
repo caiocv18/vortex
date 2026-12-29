@@ -1,7 +1,7 @@
 locals {
-  # Report-Only until the API is online behind these hosts: a violation is reported in
-  # the browser console and nothing is blocked. It turns into an enforced
-  # Content-Security-Policy with the item that puts the API online.
+  # Report-Only while api_enabled is off: a violation is reported in the browser console
+  # and nothing is blocked. With the API online there is a session to protect, and the
+  # same policy is enforced.
   # 'unsafe-inline' in style-src covers the <style> elements Vuetify and react-hot-toast
   # inject at runtime; the Google Fonts hosts cover the login app's font stylesheet.
   content_security_policy = join("; ", [
@@ -47,6 +47,15 @@ resource "aws_cloudfront_response_headers_policy" "site" {
       referrer_policy = "strict-origin-when-cross-origin"
       override        = true
     }
+
+    dynamic "content_security_policy" {
+      for_each = var.api_enabled ? [local.content_security_policy] : []
+
+      content {
+        content_security_policy = content_security_policy.value
+        override                = true
+      }
+    }
   }
 
   custom_headers_config {
@@ -56,10 +65,14 @@ resource "aws_cloudfront_response_headers_policy" "site" {
       override = true
     }
 
-    items {
-      header   = "Content-Security-Policy-Report-Only"
-      value    = local.content_security_policy
-      override = true
+    dynamic "items" {
+      for_each = var.api_enabled ? [] : [local.content_security_policy]
+
+      content {
+        header   = "Content-Security-Policy-Report-Only"
+        value    = items.value
+        override = true
+      }
     }
   }
 

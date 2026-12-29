@@ -12,3 +12,11 @@ output "url" {
   description = "Public URL of the site."
   value       = "https://${var.domain_name}"
 }
+
+output "path_origins" {
+  description = "Origin of each path pattern that does not go to the bucket."
+  value = {
+    for behavior in aws_cloudfront_distribution.site.ordered_cache_behavior :
+    behavior.path_pattern => behavior.target_origin_id
+  }
+}

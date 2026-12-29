@@ -65,7 +65,7 @@ Facts that shaped the design, as of 2026-11-14:
 `prevent_destroy` keeps Terraform away from the data volume, but nothing covered a damaged database or a volume deleted outside Terraform. The targets are to lose at most 24 hours of data (RPO) and to be back within one hour (RTO).
 
 - **What takes them:** a Data Lifecycle Manager (DLM) policy in `infra/terraform/demo/backup.tf`. It targets the volume by a tag of its own, `Backup = vortex-demo-data`, and never the instance, which does not exist while `demo_enabled` is false. The policy reads the tag from the volume resource, so removing it there breaks the plan instead of quietly ending the backup.
-- **When:** 07:00 and 19:00 UTC, 04:00 and 16:00 in São Paulo. The first one comes an hour after 03:00 in São Paulo, the time planned for a nightly stop of the instance (not in the stack yet), so that it reads a disk at rest. DLM starts a run up to an hour after its time, so daily snapshots could be 25 hours apart; with 12 hours, two runs in a row are at most 13 hours apart. One missed run still leaves up to 25.
+- **When:** 07:00 and 19:00 UTC, 04:00 and 16:00 in São Paulo. The first one comes an hour after the nightly stop of the instance, at 03:00 in São Paulo (amendment of 2026-12-29), so that it reads a disk at rest. DLM starts a run up to an hour after its time, so daily snapshots could be 25 hours apart; with 12 hours, two runs in a row are at most 13 hours apart. One missed run still leaves up to 25.
 - **How many:** the last 14, which is seven days. Damage noticed later than that cannot be undone from here.
 - **The role:** only DLM policies of this account and Region can assume it, and it holds AWS's own `AWSDataLifecycleManagerServiceRole`. That policy (version 10, read on 2026-12-28) allows more than this one needs: deleting any snapshot of the account, the old ones that a restore keeps included; copying, sharing and archiving snapshots; and fast snapshot restore, which costs US$ 0.75 an hour per snapshot and zone. Only a lifecycle policy written to do so would use any of it. A narrower one can only be tested by the service itself, in the real account, and a permission missing from it would stop the backup in silence.
 - **Consistency:** a snapshot is one instant of the whole volume, so all the databases on it match each other. Taken while the demo runs, it is what a power cut would leave, and PostgreSQL recovers from its log.
@@ -82,6 +82,24 @@ Not proven yet:
 - Nothing has been restored. [The runbook](../runbooks/restore-demo-data.md) has an empty table of times, and its Terraform steps ran only against a local EC2 emulator. The RTO is a target, not a measurement, and it cannot be measured before the application runs on the instance.
 - Nothing warns when a run fails: the policy's state has to be read.
 - The snapshots live in the account and Region of the volume, so they do not cover the loss of either.
+
+## Amendment (2026-12-29): a name for the origin and a nightly stop
+
+Both follow `demo_enabled`, so nothing new exists while the demo is off. Neither depends on the `/api` route of the site stack, which stays off ([ADR 0007](0007-static-spas-on-cloudfront.md), amendment of the same day).
+
+- **Name:** `origin.<domain>`, one `AAAA` record with the instance's own IPv6 address, in the foundation's zone (`infra/terraform/demo/dns.tf`). There is no `A` record: the public IPv4 address changes on every start, and the IPv6 one stays until the instance is terminated. A new instance gets a new address, hence a TTL of 60 seconds. The record makes the address public and opens nothing, because the security groups let in CloudFront alone.
+- **Nightly stop:** an EventBridge schedule calls `ec2:StopInstances` every day at 03:00 in São Paulo (`infra/terraform/demo/scheduler.tf`). Its role may stop this one instance and nothing else, and only the schedules of this account can assume it. It gives up after an hour: by default the retries go on for a day, and a late one could stop a demo in use. Nothing starts the instance again but a person.
+- **A stopped instance keeps its place in the state.** It has no public IPv4 address, which the provider reads as `associate_public_ip_address = false`, so any plan made after a nightly stop would have replaced it. That attribute joins `ami` and `user_data` in `ignore_changes`.
+- **Port 443 speaks plain HTTP for now.** The Decision above has the origin terminate TLS itself, but the gateway of the cloud stack (`infra/cloud`) has no certificate yet. CloudFront refuses to talk to it that way, and that is on purpose: the route cannot open before the certificate is there.
+- **The hop limit stays at 1.** The two services that call AWS, the application and the alerting one, run on the host's network, where the metadata service is at hand. The authorization service, PostgreSQL and the collector run on a bridge, one hop away, and stay without the role.
+
+Alternatives considered:
+
+- **A hop limit of 2.** One line, and what AWS suggests for containers, but every container could then read the role, and with it the secrets under `/vortex/prd` and `/turnward/prd`.
+- **Something on the host that hands credentials to the containers.** One more part to keep, and one that can fail in silence.
+- **Terminating the instance instead of stopping it.** Only Terraform knows how to bring a terminated one back, and a stopped one costs just its disks.
+
+Not proven yet: neither exists in the account until the next time the demo is on. The tests in `infra/terraform/demo/tests/` plan both against a mocked provider, which does not show that AWS accepts them nor that the stop happens.
 
 ## References
 

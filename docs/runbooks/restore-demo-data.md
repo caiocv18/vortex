@@ -2,7 +2,7 @@
 
 Puts the demo's data volume back to the state of one of its snapshots, on a new volume, and keeps the old one until the end.
 
-> **Never rehearsed.** When this was written (2026-12-28) no snapshot existed and the application did not run on the instance yet, so the [table of times](#times) is empty and the target of one hour (RTO) is not measured. The AWS and Terraform commands of steps 1 to 6, of dropping the new volume and of going back ran only against a local emulator, and the SQL only against a local PostgreSQL. The rest of steps 7 to 9 has not run anywhere.
+> **Never rehearsed.** When this was written (2026-12-28) no snapshot existed and the application did not run on the instance yet, so the [table of times](#times) is empty and the target of one hour (RTO) is not measured. The AWS and Terraform commands of steps 1 to 6, of dropping the new volume and of going back ran only against a local emulator, and the SQL only against a local PostgreSQL. Steps 7 to 9 have not run on the instance either. The commands of the cloud stack in steps 1, 7 and 8 ran on 2026-12-29 against a local copy of it, without the alerting service: a volume with accounts and movements in it, new files with the secrets, and two passwords changed since.
 
 - **What comes back:** everything under `/var/lib/docker/volumes`, which is every database of the demo, all at the same instant.
 - **What is lost:** whatever was written after that snapshot. The policy in `infra/terraform/demo/backup.tf` starts one at 07:00 and one at 19:00 UTC, up to an hour late, and keeps the last 14, which is seven days ([ADR 0006](../adr/0006-on-demand-demo-instance-behind-session-manager.md)).
@@ -15,6 +15,7 @@ Puts the demo's data volume back to the state of one of its snapshots, on a new 
 - One terminal from start to finish: the steps share shell variables. Ids stay in those variables; never paste a real one into this file, an issue or a pull request.
 - Nobody else applies the demo stack meanwhile, and you apply it only where a step says so. In between, an apply could put the tags back on a volume set aside, or launch the demo on the wrong one.
 - Write down the UTC time at which each step starts: `date -u +%FT%TZ`.
+- Mind the clock: the instance stops by itself at 03:00 in São Paulo (06:00 UTC), whatever step you are in. `aws ec2 start-instances --instance-ids "$(terraform output -raw instance_id)"` brings it back with the same volume.
 
 ```sh
 export AWS_REGION=us-east-1
@@ -23,7 +24,7 @@ terraform init -backend-config=../backend.hcl
 
 changes() {
   terraform show -json "$1" \
-    | jq -r '.resource_changes[] | select(.change.actions != ["no-op"]) | "\(.address) \(.change.actions)"'
+    | jq -r '.resource_changes[] | select(.mode == "managed" and .change.actions != ["no-op"]) | "\(.address) \(.change.actions)"'
 }
 
 volume_in_state() {
@@ -34,10 +35,11 @@ volume_in_state() {
 
 ## 1. Turn the demo off
 
-If the database still answers, note first who reset a password in the last seven days, because the new volume will not know. On the instance (step 7 has the command to get there):
+If the database still answers, note first who reset a password in the last seven days, because the new volume will not know. On the instance, as root (step 7 has the commands to get there):
 
 ```sh
-sudo docker exec <postgres-container> psql -U <db-user> -d vortex_auth \
+cd /opt/vortex/infra/cloud
+docker compose exec db psql -U postgres -d vortex_auth \
   -c "SELECT u.email, max(a.created_at) AS last_reset FROM auth.audit_logs a JOIN auth.users u ON u.id = a.user_id WHERE a.action = 'PASSWORD_RESET' AND a.created_at > now() - interval '7 days' GROUP BY u.email"
 ```
 
@@ -48,7 +50,13 @@ terraform plan -var demo_enabled=false -out=off.tfplan
 changes off.tfplan
 ```
 
-The list must hold only `aws_volume_attachment.data[0]` and `aws_instance.demo[0]`, both as `delete`, or nothing when the demo is already off. Then:
+The list must hold only the six resources that live and die with the instance, all as `delete`, or nothing when the demo is already off:
+
+- `aws_instance.demo[0]` and `aws_volume_attachment.data[0]`;
+- `aws_route53_record.origin[0]`;
+- `aws_scheduler_schedule.nightly_stop[0]`, `aws_iam_role.nightly_stop[0]` and `aws_iam_role_policy.nightly_stop[0]`.
+
+Then:
 
 ```sh
 terraform apply off.tfplan
@@ -140,7 +148,7 @@ terraform plan -var demo_enabled=true -out=restore.tfplan
 changes restore.tfplan
 ```
 
-The list must hold only `aws_instance.demo[0]` and `aws_volume_attachment.data[0]`, both as `create`. `aws_ebs_volume.data` may show up as `update` for two reasons, and the apply settles either one: `tags`, when one was forgotten in step 4, or `size` going up, when `data_volume_size_gb` was raised after the snapshot. Next to it the plan prints `final_snapshot`, a setting that exists only in Terraform and that an import leaves empty. **Anything else on the volume means stop.** A volume in the wrong zone would have to be replaced, and `prevent_destroy` makes that plan fail with `Instance cannot be destroyed`: [drop it](#dropping-the-new-volume) and repeat from step 4.
+The list must hold only the six resources of [step 1](#1-turn-the-demo-off), all as `create`. `aws_ebs_volume.data` may show up as `update` for two reasons, and the apply settles either one: `tags`, when one was forgotten in step 4, or `size` going up, when `data_volume_size_gb` was raised after the snapshot. Next to it the plan prints `final_snapshot`, a setting that exists only in Terraform and that an import leaves empty. **Anything else on the volume means stop.** A volume in the wrong zone would have to be replaced, and `prevent_destroy` makes that plan fail with `Instance cannot be destroyed`: [drop it](#dropping-the-new-volume) and repeat from step 4.
 
 ```sh
 terraform apply restore.tfplan
@@ -158,18 +166,31 @@ On the instance, wait for the first boot to end and read its log. It must say `x
 sudo tail -f /var/log/vortex-user-data.log
 ```
 
-Start PostgreSQL alone. **Missing today:** `infra/cloud` holds only the first boot script, and nothing starts the application on the instance yet. This step gets its commands together with that work.
+Start PostgreSQL alone, as root (`sudo -i`), from the folder of the [cloud stack](../../infra/cloud/README.md). The instance is new, so the files with the secrets have to be written first:
+
+```sh
+cd /opt/vortex/infra/cloud
+./render-env.sh
+docker compose up -d --wait db
+```
+
+The restored database has the passwords of the day of the snapshot. If one of them changed in Parameter Store since then, the services cannot sign in to it, so set them all again. It does no harm when none changed:
+
+```sh
+docker compose exec db /docker-entrypoint-initdb.d/10-databases.sh
+```
 
 Sign everyone out before the authorization service starts. A refresh token lasts seven days, as long as the snapshots are kept, and one that was revoked after the snapshot is valid again in the restored database:
 
 ```sh
-sudo docker exec <postgres-container> psql -U <db-user> -d vortex_auth \
+docker compose exec db psql -U postgres -d vortex_auth \
   -c 'UPDATE auth.refresh_tokens SET revoked = true WHERE revoked = false'
 ```
 
-Start the rest of the application. Then, still on the instance:
+Start the rest of the application, still on the instance:
 
 ```sh
+docker compose up -d --wait
 until [ "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/health)" = 200 ]; do sleep 5; done
 date -u +%FT%TZ
 ```
@@ -181,7 +202,7 @@ That time stops the clock of the RTO.
 A 200 proves that the application started, not that the data is there. Look for something you know was recorded before the snapshot:
 
 ```sh
-sudo docker exec <postgres-container> psql -U <db-user> -d vortex \
+docker compose exec db psql -U postgres -d vortex \
   -c 'SELECT id, data_movimento, produto_id, quantidade_movimentada FROM movimento_estoque ORDER BY id DESC LIMIT 5'
 ```
 
@@ -242,7 +263,7 @@ terraform plan -var demo_enabled=true -out=back.tfplan
 changes back.tfplan
 ```
 
-The list must hold the two `create` of step 6, and `aws_ebs_volume.data` as `update`, because `Name` and `Backup` come back to it (with `final_snapshot`, as in step 6). Look at the queue as in step 6, since a message about a movement made on the new volume is not about the old one. Then:
+The list must hold the six `create` of step 6, and `aws_ebs_volume.data` as `update`, because `Name` and `Backup` come back to it (with `final_snapshot`, as in step 6). Look at the queue as in step 6, since a message about a movement made on the new volume is not about the old one. Then:
 
 ```sh
 terraform apply back.tfplan
