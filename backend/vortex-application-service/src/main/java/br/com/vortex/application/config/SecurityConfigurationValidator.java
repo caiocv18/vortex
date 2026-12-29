@@ -86,6 +86,15 @@ public class SecurityConfigurationValidator implements ApplicationRunner {
                         + "and without 'password' or 'admin'");
             }
 
+            // O role do chat do estoque (ADR 0021) é mais um login no mesmo banco. A senha só é lida com o chat ligado:
+            // desligado, a variável pode não existir, e o getProperty lançaria. Fora do perfil postgres a chave não existe
+            if (Boolean.TRUE.equals(environment.getProperty("vortex.chat.enabled", Boolean.class))) {
+                String chatPassword = environment.getProperty("vortex.chat.datasource.password");
+                if (chatPassword != null && isWeakPassword(chatPassword)) {
+                    errors.add("Stock chat database password is too weak - it follows the same rule as the database password");
+                }
+            }
+
             // Check connection pool settings
             Integer maxPoolSize = environment.getProperty("spring.datasource.hikari.maximum-pool-size", Integer.class);
             if (maxPoolSize == null || maxPoolSize > 50) {
