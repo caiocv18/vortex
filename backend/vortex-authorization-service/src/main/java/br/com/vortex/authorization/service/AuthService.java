@@ -1,6 +1,7 @@
 package br.com.vortex.authorization.service;
 
 import br.com.vortex.authorization.config.BusinessTime;
+import br.com.vortex.authorization.config.RegistrationRole;
 import br.com.vortex.authorization.dto.*;
 import br.com.vortex.authorization.entity.*;
 import br.com.vortex.authorization.event.*;
@@ -43,15 +44,19 @@ public class AuthService {
 
     private final EmailService emailService;
 
+    private final RegistrationRole registrationRole;
+
     @Inject
     public AuthService(JwtService jwtService, JWTParser jwtParser, PasswordService passwordService,
-                       RateLimitService rateLimitService, EventPublisher eventPublisher, EmailService emailService) {
+                       RateLimitService rateLimitService, EventPublisher eventPublisher, EmailService emailService,
+                       RegistrationRole registrationRole) {
         this.jwtService = jwtService;
         this.jwtParser = jwtParser;
         this.passwordService = passwordService;
         this.rateLimitService = rateLimitService;
         this.eventPublisher = eventPublisher;
         this.emailService = emailService;
+        this.registrationRole = registrationRole;
     }
 
     /**
@@ -174,13 +179,14 @@ public class AuthService {
         credential.passwordHash = passwordService.hashPassword(request.password);
         credential.persist();
 
-        // Assign default USER role
-        Role userRole = Role.findUserRole();
-        if (userRole != null) {
-            user.roles = Set.of(userRole);
+        // Assign the configured sign-up role
+        Role defaultRole = Role.findByName(registrationRole.name());
+        if (defaultRole != null) {
+            user.roles = Set.of(defaultRole);
         } else {
-            // Sem o papel USER (a migração V5 o semeia), o usuário nasce sem papel e o app recusa tudo com 403
-            LOGGER.error("Role USER not found in auth.roles; user {} registered without a role", user.email);
+            // Sem o papel no banco (a V5 semeia os quatro), a conta nasce sem papel e o app recusa tudo com 403
+            LOGGER.error("Role {} not found in auth.roles; user {} registered without a role",
+                registrationRole.name(), user.email);
             user.roles = Set.of();
         }
         
