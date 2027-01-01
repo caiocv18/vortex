@@ -34,7 +34,7 @@ x-service: &service
 services:
   db:
     <<: *service
-    image: pgvector/pgvector:0.8.7-pg18-trixie
+    image: pgvector/pgvector:1.0.0-pg18-trixie
     cap_drop: [ALL]
     # The entrypoint starts as root, gives the data directory to postgres and becomes that user
     cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
