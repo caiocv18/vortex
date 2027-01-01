@@ -85,7 +85,7 @@ wheels = [
 
 [[package]]
 name = "apache-beam"
-version = "2.78.0"
+version = "2.79.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "beartype" },
@@ -111,13 +111,13 @@ dependencies = [
     { name = "typing-extensions" },
     { name = "zstandard" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/d0/6e/c058333ec577357f5a34cbe276c9792ebfc9865099aad975832bbb9d1996/apache_beam-2.78.0.tar.gz", hash = "sha256:88c7a003d6cd89c15320c46f33b73e59ef71c6794be78e70aed158a3ca2db9c6", size = 3376573, upload-time = "2026-11-17T20:05:56.176Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/fb/30/5c4aab5062941327e83aa5f14896bbe0b001c48c142b38fabdee595bf80f/apache_beam-2.79.0.tar.gz", hash = "sha256:b664c128043dc66e583070eed707a9af659113afe25b2c5f4f7290ad47beef37", size = 3544481, upload-time = "2026-12-23T14:00:31.646Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/77/95/ef43f906d94d834d2de290c7f7a12e8aae9b4cd1fe688c08ca668b2ea6c7/apache_beam-2.78.0-cp312-cp312-macosx_11_0_arm64.whl", hash = "sha256:7e57f7a9a1c7f5093c42fbeabd3ed7b90872dd6999d9bc912cde7faa3d3dcd00", size = 6668372, upload-time = "2026-11-17T20:05:21.354Z" },
-    { url = "https://files.pythonhosted.org/packages/fb/d3/7cb1c5424a1446e96af6250a6be0bd4e8e88c51f72cf6f1f1d52a915a4a7/apache_beam-2.78.0-cp312-cp312-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:b2c85dc3f59c32b46c13becb2a3703979db606c99112dbb6de46da5658f143df", size = 19454573, upload-time = "2026-11-17T20:05:23.29Z" },
-    { url = "https://files.pythonhosted.org/packages/f2/2d/45f3a3b8a62cb6e0d0a93dad554f2b1d4a3ed613c2b15d8ee4d402bb6933/apache_beam-2.78.0-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:f49736d6b7676ec1c87af6473313c2eca49cfd4628f2956c4e14b4e19a791c0f", size = 19641270, upload-time = "2026-11-17T20:05:26.07Z" },
-    { url = "https://files.pythonhosted.org/packages/79/21/b4f4545cd84f5b93a0eab5b15ed29d43c90df99c24eaf12b691016422204/apache_beam-2.78.0-cp312-cp312-win32.whl", hash = "sha256:08823a5036a5f9d7a59ebb2368eb1cb346619ccb6bae43b60ab87ac86f786b7a", size = 5977901, upload-time = "2026-11-17T20:05:28.237Z" },
-    { url = "https://files.pythonhosted.org/packages/6d/ed/f8270943d79ef807f5f826c8f7f6d64a4e60034ddce97fd88187e795406b/apache_beam-2.78.0-cp312-cp312-win_amd64.whl", hash = "sha256:2f7538bbc89c4df9166b4bced37c748b6527dd1dd7b719f63a598251ed0e281a", size = 6253165, upload-time = "2026-11-17T20:05:30.384Z" },
+    { url = "https://files.pythonhosted.org/packages/b2/03/67de2e0b62a3cb51cfefbed01508283e6faf527c129f5494ab14f49c3d23/apache_beam-2.79.0-cp312-cp312-macosx_11_0_arm64.whl", hash = "sha256:48394cffba41d19ce9c7f11a96d0229098955fce5a6e5fab3d5075857c6a014b", size = 6865445, upload-time = "2026-12-23T14:00:03.319Z" },
+    { url = "https://files.pythonhosted.org/packages/99/81/c390200daf218633aa8e074609e20e4265e3a5df8b4166c06b1979848c4e/apache_beam-2.79.0-cp312-cp312-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:dfdc0cdac68799f044ce5ff1cc3107ff4b10b7afd326418fadf487eeaee905a5", size = 19837129, upload-time = "2026-12-23T14:00:05.31Z" },
+    { url = "https://files.pythonhosted.org/packages/cd/20/b9ae43164fcdc65133e814da7ab101037526828a201c1d2976eca76fb646/apache_beam-2.79.0-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:4cb48c7988ead8c201e6f06022b54df73b11fad10c102a8b6fc475e988c3da37", size = 20059480, upload-time = "2026-12-23T14:00:07.63Z" },
+    { url = "https://files.pythonhosted.org/packages/e1/f5/5076407dca1152e7a7e4a73ae1cebb752f01487fed89b6e973b699bca4ef/apache_beam-2.79.0-cp312-cp312-win32.whl", hash = "sha256:28d331857b630069b0e813eb8e1c3afedf9cf1b71758bedd72f7e9c9555fa604", size = 6163486, upload-time = "2026-12-23T14:00:10.19Z" },
+    { url = "https://files.pythonhosted.org/packages/99/87/5d2a56eac91d7037662d23b6f93954eb2b0c600cdd79cd67428deb5a23b3/apache_beam-2.79.0-cp312-cp312-win_amd64.whl", hash = "sha256:d59f9953a377ecfb7a3a322efd05396705244d714556cf9cb2c3639afa5a3e5d", size = 6423515, upload-time = "2026-12-23T14:00:12.017Z" },
 ]
 
 [package.optional-dependencies]
@@ -1855,7 +1855,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "apache-beam", extras = ["gcp"], specifier = "==2.78.0" },
+    { name = "apache-beam", extras = ["gcp"], specifier = "==2.79.0" },
     { name = "google-cloud-secret-manager", specifier = ">=2.30,<3" },
 ]
 
